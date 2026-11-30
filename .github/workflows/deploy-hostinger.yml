@@ -8,6 +8,8 @@ on:
       - assets/**
       - api/**
       - .user.ini
+      - MAINTENANCE
+      - maintenance.html
       - tests/backend_test.py
       - tests/check-js.cjs
       - tests/operations_test.cjs
