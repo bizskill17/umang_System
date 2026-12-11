@@ -461,6 +461,8 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .ji-table .ji-stg .mf-check { font-size: 13px; white-space: nowrap; padding: 2px 0; min-height: 0; border: 0; background: none; box-shadow: none; gap: 6px; }
 .ji-table .ji-stg .mf-check input { width: 16px; height: 16px; }
 .ji-table .qc-item_id { min-width: 200px; max-width: 260px; }
+.ji-table .qc-item_id:has(.sel-add) { min-width: 250px; max-width: 310px; }
+.ji-table .sel-plus { width: 38px; min-height: 38px; border-radius: 8px; }
 .ji-table .erp-ro { width: 76px; min-width: 0 !important; background: color-mix(in srgb, var(--c, #888) 6%, transparent); }
 .ji-table td input[type=text][name^=ji_loc] { min-width: 140px; }
 .ji-table .ji-uom-ro { width: 96px; }
@@ -4838,7 +4840,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (others.length) o += others.map(function (x) { return '<option value="I:' + esc(x.id) + '"' + ("I:" + x.id === sel ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("");
       var dim = function (k) { return manual ? '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '"' + lab(k === "width" ? "Width" : "Height") + ' data-oninput="ji-calc">' : '<input type="text" class="erp-ro" value="' + esc(it[k]) + '" readonly tabindex="-1"' + lab(k === "width" ? "Width" : "Height") + ">"; };
       var lk = it._lock > 0;
-      h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id"><select name="ji_src_' + i + '"' + lab("Particular") + (lk ? ' disabled title="Work has started on this item, so it can\u2019t be changed."' : ' data-onchange="ji-pick"') + ">" + o + "</select>" + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + "</td>" +
+      var pSel = '<select name="ji_src_' + i + '"' + lab("Particular") + (lk ? ' disabled title="Work has started on this item, so it can\u2019t be changed."' : ' data-onchange="ji-pick"') + ">" + o + "</select>";
+      if (!lk && !(hasQ && !upQ)) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>';
+      h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id">' + pSel + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + "</td>" +
         '<td class="qc-width">' + dim("width") + '</td><td class="qc-height">' + dim("height") + "</td>" +
         '<td class="qc-description"><textarea class="ji-loc" name="ji_loc_' + i + '" rows="1" placeholder="Enter Location"' + lab("Location") + ' data-oninput="ji-grow">' + esc(it.location) + "</textarea></td>" +
         '<td class="qc-out">' + (manual ? "—" : U.num(it.qq)) + '</td><td class="qc-out">' + (manual ? "—" : U.num(it.done)) + "</td>" +
@@ -4866,6 +4870,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
   }
   U.act("ji-pick", function () { U.render(); });
+  /* "+" beside Particular: add a new entry to the Items master and select it in this job row. */
+  U.act("ji-new-item", function (i) {
+    U.render();
+    U.modal({ title: "Add New Item", sub: "Saved to Master Data \u203a Items and selected in this job row.", fields: [{ k: "name", label: "Item Name", type: "text", req: 1 }, { k: "photo", label: "Photo", type: "file", accept: ".jpg,.jpeg,.png,.webp" }], save: async function (m) {
+      var name = String(m.name || "").trim().replace(/\s+/g, " "), low = name.toLowerCase();
+      var hit = U.mact("items").find(function (x) { return String(x.name || "").trim().toLowerCase() === low; });
+      var id = hit ? hit.id : (await U.add(U.m("items"), { name: name, photo: m.photo || null, status: "Active" })).id;
+      for (var w = 0; w < 40 && !U.mact("items").some(function (x) { return x.id === id; }); w++) await new Promise(function (r) { setTimeout(r, 100); });
+      var st = P.forms["projects.add-job"], it = st && st.v.jitems[+i];
+      if (it && !(it._lock > 0)) st.v.jitems[+i] = jiApplySrc(it, "I:" + id, st.v._lines || []);
+      U.paint();
+      return hit ? "\u201c" + hit.name + "\u201d already exists, so it was selected." : "Item created.";
+    } });
+  });
   function jiGrow(t) { if (!t) return; t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
   U.act("ji-grow", function (t) { jiGrow(t); });
   new MutationObserver(function () { document.querySelectorAll(".ji-table textarea.ji-loc").forEach(function (t) { if (!t._g) { t._g = 1; jiGrow(t); } }); }).observe(document.body, { childList: true, subtree: true });
