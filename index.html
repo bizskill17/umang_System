@@ -424,6 +424,9 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .late { color: var(--err); font-weight: 600; }
 .file-link { color: var(--c); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; white-space: nowrap; }
 .fu-card.wide { max-width: 960px; }
+.fu-modal.fu-mid { align-items: safe center; }
+.fu-card.small { max-width: 460px; }
+.fu-card.small .mv-grid { grid-template-columns: 1fr; }
 .mv-form input[type=file], .fu-form input[type=file] { padding: 8px 12px; }
 .dim { color: var(--muted); }
 .fu-card.m-leads { --c: var(--leads); --t: var(--leads-t); }
@@ -3265,7 +3268,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     U.closeModal();
     M = Object.assign({ v: {}, err: "", saving: false, ret: document.activeElement }, cfg);
     U.meDefaults(fsOf(), M.v);
-    var wrap = document.createElement("div"); wrap.className = "fu-modal"; wrap.id = "u-modal";
+    var wrap = document.createElement("div"); wrap.className = "fu-modal" + (M.small ? " fu-mid" : ""); wrap.id = "u-modal";
     document.body.appendChild(wrap);
     drawModal(true);
   };
@@ -3275,7 +3278,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function drawModal(first) {
     var el = document.getElementById("u-modal"); if (!el || !M) return;
     if (!first) { var fm = document.getElementById("u-mform"); if (fm) M.v = U.read(fm, fsOf(), M.v); }
-    var h = '<div class="fu-backdrop" data-um="close"></div><div class="fu-card' + (M.wide ? " wide" : "") + " m-" + (M.mod || "leads") + '" role="dialog" aria-modal="true" aria-labelledby="u-mt"><div class="fu-head"><div><h2 id="u-mt">' + U.esc(M.title) + "</h2>" + (M.sub ? '<p class="mf-hint">' + M.sub + "</p>" : "") + '</div><button type="button" class="icon-btn" data-um="close" aria-label="Close">×</button></div>';
+    var h = '<div class="fu-backdrop" data-um="close"></div><div class="fu-card' + (M.wide ? " wide" : "") + (M.small ? " small" : "") + " m-" + (M.mod || "leads") + '" role="dialog" aria-modal="true" aria-labelledby="u-mt"><div class="fu-head"><div><h2 id="u-mt">' + U.esc(M.title) + "</h2>" + (M.sub ? '<p class="mf-hint">' + M.sub + "</p>" : "") + '</div><button type="button" class="icon-btn" data-um="close" aria-label="Close">×</button></div>';
     if (M.intro) h += M.intro(M.v);
     h += '<form id="u-mform" class="fu-form" novalidate>' + U.fields(fsOf(), M.v, "um_");
     if (M.extra) h += M.extra(M.v);
@@ -4873,7 +4876,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* "+" beside Particular: add a new entry to the Items master and select it in this job row. */
   U.act("ji-new-item", function (i) {
     U.render();
-    U.modal({ title: "Add New Item", sub: "Saved to Master Data \u203a Items and selected in this job row.", fields: [{ k: "name", label: "Item Name", type: "text", req: 1 }, { k: "photo", label: "Photo", type: "file", accept: ".jpg,.jpeg,.png,.webp" }], save: async function (m) {
+    U.modal({ small: true, title: "Add New Item", sub: "Saved to Master Data \u203a Items and selected in this job row.", fields: [{ k: "name", label: "Item Name", type: "text", req: 1 }, { k: "photo", label: "Photo", type: "file", accept: ".jpg,.jpeg,.png,.webp" }], save: async function (m) {
       var name = String(m.name || "").trim().replace(/\s+/g, " "), low = name.toLowerCase();
       var hit = U.mact("items").find(function (x) { return String(x.name || "").trim().toLowerCase() === low; });
       var id = hit ? hit.id : (await U.add(U.m("items"), { name: name, photo: m.photo || null, status: "Active" })).id;
