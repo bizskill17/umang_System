@@ -78,6 +78,10 @@ for x in L.tab('dc.xlsx', 'Delivery Challan Items'): dcitems[L.norm(x['Delivery 
 extra_passed = collections.defaultdict(float)
 for dc in L.tab('dc.xlsx', 'Delivery Challans'):
     did = L.norm(dc['Delivery Challan Id']); p = proj(dc['Project Id']); d = L.day(dc['Date'])
+    if not d and not p and not (dc['DC Number'] or ''):
+        rep['DC rows skipped (blank: no date, number or project)'] += 1; continue
+    if not d:
+        rep['DC rows skipped (no date)'] += 1; continue
     m = re.match(r'(\d{2})-(\d{2})/(\d+)', dc['DC Number'] or ''); fyv, seqv = (m.group(1) + '-' + m.group(2), int(m.group(3))) if m else (L.fy(d), 0)
     lines = []
     for x in dcitems.get(did, []):
