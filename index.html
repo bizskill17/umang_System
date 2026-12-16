@@ -804,7 +804,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .fu-card.detail-view { width: 70vw; max-width: none; }
 @media (min-width: 1024px) {
   /* Chrome keeps outerWidth at the unzoomed window width while innerWidth changes. */
-  body.in-module .shell { grid-template-columns: var(--fixed-ui-sidebar-width, 268px) minmax(0, 1fr); }
+  body.in-module:not(.side-hidden) .shell { grid-template-columns: var(--fixed-ui-sidebar-width, 268px) minmax(0, 1fr); }
   body.in-module .side { width: 268px; zoom: var(--fixed-ui-scale, 1); max-height: var(--fixed-ui-side-height, calc(100vh - 40px)); }
   .fu-card.detail-view { width: var(--fixed-ui-dialog-width, 960px); zoom: var(--fixed-ui-scale, 1); }
 }
