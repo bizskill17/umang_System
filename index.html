@@ -2902,7 +2902,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!v.status) errs.status = "Choose a status.";
     if (v.status === "Follow Up Again" && !v.next) errs.next = "Choose the next follow-up date.";
     if (v.status === "Follow Up Again" && v.next && v.next < today()) errs.next = "The next follow-up date can’t be in the past.";
-    if (v.status === "Assign Quotation" && (!/^\\d+$/.test(v.minutes || "") || !Number.isSafeInteger(Number(v.minutes)) || Number(v.minutes) < 1)) errs.minutes = "Enter a whole number of minutes greater than zero.";
+    if (v.status === "Assign Quotation" && (!/^\d+$/.test(v.minutes || "") || !Number.isSafeInteger(Number(v.minutes)) || Number(v.minutes) < 1)) errs.minutes = "Enter a whole number of minutes greater than zero.";
     if (v.status !== "Success" && v.status !== "Quotation Approved" && !v.remarks) errs.remarks = "Enter remarks for this follow-up.";
     if (v.status === "Quotation Rejected" && !v.remarks) errs.remarks = "Say why the quotation was rejected.";
     if ((v.status === "Lead Cancel" || v.status === "Quotation Rejected") && !v.reason) errs.reason = "Choose the lost reason.";
