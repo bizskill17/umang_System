@@ -4381,6 +4381,23 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   U.act("q-edit", function (id) { var q = U.get("quotations", id); if (q) openForm(q); });
 
+  /* Assignment elapsed time uses the saved instant, including across date changes. */
+  function quoteTime(stamp) {
+    var d = new Date(stamp || "");
+    return isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+  }
+  function quoteNow() {
+    return new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "2-digit", year: "numeric", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date()).replace(",", "");
+  }
+  function quoteElapsed(stamp) {
+    var at = Date.parse(stamp || "");
+    return isNaN(at) ? "" : String(Math.max(0, Math.floor((Date.now() - at) / 60000)));
+  }
+  setInterval(function () {
+    document.querySelectorAll('[data-qclock]').forEach(function (cell) {
+      cell.textContent = cell.dataset.qclock === "now" ? quoteNow() : quoteElapsed(cell.dataset.at);
+    });
+  }, 15000);
   /* ---------- lists ---------- */
   var COLS = {
     no: ["Quotation No.", function (q) { return '<b class="nowrap">' + qNo(q) + "</b>" + (q.revision ? ' <span class="dim">R' + q.revision + "</span>" : ""); }],
@@ -4390,7 +4407,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     cust: ["Customer", function (q) { return esc(qCust(q)); }, "strong"],
     firm: ["Firm", function (q) { var f = U.mrows("firm").find(function (x) { return x.id === q.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
     asg: ["Assigned To", function (q) { return esc(U.user(q.assigned_to)); }],
-    asgd: ["Assigned On", function (q) { return '<span class="nowrap">' + U.dmy(q.assigned_date) + "</span>"; }],
+    asgd: ["Assigned On", function (q) { var time = quoteTime(q.assigned_at || q.createdAt); return '<span class="nowrap">' + U.dmy(q.assigned_date || (q.assigned_at || "").slice(0, 10)) + (time ? " " + time : "") + "</span>"; }],
+    prepmin: ["Time (Min)", function (q) { return q.prepare_time_min == null ? "" : esc(q.prepare_time_min); }, "numcell"],
+    now: ["Time Now", function () { return '<span class="nowrap" data-qclock="now">' + quoteNow() + "</span>"; }],
+    difference: ["Difference (Min)", function (q) { var at = q.assigned_at || q.createdAt; return at ? '<span class="nowrap" data-qclock="elapsed" data-at="' + esc(at) + '">' + quoteElapsed(at) + "</span>" : ""; }, "numcell"],
     made: ["Made By", function (q) { return esc(U.user(q.made_by)); }],
     sales: ["Sales Person", function (q) { return esc(U.user(q.sales_person)); }],
     total: ["Total", function (q) { return q.total != null ? '<span class="nowrap">' + money(q.total) + "</span>" : ""; }, "numcell"],
@@ -4412,7 +4432,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function acts(list) { return function (q) { return '<span class="row-acts">' + list.map(function (a) { return a === "view" ? '<button type="button" class="mv-btn ghost sm" data-a="q-view" data-id="' + esc(q.id) + '">View</button>' : U.btn(a[0], q.id, a[1], a[2]); }).join("") + "</span>"; }; }
   function pages(prefix, map) { Object.keys(map).forEach(function (k) { U.page(prefix + k, map[k]); }); }
   var QP = {
-    prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
+    prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd", "prepmin", "now", "difference"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
     checking: function () { return list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "total"], acts(["view", ["q-check", "Checked", 1], ["q-edit", "Edit"], ["q-cancel", "Cancel"]])); },
     sending: function () { return list(function (q) { return q.status === "Pending Sending"; }, ["no", "date", "lead", "proj", "cust", "sales", "total"], acts(["view", ["q-send", "Mark Sent", 1], ["q-edit", "Edit"], ["q-cancel", "Cancel"]])); },
     "client-approval": function () {
