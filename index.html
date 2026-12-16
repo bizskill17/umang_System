@@ -2381,7 +2381,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function drawLD() {
     var el = document.getElementById("ld-modal"); if (!el || !LD) return;
     var sc = el.querySelector(".fu-card") ? el.querySelector(".fu-card").scrollTop : 0;
-    el.innerHTML = '<div class="fu-backdrop" data-ld="close"></div><div class="fu-card wide ld-modal m-leads" role="dialog" aria-modal="true" aria-labelledby="ld-title">' + ldHtml() + "</div>";
+    el.innerHTML = '<div class="fu-backdrop" data-ld="close"></div><div class="fu-card wide ld-modal detail-view m-leads" role="dialog" aria-modal="true" aria-labelledby="ld-title">' + ldHtml() + "</div>";
     var c = el.querySelector(".fu-card"); if (c) c.scrollTop = sc;
   }
   function openLD(id) {
