@@ -3624,7 +3624,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "date", label: "Date", type: "date", req: 1 },
       { k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project", hint: "Only leads and projects still in progress are listed." },
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(U.nm("customers", U.srcCustomer(v.src))) || '<span class="dim">Shown after you choose a lead or project</span>'; } },
-      { k: "related_recce", type: "custom", html: function (v) { return U.relatedRecceWorked(v); } },
+      { k: "related_recce", label: "", type: "static", wide: 1, value: function (v) { return U.relatedRecceWorked(v); } },
       { k: "site_contact", label: "Site Contact", type: "text" },
       { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1, hint: "Number of sites to survey." },
       { k: "target", label: "Target Date", type: "date", req: 1 },
