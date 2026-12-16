@@ -3846,7 +3846,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     ];
   };
   U.page("design.add", function () {
-    if (!U.base(["designs", "recce"])) return U.loading;
+    if (!U.base(["designs", "recce", "recce_updates"])) return U.loading;
     return U.formPage("design.add", {
       init: function () { return { date: U.today() }; },
       title: function (v) { return v._id ? "Edit Design " + (U.get("designs", v._id) || {}).no : "Add Design"; },
