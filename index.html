@@ -3624,7 +3624,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "date", label: "Date", type: "date", req: 1 },
       { k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project", hint: "Only leads and projects still in progress are listed." },
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(U.nm("customers", U.srcCustomer(v.src))) || '<span class="dim">Shown after you choose a lead or project</span>'; } },
-      { k: "related_recce", type: "custom", html: function (v) { return v.src ? U.relatedRecceWorked(v) : ""; } },
+      { k: "related_recce", type: "custom", html: function (v) { return U.relatedRecceWorked(v); } },
       { k: "site_contact", label: "Site Contact", type: "text" },
       { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1, hint: "Number of sites to survey." },
       { k: "target", label: "Target Date", type: "date", req: 1 },
@@ -3821,7 +3821,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return list.map(function (x, i) { return U.fileLink(x.ppt, list.length === 1 ? "PPT" : "PPT " + (i + 1)); }).join(" ");
   };
   U.relatedRecceWorked = function (v) {
-    if (!v || !v.src) return "";
+    if (!v) return "";
     var sf = U.srcFields(v), recs = U.rows("recce").filter(function (r) { return sf.project_id ? r.project_id === sf.project_id : (sf.lead_id && r.lead_id === sf.lead_id && !r.project_id); });
     var ids = {}; recs.forEach(function (r) { ids[r.id] = 1; });
     var ups = U.rows("recce_updates").filter(function (u) { return ids[u.recce_id]; }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
