@@ -3214,6 +3214,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var lab = '<label for="' + id + '">' + U.esc(f.label) + req + "</label>", err = '<p class="field-err" id="' + id + '-err" hidden></p>', hint = f.hint ? '<p class="mf-hint">' + f.hint + "</p>" : "";
       var cls = "field" + (f.wide || f.type === "textarea" ? " wide" : "");
       var dis = f.readonly ? " disabled" : "";
+      if (f.type === "custom") { h += f.html(v); return; }
       if (f.type === "head") { h += '<h3 class="mv-sub">' + U.esc(f.label) + "</h3>"; return; }
       if (f.type === "static") { h += '<div class="' + cls + '"><span class="mf-legend">' + U.esc(f.label) + '</span><div class="static-val" id="' + id + '">' + (f.value ? f.value(v) : U.esc(val)) + "</div>" + hint + "</div>"; return; }
       if (f.type === "textarea") { h += '<div class="' + cls + '">' + lab + '<textarea id="' + id + '" name="' + f.k + '" rows="3"' + dis + ">" + U.esc(val) + "</textarea>" + hint + err + "</div>"; return; }
@@ -3620,6 +3621,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "date", label: "Date", type: "date", req: 1 },
       { k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project", hint: "Only leads and projects still in progress are listed." },
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(U.nm("customers", U.srcCustomer(v.src))) || '<span class="dim">Shown after you choose a lead or project</span>'; } },
+      { k: "related_recce", type: "custom", html: function (v) { return v.src ? U.relatedRecceWorked(v) : ""; } },
       { k: "site_contact", label: "Site Contact", type: "text" },
       { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1, hint: "Number of sites to survey." },
       { k: "target", label: "Target Date", type: "date", req: 1 },
@@ -3849,7 +3851,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       init: function () { return { date: U.today() }; },
       title: function (v) { return v._id ? "Edit Design " + (U.get("designs", v._id) || {}).no : "Add Design"; },
       fields: D_FIELDS,
-      extra: function (v) { return v.src ? U.relatedRecceWorked(v) : ""; },
       validate: function (v) {
         if (!v.designer && !v.vendor_id) return "Choose a designer or a vendor.";
         if (v._id) { var d = U.get("designs", v._id), used = (+dD(d).completed || 0) + (+dD(d).cancel || 0); if (Number(v.count) < used) return "No. of Designs can’t be less than the " + used + " already done."; }
