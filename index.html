@@ -2258,13 +2258,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function statusPills(l) { return statuses(l).map(function (s) { var cls = s === "Completed" ? "on" : s === "Canceled" ? "off" : "warn"; return '<span class="pill ' + cls + '">' + esc(s) + "</span>"; }).join(" "); }
   var C_NO = ["Lead No.", function (l) { return '<button type="button" class="link-no" data-act="view" data-id="' + esc(l.id) + '" title="Open lead details">' + esc(l.lead_no) + "</button>"; }];
-  function leadEntryTime(l) {
-    var stamp = l.rec_at || l.createdAt;
+  function entryTime(stamp) {
     if (!stamp) return "";
     var d = new Date(stamp);
     return isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
   }
-  var C_DATE = ["Lead Date", function (l) { var time = leadEntryTime(l); return '<span class="nowrap">' + dmy(l.date) + (time ? " " + time : "") + "</span>"; }];
+  var C_DATE = ["Lead Date", function (l) { var time = entryTime(l.rec_at || l.createdAt); return '<span class="nowrap">' + dmy(l.date) + (time ? " " + time : "") + "</span>"; }];
   var C_FIRM = ["Firm", function (l) { return esc(nm("firm", l.firm_id)); }];
   var C_CUST = ["Customer", function (l) { return esc(nm("customers", l.customer_id)); }, "strong"];
   var C_CAT = ["Lead Category", function (l) { return esc(nm("lead-category", l.lead_category_id)); }];
@@ -2297,7 +2296,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var C_RECCE = ["Recce", function (l) { return workCell("recce", l, "units", function (x) { var k = x.done || {}; return (Number(k.completed) || 0) + (Number(k.denied) || 0) + (Number(k.cancel) || 0); }); }];
   var C_DESIGN = ["Design", function (l) { return workCell("designs", l, "count", function (x) { var k = x.done || {}; return (Number(k.completed) || 0) + (Number(k.cancel) || 0); }); }];
   var C_QUOTE = ["Quotation", function (l) { return qAll(l).map(function (q) { return '<span class="nowrap">' + (q.no ? "<b>" + esc(q.no) + "</b> · " : "") + esc(q.status) + "</span>"; }).join("<br>"); }];
-  var C_FUD = ["Follow Up Date", function (l) { var f = l.last_fu || {}; return '<span class="nowrap">' + (f.auto ? "" : dmy(f.date)) + "</span>"; }];
+  var C_FUD = ["Follow Up Date", function (l) { var f = l.last_fu || {}, time = entryTime(f.at); return '<span class="nowrap">' + (f.auto ? "" : dmy(f.date) + (time ? " " + time : "")) + "</span>"; }];
   var C_FUR = ["Follow Up Remark", function (l) { var f = l.last_fu || {}; return f.auto ? "" : '<span class="cell-wrap">' + esc(f.remarks || "") + "</span>"; }];
   var C_NEXT = ["Next Follow Up", function (l) { var f = l.last_fu || {}; return '<span class="nowrap">' + (f.auto ? "" : dmy(f.next_date)) + "</span>"; }];
   var IC = {
@@ -2366,7 +2365,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var HIDE = ['Quotation Approved', 'Quotation Sent', 'Assign Quotation'], seen = {};
     fus = fus.filter(function (f) { if (HIDE.indexOf(f.status) !== -1) return false; var k = [f.date, f.status, f.remarks, f.next, f.by].join('|'); if (seen[k]) return false; seen[k] = 1; return true; });
     fus.sort(function (a, b) { return String(b.date).localeCompare(String(a.date)) || String(b.at).localeCompare(String(a.at)); });
-    h += fus.length ? ldTable("Follow Up", ["Follow Up Date", "Quotation No.", "Follow Up Status", "Follow Up Remarks", "Next Follow Up Date", "Follow Up By"], fus.map(function (f) { return [dmy(f.date), esc(f.q), esc(f.status), esc(f.remarks), dmy(f.next), esc(nm("users", f.by))]; }))
+    h += fus.length ? ldTable("Follow Up", ["Follow Up Date", "Quotation No.", "Follow Up Status", "Follow Up Remarks", "Next Follow Up Date", "Follow Up By"], fus.map(function (f) { return ['<span class="nowrap">' + dmy(f.date) + (entryTime(f.at) ? " " + entryTime(f.at) : "") + "</span>", esc(f.q), esc(f.status), esc(f.remarks), dmy(f.next), esc(nm("users", f.by))]; }))
       : '<section class="ld-card"><div class="ld-card-title"><span>Follow Up</span><b>0</b></div><p class="mf-hint">Follow-ups for this lead will appear here.</p></section>';
     return h;
   }
@@ -2930,7 +2929,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         await db.collection("quote_followups").add({ quotation_id: lq.id, lead_id: l.id, date: v.date, by: v.by, status: v.status, next_date: "", remarks: v.remarks || "", createdAt: now, updatedAt: now });
       } else if (lq && v.status === "Follow Up Again") rec.quotation_id = lq.id;
       await db.collection("leads/" + l.id + "/followups").add(rec);
-      var upd = { last_fu: { status: v.status, date: v.date, next_date: rec.next_date, remarks: v.remarks, by: v.by, auto: false }, updatedAt: now };
+      var upd = { last_fu: { status: v.status, date: v.date, next_date: rec.next_date, remarks: v.remarks, by: v.by, at: now, auto: false }, updatedAt: now };
       if (!l.first_contact_at) { upd.first_contact_at = now; upd.first_contact_by = v.by; }
       if (v.status === "Lead Cancel") { upd.status = "Canceled"; upd.cancel_reason = v.remarks; upd.cancel_reason_id = v.reason; upd.canceled_at = v.date; upd.canceled_time = now; upd.canceled_by = v.by; }
       if (v.status === "Quotation Approved") { upd.status = "Completed"; upd.completed_at = v.date; }
