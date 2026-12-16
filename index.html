@@ -2258,7 +2258,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function statusPills(l) { return statuses(l).map(function (s) { var cls = s === "Completed" ? "on" : s === "Canceled" ? "off" : "warn"; return '<span class="pill ' + cls + '">' + esc(s) + "</span>"; }).join(" "); }
   var C_NO = ["Lead No.", function (l) { return '<button type="button" class="link-no" data-act="view" data-id="' + esc(l.id) + '" title="Open lead details">' + esc(l.lead_no) + "</button>"; }];
-  var C_DATE = ["Lead Date", function (l) { return '<span class="nowrap">' + dmy(l.date) + "</span>"; }];
+  function leadEntryTime(l) {
+    var stamp = l.rec_at || l.createdAt;
+    if (!stamp) return "";
+    var d = new Date(stamp);
+    return isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
+  }
+  var C_DATE = ["Lead Date", function (l) { var time = leadEntryTime(l); return '<span class="nowrap">' + dmy(l.date) + (time ? " " + time : "") + "</span>"; }];
   var C_FIRM = ["Firm", function (l) { return esc(nm("firm", l.firm_id)); }];
   var C_CUST = ["Customer", function (l) { return esc(nm("customers", l.customer_id)); }, "strong"];
   var C_CAT = ["Lead Category", function (l) { return esc(nm("lead-category", l.lead_category_id)); }];
