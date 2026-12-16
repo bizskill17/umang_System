@@ -1139,7 +1139,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     recce: { name: "Recce", add: ["add", "Add Recce", "Raise a site survey against a lead or project, with the number of sites, target date and who makes the PPT."], start: "in-progress", items: [
       ["dashboard", "Recce Dashboard", "Recce assigned, completed, denied and pending at a glance."],
       ["in-progress", "Recce In Progress", "Open site surveys with sites assigned, completed, denied, canceled and pending."],
-      ["pending-ppt", "Pending PPT", "Surveys with a PPT maker named but no PPT uploaded yet.", 1],
       ["worked", "Recce Worked", "Every site visit logged, with who updated it and when."],
       ["label:Master"],
       ["completed", "Completed Recce", "Surveys with no sites left pending."],
@@ -3714,10 +3713,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return recceList(U.recceInProgress, ["no", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "doc", "ppt"],
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; });
   });
-  U.page("recce.pending-ppt", function () {
-    return recceList(function (r) { return r.ppt_by && !r.ppt && r.status !== "Canceled"; }, ["no", "pptby", "cust", "lead", "proj", "who", "units", "comp", "target", "doc"],
-      function (r) { return U.btn("recce-ppt", r.id, "Upload PPT", true); });
-  });
   U.page("recce.completed", function () { return recceList(function (r) { return r.status === "Completed"; }, ["no", "date", "who", "units", "comp", "den", "can", "lead", "proj", "cust", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
   U.page("recce.master", function () { return recceList(function () { return true; }, ["no", "date", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "status", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
   U.page("recce.worked", function () {
@@ -3743,7 +3738,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var all = U.rows("recce"), open = all.filter(U.isOpen);
     var assigned = all.reduce(function (s, r) { return s + (+r.units || 0); }, 0), processed = all.reduce(function (s, r) { return s + rDone(r); }, 0);
     return U.kpis("recce", [["Recce in progress", open.length, "in-progress"], ["Sites pending", open.reduce(function (s, r) { return s + rPending(r); }, 0), "in-progress"],
-      ["Past target date", open.filter(function (r) { return r.target < U.today(); }).length, "in-progress", open.filter(function (r) { return r.target < U.today(); })], ["Pending PPT", all.filter(function (r) { return r.ppt_by && !r.ppt && r.status !== "Canceled"; }).length, "pending-ppt"],
+      ["Past target date", open.filter(function (r) { return r.target < U.today(); }).length, "in-progress", open.filter(function (r) { return r.target < U.today(); })], 
       ["Completed recce", all.filter(function (r) { return r.status === "Completed"; }).length, "completed"], ["All recce", all.length, "master"]]) +
       '<p class="mv-count">Progress: <b>' + processed + "</b> of " + assigned + " sites processed (completed, denied or canceled)" + (assigned ? " · " + Math.round(processed / assigned * 100) + "%" : "") + "</p>";
   });
@@ -5716,7 +5711,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       master: function () { return cnt("leads"); }, completed: function () { return cnt("leads", function (l) { return l.status === "Completed"; }); }, canceled: function () { return cnt("leads", function (l) { return l.status === "Canceled"; }); }
     },
     recce: {
-      "in-progress": function () { return cnt("recce", U.recceInProgress || open); }, "pending-ppt": function () { return cnt("recce", function (r) { return r.ppt_by && !r.ppt && r.status !== "Canceled"; }); },
+      "in-progress": function () { return cnt("recce", U.recceInProgress || open); },
       worked: function () { return cnt("recce_updates"); }, completed: function () { return cnt("recce", function (r) { return r.status === "Completed"; }); }, master: function () { return cnt("recce"); }
     },
     design: {
