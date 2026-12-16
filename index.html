@@ -339,7 +339,7 @@ tr.fu-done td { background: var(--row-green); }
 .fu-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .fu-head .icon-btn { font-size: 24px; }
 .fu-form { display: flex; flex-direction: column; gap: 14px; }
-.fu-assign-row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px 16px; }
+.fu-assign-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(170px, 1.5fr) minmax(120px, 1fr); gap: 14px 16px; align-items: start; }\n.fu-assign-row .field label { white-space: nowrap; }
 @media (max-width: 559px) { .fu-assign-row { grid-template-columns: 1fr; } }
 .fu-form input, .fu-form select, .fu-form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 42px; padding: 0 12px; width: 100%; }
 .fu-form textarea { padding: 10px 12px; min-height: 80px; }
