@@ -2851,7 +2851,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* ---------- follow-up dialog ---------- */
   function openFu(id) {
     var l = leads.find(function (x) { return x.id === id; }); if (!l) return;
-    modal = { id: id, hist: null, v: { date: today(), status: "", by: (window.U && window.U.meId ? window.U.meId() : ""), next: "", assign: "", remarks: "" }, err: "", saving: false, ret: document.activeElement };
+    modal = { id: id, hist: null, v: { date: today(), status: "", by: (window.U && window.U.meId ? window.U.meId() : ""), next: "", assign: "", minutes: "", remarks: "" }, err: "", saving: false, ret: document.activeElement };
     var wrap = document.createElement("div"); wrap.className = "fu-modal"; wrap.id = "fu-modal";
     document.body.appendChild(wrap);
     modal.unsub = db.collection("leads/" + id + "/followups").onSnapshot(function (s) { modal && (modal.hist = s.docs.map(doc2obj).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); })); drawFu(); }, function () {});
@@ -2866,7 +2866,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (q.status === "Pending Approval") return ["Follow Up Again", "Lead Cancel", "Quotation Approved", "Quotation Rejected"];
     return ["Follow Up Again", "Lead Cancel"];
   }
-  function readFu() { var fm = document.getElementById("fu-form"); if (!fm || !modal) return; ["date", "status", "by", "next", "assign", "reason", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) modal.v[k] = String(e.value).trim(); }); }
+  function readFu() { var fm = document.getElementById("fu-form"); if (!fm || !modal) return; ["date", "status", "by", "next", "assign", "minutes", "reason", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) modal.v[k] = String(e.value).trim(); }); }
   function drawFu(first) {
     var el = document.getElementById("fu-modal"); if (!el || !modal) return;
     if (!first) readFu();
@@ -2876,10 +2876,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += '<form id="fu-form" class="fu-form" novalidate><div class="mv-grid two">';
     h += '<div class="field"><label for="fu_date">Follow Up Date <span class="req">*</span></label><input type="date" id="fu_date" name="date" value="' + esc(v.date) + '"><p class="field-err" id="fu_date-err" hidden></p></div>';
     h += '<div class="field"><label for="fu_by">Follow Up By <span class="req">*</span></label><select id="fu_by" name="by">' + opts(users, v.by, "Choose a person") + '</select><p class="field-err" id="fu_by-err" hidden></p></div>';
-    h += '<div class="field wide"><label for="fu_status">Status <span class="req">*</span></label><select id="fu_status" name="status">' + opts(fuOptions(l).map(function (s) { return { id: s, name: s }; }), v.status, "Choose a status") + '</select><p class="field-err" id="fu_status-err" hidden></p></div>';
+    h += '<div class="field"><label for="fu_status">Status <span class="req">*</span></label><select id="fu_status" name="status">' + opts(fuOptions(l).map(function (s) { return { id: s, name: s }; }), v.status, "Choose a status") + '</select><p class="field-err" id="fu_status-err" hidden></p></div>';
     if (v.status === "Follow Up Again") h += '<div class="field"><label for="fu_next">Next Follow Up Date <span class="req">*</span></label><input type="date" id="fu_next" name="next" min="' + today() + '" value="' + esc(v.next) + '"><p class="field-err" id="fu_next-err" hidden></p></div>';
     if (v.status === "Lead Cancel" || v.status === "Quotation Rejected") { var LR = window.U ? (window.U.watch(window.U.m("lost-reasons")), window.U.mact("lost-reasons")) : []; h += '<div class="field"><label for="fu_reason">Lost Reason <span class="req">*</span></label><select id="fu_reason" name="reason">' + opts(LR, v.reason, "Choose a reason") + '</select><p class="field-err" id="fu_reason-err" hidden></p></div>'; }
-    if (v.status === "Assign Quotation") h += '<div class="field"><label for="fu_assign">Prepare quotation by <span class="req">*</span></label><select id="fu_assign" name="assign">' + opts(users, v.assign, "Choose a person") + '</select><p class="field-err" id="fu_assign-err" hidden></p></div>';
+    if (v.status === "Assign Quotation") h += '<div class="field"><label for="fu_assign">Prepare quotation by</label><select id="fu_assign" name="assign">' + opts(users, v.assign, "Choose a person (optional)") + '</select><p class="field-err" id="fu_assign-err" hidden></p></div><div class="field"><label for="fu_minutes">Time (Min) <span class="req">*</span></label><input type="number" id="fu_minutes" name="minutes" min="1" step="1" inputmode="numeric" value="' + esc(v.minutes || "") + '"><p class="field-err" id="fu_minutes-err" hidden></p></div>';
     h += '<div class="field wide"><label for="fu_remarks">Remarks' + (v.status !== "Success" && v.status !== "Quotation Approved" ? ' <span class="req">*</span>' : "") + '</label><textarea id="fu_remarks" name="remarks" rows="3">' + esc(v.remarks) + '</textarea><p class="field-err" id="fu_remarks-err" hidden></p></div>';
     h += "</div>";
     if (modal.err) h += '<p class="mv-form-err" role="alert">' + esc(modal.err) + "</p>";
@@ -2888,7 +2888,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var hist = (modal.hist || []).filter(function (x) { return !x.auto; });
     if (modal.hist === null) h += '<p class="mf-hint">Loading…</p>';
     else if (!hist.length) h += '<p class="mf-hint">No follow-ups recorded yet.</p>';
-    else { h += "<ol>"; hist.forEach(function (x) { h += "<li><b>" + dmy(x.date) + " · " + esc(x.status) + "</b>" + (x.next_date ? " · next " + dmy(x.next_date) : "") + "<br><span>" + esc(nm("users", x.by)) + (x.remarks ? ": " + esc(x.remarks) : "") + "</span></li>"; }); h += "</ol>"; }
+    else { h += "<ol>"; hist.forEach(function (x) { h += "<li><b>" + dmy(x.date) + " · " + esc(x.status) + "</b>" + (x.next_date ? " · next " + dmy(x.next_date) : "") + (x.prepare_time_min ? " · " + esc(x.prepare_time_min) + " min" : "") + "<br><span>" + esc(nm("users", x.by)) + (x.remarks ? ": " + esc(x.remarks) : "") + "</span></li>"; }); h += "</ol>"; }
     h += "</section></div>";
     var focusId = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : null;
     el.innerHTML = h;
@@ -2902,7 +2902,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!v.status) errs.status = "Choose a status.";
     if (v.status === "Follow Up Again" && !v.next) errs.next = "Choose the next follow-up date.";
     if (v.status === "Follow Up Again" && v.next && v.next < today()) errs.next = "The next follow-up date can’t be in the past.";
-    if (v.status === "Assign Quotation" && !v.assign) errs.assign = "Choose who prepares the quotation.";
+    if (v.status === "Assign Quotation" && (!/^\\d+$/.test(v.minutes || "") || !Number.isSafeInteger(Number(v.minutes)) || Number(v.minutes) < 1)) errs.minutes = "Enter a whole number of minutes greater than zero.";
     if (v.status !== "Success" && v.status !== "Quotation Approved" && !v.remarks) errs.remarks = "Enter remarks for this follow-up.";
     if (v.status === "Quotation Rejected" && !v.remarks) errs.remarks = "Say why the quotation was rejected.";
     if ((v.status === "Lead Cancel" || v.status === "Quotation Rejected") && !v.reason) errs.reason = "Choose the lost reason.";
@@ -2916,8 +2916,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var lost = v.status === "Lead Cancel" || v.status === "Quotation Rejected"; if (lost) rec.lost_reason_id = v.reason;
       if (v.status === "Assign Quotation") {
         if (qOf(l).length) throw { code: "dup" };
-        var q = await db.collection("quotations").add({ lead_id: l.id, lead_no: l.lead_no, firm_id: l.firm_id, customer_id: l.customer_id, assigned_to: v.assign, status: "Pending Prepare Quotation", assigned_date: v.date, assigned_at: now, assigned_by: v.by, history: [{ status: "Pending Prepare Quotation", at: now, date: v.date, by: v.by }], createdAt: now, updatedAt: now });
-        rec.quotation_id = q.id; rec.assigned_to = v.assign;
+        var prepareMinutes = Number(v.minutes), prepareDueAt = new Date(Date.parse(now) + prepareMinutes * 60000).toISOString();
+        var q = await db.collection("quotations").add({ prepare_time_min: prepareMinutes, prepare_due_at: prepareDueAt, lead_id: l.id, lead_no: l.lead_no, firm_id: l.firm_id, customer_id: l.customer_id, assigned_to: v.assign, status: "Pending Prepare Quotation", assigned_date: v.date, assigned_at: now, assigned_by: v.by, history: [{ status: "Pending Prepare Quotation", at: now, date: v.date, by: v.by }], createdAt: now, updatedAt: now });
+        rec.quotation_id = q.id; rec.assigned_to = v.assign; rec.prepare_time_min = prepareMinutes; rec.prepare_due_at = prepareDueAt;
       }
       var lq = latestQ(l), decided = v.status === "Quotation Approved" || v.status === "Quotation Rejected";
       if (decided) {
