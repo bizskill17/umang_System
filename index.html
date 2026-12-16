@@ -3662,6 +3662,53 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         return "Recce " + r.no + " updated. " + (left > 0 ? left + " pending." : "All sites done.");
       } });
   });
+  U.act("recce-worked-edit", function (id) {
+    var u = U.get("recce_updates", id); if (!u) return;
+    var r = U.get("recce", u.recce_id); if (!r) return;
+    U.modal({ mod: "recce", title: "Edit Recce Update", sub: esc(U.nm("customers", r.customer_id)),
+      v: { completed: u.completed || 0, denied: u.denied || 0, cancel: u.cancel || 0, by: u.by || "", ppt_link: u.ppt_link || "", ppt_doc: u.ppt_doc || null, remarks: u.remarks || "" },
+      fields: [
+        { k: "completed", label: "Completed", type: "number", min: 0, step: 1 },
+        { k: "denied", label: "Denied", type: "number", min: 0, step: 1 },
+        { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
+        { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
+        { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
+        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx" },
+        { k: "remarks", label: "Remarks", type: "textarea" }
+      ],
+      validate: function (v) {
+        var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, total = c + d + x;
+        var oldTotal = (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0);
+        if (total <= 0) return "Enter how many sites were completed, denied or canceled.";
+        if (total > rPending(r) + oldTotal) return "Completed + Denied + Cancel can’t be more than the pending sites.";
+        if (!String(v.ppt_link || "").trim() && !(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc))) return "Upload a link or document.";
+        return null;
+      },
+      save: async function (v) {
+        var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, oldTotal = (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0);
+        var nd = Object.assign({}, r.done || {});
+        nd.completed = (+nd.completed || 0) - (+u.completed || 0) + c;
+        nd.denied = (+nd.denied || 0) - (+u.denied || 0) + d;
+        nd.cancel = (+nd.cancel || 0) - (+u.cancel || 0) + x;
+        var left = rPending(r) + oldTotal - c - d - x;
+        await U.upd("recce_updates", id, { completed: c, denied: d, cancel: x, pending_after: left, by: v.by, ppt_link: v.ppt_link || "", ppt_doc: v.ppt_doc || u.ppt_doc || null, remarks: v.remarks || "" });
+        await U.upd("recce", r.id, { done: nd, status: left > 0 ? "In Progress" : "Completed" });
+        return "Recce update edited.";
+      }
+    });
+  });
+  U.act("recce-worked-delete", async function (id) {
+    var u = U.get("recce_updates", id); if (!u) return;
+    var r = U.get("recce", u.recce_id); if (!r) return;
+    if (!window.confirm("Delete this Recce update?")) return;
+    var nd = Object.assign({}, r.done || {});
+    nd.completed = Math.max(0, (+nd.completed || 0) - (+u.completed || 0));
+    nd.denied = Math.max(0, (+nd.denied || 0) - (+u.denied || 0));
+    nd.cancel = Math.max(0, (+nd.cancel || 0) - (+u.cancel || 0));
+    await U.del("recce_updates", id);
+    await U.upd("recce", r.id, { done: nd, status: rPending(Object.assign({}, r, { done: nd })) > 0 ? "In Progress" : "Completed" });
+    U.flash("Recce update deleted.");
+  });
   U.act("recce-ppt", function (id) {
     var r = U.get("recce", id); if (!r) return;
     U.modal({ mod: "recce", title: "Upload PPT", sub: esc(U.nm("customers", r.customer_id)) + " · PPT by " + esc(U.user(r.ppt_by)),
@@ -3730,7 +3777,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Date", function (u) { return '<span class="nowrap">' + U.dmy(u.createdAt.slice(0, 10)) + "</span>"; }],
       ["Customer", function (u) { return esc(U.nm("customers", u.r.customer_id)); }, "strong"],
       ["Completed", function (u) { return u.completed; }, "numcell"], ["Denied", function (u) { return u.denied; }, "numcell"], ["Cancel", function (u) { return u.cancel; }, "numcell"], ["Pending after", function (u) { return u.pending_after; }, "numcell"],
-      ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }], ["File", function (u) { return U.fileLink(u.doc, "Open"); }]
+      ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }], ["PPT", function (u) { return U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : ""); }], ["Action", function (u) { return '<span class="row-acts">' + U.btn("recce-worked-edit", u.id, "Edit") + U.btn("recce-worked-delete", u.id, "Delete") + "</span>"; }, "act"]
     ], list, null, "No updates yet.") + U.count(list.length, "update");
   });
   U.page("recce.dashboard", function () {
