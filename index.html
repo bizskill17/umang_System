@@ -804,9 +804,9 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .fu-card.detail-view { width: 70vw; max-width: none; }
 @media (min-width: 1024px) {
   /* Chrome keeps outerWidth at the unzoomed window width while innerWidth changes. */
-  body.in-module .shell { grid-template-columns: calc(268px * var(--fixed-ui-scale, 1)) minmax(0, 1fr); }
-  body.in-module .side { width: 268px; zoom: var(--fixed-ui-scale, 1); max-height: calc((100vh - 40px) * var(--fixed-ui-inverse, 1)); }
-  .fu-card.detail-view { width: min(960px, calc((100vw - 32px) * var(--fixed-ui-inverse, 1))); zoom: var(--fixed-ui-scale, 1); }
+  body.in-module .shell { grid-template-columns: var(--fixed-ui-sidebar-width, 268px) minmax(0, 1fr); }
+  body.in-module .side { width: 268px; zoom: var(--fixed-ui-scale, 1); max-height: var(--fixed-ui-side-height, calc(100vh - 40px)); }
+  .fu-card.detail-view { width: var(--fixed-ui-dialog-width, 960px); zoom: var(--fixed-ui-scale, 1); }
 }
 @media (max-width: 1023px) { .fu-card.detail-view { width: 100%; } }
 .ld-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
@@ -5977,7 +5977,9 @@ document.addEventListener("keydown", function (e) {
     var ratio = window.outerWidth > 0 ? window.innerWidth / window.outerWidth : 1;
     var scale = window.innerWidth >= 1024 && ratio > 1.08 ? Math.min(3, ratio) : 1;
     document.documentElement.style.setProperty("--fixed-ui-scale", scale.toFixed(3));
-    document.documentElement.style.setProperty("--fixed-ui-inverse", (1 / scale).toFixed(4));
+    document.documentElement.style.setProperty("--fixed-ui-sidebar-width", (268 * scale).toFixed(1) + "px");
+    document.documentElement.style.setProperty("--fixed-ui-side-height", Math.max(200, window.innerHeight / scale - 40).toFixed(1) + "px");
+    document.documentElement.style.setProperty("--fixed-ui-dialog-width", Math.max(320, Math.min(960, window.outerWidth - 32)).toFixed(1) + "px");
   }
   updateFixedUiScale();
   window.addEventListener("resize", updateFixedUiScale);
