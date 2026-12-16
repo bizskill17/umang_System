@@ -3301,7 +3301,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += '<form id="u-mform" class="fu-form" novalidate>' + U.fields(fsOf(), M.v, "um_");
     if (M.extra) h += M.extra(M.v);
     if (M.err) h += '<p class="mv-form-err" role="alert">' + U.esc(M.err) + "</p>";
-    h += '<div class="mv-actions"><button type="submit" class="mv-btn primary"' + (M.saving ? " disabled" : "") + ">" + (M.saving ? "Saving…" : U.esc(M.submit || "Save")) + '</button><button type="button" class="mv-btn ghost" data-um="close">Cancel</button></div></form>';
+    var saveBlocked = M.canSave && !M.canSave(M.v);
+    h += '<div class="mv-actions"><button type="submit" class="mv-btn primary"' + (M.saving || saveBlocked ? " disabled" : "") + ">" + (M.saving ? "Saving…" : U.esc(M.submit || "Save")) + '</button><button type="button" class="mv-btn ghost" data-um="close">Cancel</button></div></form>';
     if (M.after) h += M.after(M.v);
     h += "</div>";
     var focusId = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : null;
@@ -3648,9 +3649,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: [
         { k: "completed", label: "Completed", type: "number", min: 0, step: 1 }, { k: "denied", label: "Denied", type: "number", min: 0, step: 1 }, { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
-        { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link" },
+        { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
         { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx" },
         { k: "remarks", label: "Remarks", type: "textarea" }],
+      canSave: function (v) { return !!String(v.ppt_link || "").trim() || !!(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc)); },
       validate: function (v) { var s = (+v.completed || 0) + (+v.denied || 0) + (+v.cancel || 0); if (s <= 0) return "Enter how many sites were completed, denied or canceled."; if (s > pend) return "Completed + Denied + Cancel can’t be more than the " + pend + " pending."; if (!String(v.ppt_link || "").trim() && !(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc))) return "Upload a link or document."; return null; },
       save: async function (v) {
         var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, done = r.done || {};
