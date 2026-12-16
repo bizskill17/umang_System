@@ -339,6 +339,20 @@ tr.fu-done td { background: var(--row-green); }
 .fu-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .fu-head .icon-btn { font-size: 24px; }
 .fu-form { display: flex; flex-direction: column; gap: 14px; }
+.design-related-wrap { grid-column: 1 / -1; margin-top: -2px; }
+.design-related { border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--surface); }
+.design-related summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; font-weight: 600; color: var(--text); background: rgba(124,58,237,.10); }
+.design-related summary::-webkit-details-marker { display: none; }
+.design-related-chevron { font-size: 18px; transition: transform .15s ease; }
+.design-related:not([open]) .design-related-chevron { transform: rotate(180deg); }
+.design-related-body { display: flex; gap: 14px; align-items: stretch; padding: 10px; }
+.design-related-table { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
+.design-related-table .mv-table { min-width: 360px; }
+.design-assigned-qty { flex: 0 0 180px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
+.design-assigned-qty span { font-size: 12px; font-weight: 600; }
+.design-assigned-qty b { font-size: 24px; }
+@media (max-width: 700px) { .design-related-body { flex-direction: column; } .design-assigned-qty { flex-basis: auto; } }
+
 .fu-assign-row { grid-column: 1 / -1; display: grid; grid-template-columns: minmax(120px, 1.1fr) minmax(170px, 1.5fr) minmax(120px, 1fr); gap: 14px 16px; align-items: start; }\n.fu-assign-row .field label { white-space: nowrap; }
 @media (max-width: 559px) { .fu-assign-row { grid-template-columns: 1fr; } }
 .fu-form input, .fu-form select, .fu-form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 42px; padding: 0 12px; width: 100%; }
@@ -3801,6 +3815,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var list = U.rows("recce").filter(function (x) { return x.ppt && (r.project_id ? x.project_id === r.project_id : (r.lead_id && x.lead_id === r.lead_id && !x.project_id)); });
     return list.map(function (x, i) { return U.fileLink(x.ppt, list.length === 1 ? "PPT" : "PPT " + (i + 1)); }).join(" ");
   };
+  U.relatedRecceWorked = function (v) {
+    if (!v || !v.src) return "";
+    var sf = U.srcFields(v), recs = U.rows("recce").filter(function (r) { return sf.project_id ? r.project_id === sf.project_id : (sf.lead_id && r.lead_id === sf.lead_id && !r.project_id); });
+    var ids = {}; recs.forEach(function (r) { ids[r.id] = 1; });
+    var ups = U.rows("recce_updates").filter(function (u) { return ids[u.recce_id]; }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
+    var assigned = U.rows("designs").filter(function (d) { return sf.project_id ? d.project_id === sf.project_id : (sf.lead_id && d.lead_id === sf.lead_id && !d.project_id); }).reduce(function (s, d) { return s + (+d.count || 0); }, 0);
+    var title = "Related Recce Worked";
+    var h = '<div class="design-related-wrap"><details class="design-related" open><summary><span>' + title + '</span><span class="design-related-chevron" aria-hidden="true">⌃</span></summary>';
+    h += '<div class="design-related-body"><div class="design-related-table"><table class="mv-table"><thead><tr><th>Last Update Date</th><th>Completed</th><th>PPT</th></tr></thead><tbody>';
+    if (!ups.length) h += '<tr><td colspan="3" class="mv-nomatch">No Recce updates yet.</td></tr>';
+    ups.forEach(function (u) { var ppt = U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : ""); h += '<tr><td class="nowrap">' + U.dmy((u.createdAt || "").slice(0, 10)) + '</td><td class="numcell">' + (+u.completed || 0) + '</td><td>' + (ppt || "—") + '</td></tr>'; });
+    h += '</tbody></table></div><aside class="design-assigned-qty"><span>Already Assigned Design Qty</span><b>' + assigned + '</b></aside></div></details></div>';
+    return h;
+  };
   var D_FIELDS = function () {
     return [
       { k: "date", label: "Date", type: "date", req: 1 },
@@ -3821,7 +3849,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       init: function () { return { date: U.today() }; },
       title: function (v) { return v._id ? "Edit Design " + (U.get("designs", v._id) || {}).no : "Add Design"; },
       fields: D_FIELDS,
-      extra: function (v) { if (!v.src) return ""; var l = U.recceLinks(U.srcFields(v)); return l ? '<p class="mf-hint">Recce PPTs for this ' + (v.src[0] === "P" ? "project" : "lead") + ": " + l + "</p>" : ""; },
+      extra: function (v) { return v.src ? U.relatedRecceWorked(v) : ""; },
       validate: function (v) {
         if (!v.designer && !v.vendor_id) return "Choose a designer or a vendor.";
         if (v._id) { var d = U.get("designs", v._id), used = (+dD(d).completed || 0) + (+dD(d).cancel || 0); if (Number(v.count) < used) return "No. of Designs can’t be less than the " + used + " already done."; }
