@@ -3761,7 +3761,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; });
   });
   U.page("recce.completed", function () { return recceList(function (r) { return r.status === "Completed"; }, ["no", "date", "who", "units", "comp", "den", "can", "lead", "proj", "cust", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
-  U.page("recce.master", function () { return recceList(function () { return true; }, ["no", "date", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "status", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
+  U.page("recce.master", function () { return recceList(function () { return true; }, ["no", "date", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "status"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
   U.page("recce.worked", function () {
     if (!U.base(["recce", "recce_updates", "leads", "projects"])) return U.loading;
     var st = U.st();
