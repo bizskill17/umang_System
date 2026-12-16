@@ -800,6 +800,9 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ico-edit { background: #1e40af; } .ico-fu { background: #0369a1; } .ico-user { background: #166534; } .ico-est { background: #7c2d12; }
 .ico-recce { background: #b45309; } .ico-design { background: #6b21a8; } .ico-quote { background: #0e7490; }
 .ld-modal { max-width: 1100px; gap: 14px; }
+/* Details retain the same screen proportion when browser zoom changes. */
+.fu-card.detail-view { width: 70vw; max-width: none; }
+@media (max-width: 719px) { .fu-card.detail-view { width: 100%; } }
 .ld-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; flex-wrap: wrap; }
 .ld-top h2 { margin: 0; font-size: 20px; }
 .ld-top-r { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
@@ -3285,7 +3288,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function drawModal(first) {
     var el = document.getElementById("u-modal"); if (!el || !M) return;
     if (!first) { var fm = document.getElementById("u-mform"); if (fm) M.v = U.read(fm, fsOf(), M.v); }
-    var h = '<div class="fu-backdrop" data-um="close"></div><div class="fu-card' + (M.wide ? " wide" : "") + (M.small ? " small" : "") + " m-" + (M.mod || "leads") + '" role="dialog" aria-modal="true" aria-labelledby="u-mt"><div class="fu-head"><div><h2 id="u-mt">' + U.esc(M.title) + "</h2>" + (M.sub ? '<p class="mf-hint">' + M.sub + "</p>" : "") + '</div><button type="button" class="icon-btn" data-um="close" aria-label="Close">×</button></div>';
+    var h = '<div class="fu-backdrop" data-um="close"></div><div class="fu-card' + (M.wide ? " wide" : "") + (M.small ? " small" : "") + (M.wide && M.submit === "Close" && !(fsOf() || []).length ? " detail-view" : "") + " m-" + (M.mod || "leads") + '" role="dialog" aria-modal="true" aria-labelledby="u-mt"><div class="fu-head"><div><h2 id="u-mt">' + U.esc(M.title) + "</h2>" + (M.sub ? '<p class="mf-hint">' + M.sub + "</p>" : "") + '</div><button type="button" class="icon-btn" data-um="close" aria-label="Close">×</button></div>';
     if (M.intro) h += M.intro(M.v);
     h += '<form id="u-mform" class="fu-form" novalidate>' + U.fields(fsOf(), M.v, "um_");
     if (M.extra) h += M.extra(M.v);
@@ -3443,7 +3446,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   /* ---------- info dialog ---------- */
   U.info = function (title, sub, html, mod) {
-    U.modal({ title: title, sub: sub, mod: mod, fields: [], save: function () { return Promise.resolve(""); }, submit: "Close", intro: function () { return html; } });
+    U.modal({ title: title, sub: sub, mod: mod, wide: 1, fields: [], save: function () { return Promise.resolve(""); }, submit: "Close", intro: function () { return html; } });
   };
 
   /* ---------- render ---------- */
