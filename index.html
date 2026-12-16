@@ -2265,6 +2265,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var C_SUB = ["Lead Sub-Category", function (l) { return esc(nm("lead-subcategory", l.lead_subcategory_id)); }];
   var C_SRC = ["Source", function (l) { return esc(nm("lead-sources", l.lead_source_id)); }];
   var C_OWN = ["Owner", function (l) { return esc(nm("users", l.owner_id)); }];
+  var C_ENTERED = ["Lead Entered By", function (l) { return esc(nm("users", l.entered_by || l.rec_by)); }];
   var C_ASG = ["Assigned To", function (l) { return esc(nm("users", l.assigned_to)); }];
   var C_PRI = ["Priority", function (l) { return esc(l.priority); }];
   var C_EST = ["Estimate Value", function (l) { return '<span class="nowrap">' + inr(l.estimate) + "</span>"; }, "numcell"];
@@ -2339,7 +2340,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ldVal("Customer Category", nm("customer-category", c.category_id)) + ldVal("Customer Sub-Category", (c.subcategory_ids || []).map(function (id) { return nm("customer-subcategory", id); }).filter(Boolean).join(", ")) +
       ldVal("Address", c.address) + ldVal("City", nm("city", c.city_id)) + ldVal("State", nm("state", c.state_id)) + ldVal("Contact Person", k.name) + ldVal("Contact Number", k.mobile || c.mobile) + ldVal("Email ID", k.email || c.email_id) +
       ldVal("Lead Category", nm("lead-category", l.lead_category_id)) + ldVal("Lead Sub-Category", nm("lead-subcategory", l.lead_subcategory_id)) + ldVal("Lead Source", nm("lead-sources", l.lead_source_id)) +
-      ldVal("Lead Owner", nm("users", l.owner_id)) + ldVal("Assigned To", nm("users", l.assigned_to)) + ldVal("Priority", l.priority) + ldVal("Estimate Value", Number(l.estimate) > 0 ? inr(l.estimate) : "") + ldVal("Lead Remarks", l.remarks) +
+      ldVal("Lead Owner", nm("users", l.owner_id)) + ldVal("Lead Entered By", nm("users", l.entered_by || l.rec_by)) + ldVal("Assigned To", nm("users", l.assigned_to)) + ldVal("Priority", l.priority) + ldVal("Estimate Value", Number(l.estimate) > 0 ? inr(l.estimate) : "") + ldVal("Lead Remarks", l.remarks) +
       (l.status === "Canceled" ? ldVal("Cancel Reason", l.cancel_reason) : "") + "</div></section>";
     if (U) {
       var rec = U.by("recce", "lead_id", l.id).filter(function (x) { return x.lead_id === l.id; });
@@ -2573,7 +2574,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var f = function (id, label, req, inner, wide) { return '<div class="field' + (wide ? " wide" : "") + '"><label for="lf_' + id + '">' + label + (req ? ' <span class="req" aria-hidden="true">*</span>' : "") + "</label>" + inner + '<p class="field-err" id="lf_' + id + '-err" hidden></p></div>'; };
     var s = function (id, list, first) { return '<select id="lf_' + id + '" name="' + id + '">' + opts(list, v[id], first) + "</select>"; };
     h += f("date", "Lead Date", 1, '<input type="date" id="lf_date" name="date" value="' + esc(v.date) + '">');
-    h += f("received_time", "Received At (time)", 0, '<input type="time" id="lf_received_time" name="received_time" value="' + esc(v.received_time || "") + '"><p class="mf-hint">When the call or message came in. Leave blank to use the time of entry.</p>');
+    h += f("entered_by", "Lead Entered By", 1, s("entered_by", act("users"), "Select person"));
     h += f("firm_id", "Firm", 1, s("firm_id", act("firm"), "Select firm"));
     h += f("customer_id", "Customer", 1, s("customer_id", act("customers"), "Select customer") + '<a class="mf-link" href="#leads.m-customers" data-act="new-customer">New customer? Add it here</a>');
     var plus = function (field, label) { return '<button type="button" class="sel-plus" data-act="quick-add" data-id="' + field + '" title="Add new ' + label + '" aria-label="Add new ' + label + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'; };
@@ -2634,17 +2635,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function readLeadForm0(fm) {
     var v = Object.assign({}, ui.form);
-    ["date", "received_time", "firm_id", "customer_id", "lead_category_id", "lead_subcategory_id", "lead_source_id", "owner_id", "priority", "assigned_to", "estimate", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) v[k] = String(e.value).trim(); });
+    ["date", "entered_by", "firm_id", "customer_id", "lead_category_id", "lead_subcategory_id", "lead_source_id", "owner_id", "priority", "assigned_to", "estimate", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) v[k] = String(e.value).trim(); });
     return v;
   }
   async function saveLead() {
     var v = readLeadForm(); ui.form = v;
     var errs = {};
-    [["date", "Choose the lead date."], ["firm_id", "Choose a firm."], ["customer_id", "Choose a customer."], ["lead_category_id", "Choose a lead category."], ["lead_subcategory_id", "Choose a lead sub-category."], ["lead_source_id", "Choose a lead source."], ["owner_id", "Choose the lead owner."]].forEach(function (r) { if (!v[r[0]]) errs[r[0]] = r[1]; });
+    [["date", "Choose the lead date."], ["entered_by", "Choose who entered the lead."], ["firm_id", "Choose a firm."], ["customer_id", "Choose a customer."], ["lead_category_id", "Choose a lead category."], ["lead_subcategory_id", "Choose a lead sub-category."], ["lead_source_id", "Choose a lead source."], ["owner_id", "Choose the lead owner."]].forEach(function (r) { if (!v[r[0]]) errs[r[0]] = r[1]; });
     if (v.estimate !== "" && !(Number(v.estimate) >= 0)) errs.estimate = "Enter an amount in rupees, 0 or more.";
     if (Object.keys(errs).length) { ui.err = ""; render(); showErrs(errs, "lf_"); return; }
     ui.saving = true; ui.err = ""; render();
-    var body = { date: v.date, received_time: v.received_time || "", firm_id: v.firm_id, customer_id: v.customer_id, lead_category_id: v.lead_category_id, lead_subcategory_id: v.lead_subcategory_id, lead_source_id: v.lead_source_id, owner_id: v.owner_id, priority: v.priority || "", assigned_to: v.assigned_to || "", estimate: v.estimate === "" ? 0 : Number(v.estimate), remarks: v.remarks || "", updatedAt: new Date().toISOString() };
+    var body = { date: v.date, entered_by: v.entered_by, firm_id: v.firm_id, customer_id: v.customer_id, lead_category_id: v.lead_category_id, lead_subcategory_id: v.lead_subcategory_id, lead_source_id: v.lead_source_id, owner_id: v.owner_id, priority: v.priority || "", assigned_to: v.assigned_to || "", estimate: v.estimate === "" ? 0 : Number(v.estimate), remarks: v.remarks || "", updatedAt: new Date().toISOString() };
     try {
       if (ui.editId) {
         var old = leads.find(function (x) { return x.id === ui.editId; });
@@ -2761,7 +2762,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var g = grpGet(kind);
     var h = filterBar((kind === "in-progress" || kind === "master") && have, "", grpBar(kind));
     if (!(leads || []).length) return h + '<div class="mv-empty"><p><b>No leads yet.</b></p><p>' + (ro() ? "Leads appear here once someone adds them." : 'Start with <a href="#leads.add">Add Lead</a>.') + "</p></div>";
-    var cols = [C_NO, C_DATE, C_FIRM, C_CUST, C_CCAT, C_CSUB, C_ADDR, C_CITY, C_STATE, C_CPER, C_CNUM, C_MAIL, C_CAT, C_SUB, C_SRC, C_OWN, C_ASG, C_PRI, C_EST];
+    var cols = [C_NO, C_DATE, C_FIRM, C_CUST, C_CCAT, C_CSUB, C_ADDR, C_CITY, C_STATE, C_CPER, C_CNUM, C_MAIL, C_CAT, C_SUB, C_SRC, C_OWN, C_ENTERED, C_ASG, C_PRI, C_EST];
     if (kind === "canceled") cols = cols.concat([["Reason", function (l) { return esc(l.cancel_reason); }]]);
     else if (kind === "completed") cols = cols.concat([C_RECCE, C_DESIGN, C_QUOTE]);
     else cols = cols.concat([C_RECCE, C_DESIGN, C_QUOTE, C_ST, C_FUD, C_FUR, C_NEXT]);
