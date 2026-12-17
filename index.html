@@ -3756,7 +3756,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     lead: ["Lead No.", function (r) { return esc(U.leadNo(r.lead_id)); }],
     proj: ["Project No.", function (r) { return esc(U.projNo(r.project_id)); }],
     cust: ["Customer", function (r) { return esc(U.nm("customers", r.customer_id)); }, "strong"],
-    date: ["Assign Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.date) + "</span>"; }],
+    date: ["Assign Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.createdAt || r.date) + "</span>"; }],
     target: ["Target", function (r) { var late = U.isOpen(r) && r.target < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(r.target) + "</span>"; }],
     doc: ["Doc", function (r) { return U.fileLink(r.doc, "Open"); }],
     ppt: ["PPT", function (r) { return U.fileLink(r.ppt, "PPT"); }],
