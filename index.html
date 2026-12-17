@@ -3655,7 +3655,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         body.source_locked = !!v.source_locked; body.units = Number(v.units);
         if (v._id) { var r = U.get("recce", v._id); body.status = rPending(Object.assign({}, r, body)) > 0 ? "In Progress" : "Completed"; await U.upd("recce", v._id, body); return { go: "recce.in-progress", msg: "Recce " + r.no + " saved." }; }
         var fy = U.fy(v.date), n = await U.seq("recce-" + fy, U.maxSeq("recce", "seq", function (r) { return r.fy === fy; }));
-        body.fy = fy; body.seq = n; body.no = "REC-" + fy + "/" + n; body.status = "In Progress"; body.done = { completed: 0, denied: 0, cancel: 0 };
+        body.fy = fy; body.seq = n; body.no = "REC-" + fy + "/" + n; body.assignedAt = U.now(); body.status = "In Progress"; body.done = { completed: 0, denied: 0, cancel: 0 };
         await U.add("recce", body);
         return { go: "recce.in-progress", msg: "Recce added." };
       }
@@ -3756,7 +3756,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     lead: ["Lead No.", function (r) { return esc(U.leadNo(r.lead_id)); }],
     proj: ["Project No.", function (r) { return esc(U.projNo(r.project_id)); }],
     cust: ["Customer", function (r) { return esc(U.nm("customers", r.customer_id)); }, "strong"],
-    date: ["Assign Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.createdAt || r.date) + "</span>"; }],
+    date: ["Assign Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.assignedAt || r.createdAt || r.updatedAt || r.date) + "</span>"; }],
     target: ["Target", function (r) { var late = U.isOpen(r) && r.target < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(r.target) + "</span>"; }],
     doc: ["Doc", function (r) { return U.fileLink(r.doc, "Open"); }],
     ppt: ["PPT", function (r) { return U.fileLink(r.ppt, "PPT"); }],
