@@ -3785,7 +3785,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: U.mact("users") }], true) + U.table(c, list, null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
   }
   U.page("recce.in-progress", function () {
-    return recceList(U.recceInProgress, ["no", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "doc", "ppt"],
+    return recceList(U.recceInProgress, ["no", "who", "pptby", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "doc", "ppt"],
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; });
   });
   U.page("recce.completed", function () { return recceList(function (r) { return r.status === "Completed"; }, ["no", "date", "who", "units", "comp", "den", "can", "lead", "proj", "cust", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
