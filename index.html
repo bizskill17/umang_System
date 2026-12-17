@@ -842,7 +842,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ld-field { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .ld-field span { font-size: 12px; color: var(--muted); } .ld-field b { font-size: 14px; font-weight: 600; overflow-wrap: anywhere; }
 /* Quotation items table (plugin layout) */
-.qi-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.qi-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }\n.qi-tools { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }\n.qi-tools .mv-btn { padding: 6px 10px; font-size: 12px; }
 .qi-table-wrap { overflow-x: auto; }
 .qi-table { min-width: 1180px; font-size: 13px; }
 .qi-table th { white-space: nowrap; padding: 10px 8px; font-size: 11px; }
@@ -4107,7 +4107,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var items = v.items && v.items.length ? v.items : [{}];
     var opts = {}; ["item_id", "uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
-    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download Template</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload Template</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
+    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
     h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
       var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], opts[k] || []) + "</td>"; };
