@@ -3867,7 +3867,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var body = Object.assign(U.pick(v, D_FIELDS()), U.srcFields(v)); delete body.src; if (v.designer) body.vendor_id = ""; body.source_locked = !!v.source_locked; body.count = Number(v.count); body.approval_required = !!v.approval_required;
         if (v._id) { var d = U.get("designs", v._id); body.status = dStatus(Object.assign({}, d, body)); await U.upd("designs", v._id, body); return { go: "design.in-progress", msg: "Design saved." }; }
         var fy = U.fy(v.date), n = await U.seq("design-" + fy, U.maxSeq("designs", "seq", function (r) { return r.fy === fy; }));
-        body.fy = fy; body.seq = n; body.no = "DSN-" + fy + "/" + n; body.status = "In Progress"; body.done = { completed: 0, cancel: 0, approved: 0 };
+        body.fy = fy; body.seq = n; body.no = "DSN-" + fy + "/" + n; body.assignedAt = U.now(); body.status = "In Progress"; body.done = { completed: 0, cancel: 0, approved: 0 };
         await U.add("designs", body);
         return { go: "design.in-progress", msg: "Design " + body.no + " added." };
       }
@@ -3924,7 +3924,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     lead: ["Lead No.", function (d) { return esc(U.leadNo(d.lead_id)); }],
     proj: ["Project No.", function (d) { return esc(U.projNo(d.project_id)); }],
     cust: ["Customer", function (d) { return esc(U.nm("customers", d.customer_id)); }, "strong"],
-    date: ["Date", function (d) { return '<span class="nowrap">' + U.dmy(d.date) + "</span>"; }],
+    date: ["Assign Date", function (d) { return '<span class="nowrap">' + U.dmyt(d.assignedAt || d.createdAt || d.updatedAt || d.date) + "</span>"; }],
     due: ["Due", function (d) { var late = U.isOpen(d) && d.due < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(d.due) + "</span>"; }],
     ppt: ["Recce PPT", function (d) { return U.recceLinks(d); }],
     doc: ["Doc", function (d) { return U.fileLink(d.doc, "Open"); }],
@@ -3957,7 +3957,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var cols = [
       ["Lead No.", function (r) { return '<span class="nowrap">' + esc(U.leadNo(r.d.lead_id)) + "</span>"; }],
       ["Project No.", function (r) { return '<span class="nowrap">' + esc(U.projNo(r.d.project_id)) + "</span>"; }],
-      ["Update Date", function (r) { return '<span class="nowrap">' + U.dmy(String(r.u.createdAt || "").slice(0, 10)) + "</span>"; }],
+      ["Update Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.u.createdAt) + "</span>"; }],
       ["Designer", function (r) { return esc(U.user(r.u.by) || U.user(r.d.designer) || U.nm("vendors", r.d.vendor_id)); }],
       ["Customer", function (r) { return esc(U.nm("customers", r.d.customer_id)); }, "strong"],
       ["Designs", function (r) { return r.d.count; }, "numcell"],
@@ -3980,7 +3980,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
     return U.bar(st, [], true) + U.table([
       ["Lead No.", function (u) { return '<span class="nowrap">' + esc(U.leadNo(u.d.lead_id)) + "</span>"; }], ["Project No.", function (u) { return '<span class="nowrap">' + esc(U.projNo(u.d.project_id)) + "</span>"; }],
-      ["Date", function (u) { return '<span class="nowrap">' + U.dmy(u.createdAt.slice(0, 10)) + "</span>"; }],
+      ["Date", function (u) { return '<span class="nowrap">' + U.dmyt(u.createdAt) + "</span>"; }],
       ["Customer", function (u) { return esc(U.nm("customers", u.d.customer_id)); }, "strong"], ["Designer", function (u) { return esc(U.user(u.d.designer)); }],
       ["Type", function (u) { return u.kind === "approval" ? "Client approval" : "Work"; }], ["Completed", function (u) { return u.completed || ""; }, "numcell"], ["Cancel", function (u) { return u.cancel || ""; }, "numcell"], ["Approved", function (u) { return u.approved || ""; }, "numcell"],
       ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }]
