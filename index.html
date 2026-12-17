@@ -3095,7 +3095,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.esc = function (s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); };
   function pad(n) { return (n < 10 ? "0" : "") + n; }
   U.today = function () { var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
-  U.dmy = function (iso) { return iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };
+  U.dmy = function (iso) { return iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? iso.slice(8, 10) + "/" + iso.slice(5, 7) + "/" + iso.slice(0, 4) : ""; };\n  U.dmyt = function (iso) { if (!iso) return ""; if (!/T/.test(iso)) return U.dmy(iso); var d = new Date(iso); if (isNaN(d.getTime())) return U.dmy(iso); return pad(d.getDate()) + "/" + pad(d.getMonth() + 1) + "/" + d.getFullYear() + " " + pad(d.getHours()) + ":" + pad(d.getMinutes()); };
   U.num = function (n, d) { n = Number(n) || 0; return n.toLocaleString("en-IN", { maximumFractionDigits: d == null ? 2 : d }); };
   U.inr = function (n) { n = Number(n); return n ? "₹" + n.toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) : ""; };
   U.fyStart = function (iso) { iso = iso || U.today(); var y = +iso.slice(0, 4), m = +iso.slice(5, 7); return m >= 4 ? y : y - 1; };
@@ -3741,7 +3741,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var ups = U.by("recce_updates", "recce_id", id).filter(function (u) { return u.recce_id === id; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
     var h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Date</th><th>Completed</th><th>Denied</th><th>Cancel</th><th>Pending</th><th>By</th><th>Remarks</th><th>PPT</th></tr></thead><tbody>';
     if (!ups.length) h += '<tr><td colspan="8" class="mv-nomatch">No updates yet.</td></tr>';
-    ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmy(u.createdAt.slice(0, 10)) + "</td><td>" + u.completed + "</td><td>" + u.denied + "</td><td>" + u.cancel + "</td><td>" + u.pending_after + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td><td>" + U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : "") + "</td></tr>"; });
+    ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmyt(u.createdAt) + "</td><td>" + u.completed + "</td><td>" + u.denied + "</td><td>" + u.cancel + "</td><td>" + u.pending_after + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td><td>" + U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : "") + "</td></tr>"; });
     U.info("History of " + r.no, esc(U.nm("customers", r.customer_id)) + " · No of Recce: " + r.units, h + "</tbody></table></div>", "recce");
   });
   var R_COLS = {
@@ -3755,7 +3755,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     lead: ["Lead No.", function (r) { return esc(U.leadNo(r.lead_id)); }],
     proj: ["Project No.", function (r) { return esc(U.projNo(r.project_id)); }],
     cust: ["Customer", function (r) { return esc(U.nm("customers", r.customer_id)); }, "strong"],
-    date: ["Assign Date", function (r) { return '<span class="nowrap">' + U.dmy(r.date) + "</span>"; }],
+    date: ["Assign Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.date) + "</span>"; }],
     target: ["Target", function (r) { var late = U.isOpen(r) && r.target < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(r.target) + "</span>"; }],
     doc: ["Doc", function (r) { return U.fileLink(r.doc, "Open"); }],
     ppt: ["PPT", function (r) { return U.fileLink(r.ppt, "PPT"); }],
@@ -3795,7 +3795,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return U.bar(st, [{ k: "uby", label: "Update By", first: "All people", opts: ubOpts }], true) + U.table([
       ["Lead No.", function (u) { return '<span class="nowrap">' + esc(U.leadNo(u.r.lead_id)) + "</span>"; }],
       ["Project No.", function (u) { return '<span class="nowrap">' + esc(U.projNo(u.r.project_id)) + "</span>"; }],
-      ["Date", function (u) { return '<span class="nowrap">' + U.dmy(u.createdAt.slice(0, 10)) + "</span>"; }],
+      ["Date", function (u) { return '<span class="nowrap">' + U.dmyt(u.createdAt) + "</span>"; }],
       ["Customer", function (u) { return esc(U.nm("customers", u.r.customer_id)); }, "strong"],
       ["Completed", function (u) { return u.completed; }, "numcell"], ["Denied", function (u) { return u.denied; }, "numcell"], ["Cancel", function (u) { return u.cancel; }, "numcell"], ["Pending after", function (u) { return u.pending_after; }, "numcell"],
       ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }], ["PPT", function (u) { return U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : ""); }], ["Action", function (u) { return '<span class="row-acts">' + U.btn("recce-worked-edit", u.id, "Edit") + U.btn("recce-worked-delete", u.id, "Delete") + "</span>"; }, "act"]
