@@ -4147,7 +4147,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   U.act("q-download-template", function () {
     var units = U.mact("uom").slice(0, 4).map(function (x) { return x.name; });
-    var text = "Particulars\tWidth\tHeight\tQuantity\tUnit\nExample Item\t\t\t1\t" + (units[0] || "") + "\n";
+    var tab = String.fromCharCode(9), nl = String.fromCharCode(10); var text = ["Particulars","Width","Height","Quantity","Unit"].join(tab) + nl + ["Example Item","","","1",(units[0] || "")].join(tab) + nl;
     var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "application/vnd.ms-excel"})); a.download = "quotation_items_template.xls"; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
   });
   U.act("q-upload-template", function () {
