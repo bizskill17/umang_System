@@ -4155,8 +4155,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     input.value = ""; input.onchange = function () {
       var file = input.files && input.files[0]; if (!file) return;
       var reader = new FileReader(); reader.onload = async function () {
-        var lines = String(reader.result || "").replace(/\\r/g, "").split("\\n").filter(function (x) { return x.trim(); });
-        var rows = lines.slice(1).map(function (line) { return line.split(line.indexOf("\\t") >= 0 ? "\\t" : ",").map(function (x) { return x.trim(); }); });
+        var raw = String(reader.result || ""), tab = String.fromCharCode(9), nl = String.fromCharCode(10), cr = String.fromCharCode(13); var lines = raw.replace(new RegExp(cr, "g"), "").split(nl).filter(function (x) { return x.trim(); });
+        var rows = lines.slice(1).map(function (line) { return line.split(line.indexOf(tab) >= 0 ? tab : ",").map(function (x) { return x.trim().replace(/^"|"$/g, ""); }); });
         var allowed = U.mact("uom").slice(0, 4).map(function (x) { return x.name; }), st = P.forms["quotations.add"]; if (!st) return;
         var added = 0, errors = [], items = st.v.items || [];
         for (var i = 0; i < rows.length; i++) {
