@@ -4107,7 +4107,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var items = v.items && v.items.length ? v.items : [{}];
     var opts = {}; ["item_id", "uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
-    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button></div>';
+    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download Template</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload Template</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
     h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
       var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], opts[k] || []) + "</td>"; };
@@ -4144,6 +4144,34 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var added = await U.add(U.m("items"), {name:v.name,photo:v.photo || null,status:"Active"});
       var st = P.forms["quotations.add"]; if (st && st.v.items[+i]) { st.v.items[+i].item_id = added.id; st.v.items[+i].photo = v.photo || null; var select = document.getElementById("qi_item_id_" + i); if (select) { select.add(new Option(v.name,added.id,true,true)); select.value=added.id; } } return "Item created.";
     }});
+  });
+  U.act("q-download-template", function () {
+    var units = U.mact("uom").slice(0, 4).map(function (x) { return x.name; });
+    var text = "Particulars\\tWidth\\tHeight\\tQuantity\\tUnit\\nExample Item\\t\\t\\t1\\t" + (units[0] || "") + "\\n";
+    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "application/vnd.ms-excel"})); a.download = "quotation_items_template.xls"; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
+  });
+  U.act("q-upload-template", function () {
+    var input = document.getElementById("q-template-file"); if (!input) return;
+    input.value = ""; input.onchange = function () {
+      var file = input.files && input.files[0]; if (!file) return;
+      var reader = new FileReader(); reader.onload = async function () {
+        var lines = String(reader.result || "").replace(/\\r/g, "").split("\\n").filter(function (x) { return x.trim(); });
+        var rows = lines.slice(1).map(function (line) { return line.split(line.indexOf("\\t") >= 0 ? "\\t" : ",").map(function (x) { return x.trim(); }); });
+        var allowed = U.mact("uom").slice(0, 4).map(function (x) { return x.name; }), st = P.forms["quotations.add"]; if (!st) return;
+        var added = 0, errors = [], items = st.v.items || [];
+        for (var i = 0; i < rows.length; i++) {
+          var row = rows[i], name = row[0], unit = row[4], qty = row[3];
+          if (!name) continue;
+          if (allowed.indexOf(unit) === -1) { errors.push("Row " + (i + 2) + ": invalid Unit."); continue; }
+          if (!qty || isNaN(Number(qty)) || Number(qty) <= 0) { errors.push("Row " + (i + 2) + ": invalid Quantity."); continue; }
+          var found = U.mact("items").find(function (x) { return String(x.name).toLowerCase() === name.toLowerCase(); });
+          if (!found) found = await U.add(U.m("items"), {name: name, status: "Active"});
+          items.push({item_id: found.id, width: row[1] || "", height: row[2] || "", qty: qty, uom: unit});
+          added++;
+        }
+        st.v.items = items; U.paint(); U.flash(added + " quotation item(s) imported." + (errors.length ? " " + errors.join(" ") : ""));
+      }; reader.readAsText(file);
+    }; input.click();
   });
   U.act("q-add-row", function () { var st = P.forms["quotations.add"]; U.render(); st = P.forms["quotations.add"]; st.v.items = (st.v.items || []).concat([{}]); U.paint(); var n = st.v.items.length - 1, e = document.getElementById("qi_item_id_" + n + "-ss"); if (e) e.focus(); });
   U.act("q-del-row", function (i) { U.render(); var st = P.forms["quotations.add"]; if (st.v.items.length > 1) st.v.items.splice(+i, 1); U.paint(); });
