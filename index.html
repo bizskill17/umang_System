@@ -2300,6 +2300,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return isNaN(d.getTime()) ? "" : new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Kolkata", hour: "2-digit", minute: "2-digit", hour12: false }).format(d);
   }
   var C_DATE = ["Lead Date", function (l) { var time = entryTime(l.rec_at || l.createdAt); return '<span class="nowrap">' + dmy(l.date) + (time ? " " + time : "") + "</span>"; }];
+  var C_NO_DATE = ["Lead No & Lead Date", function (l) { var t = entryTime(l.rec_at || l.createdAt); return '<span class="nowrap"><b>' + esc(l.lead_no) + "</b><br>" + dmy(l.date) + (t ? " " + t : "") + "</span>"; }];
   var C_FIRM = ["Firm", function (l) { return esc(nm("firm", l.firm_id)); }];
   var C_CUST = ["Customer", function (l) { return esc(nm("customers", l.customer_id)); }, "strong"];
   var C_CAT = ["Lead Category", function (l) { return esc(nm("lead-category", l.lead_category_id)); }];
@@ -2320,6 +2321,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var C_CITY = ["City", function (l) { return esc(nm("city", custOf(l).city_id)); }];
   var C_STATE = ["State", function (l) { return esc(nm("state", custOf(l).state_id)); }];
   var C_CPER = ["Contact Person", function (l) { return esc(contact1(l).name); }];
+  var C_CPERNUM = ["Contact Person & Contact Number", function (l) { var c=contact1(l), name=c.name||"", mobile=c.mobile||custOf(l).mobile||""; return esc(name)+(name&&mobile?"<br>":"")+'<span class="nowrap">'+esc(mobile)+"</span>"; }];
   var C_CNUM = ["Contact Number", function (l) { return '<span class="nowrap">' + esc(contact1(l).mobile || custOf(l).mobile) + "</span>"; }];
   var C_MAIL = ["Email ID", function (l) { return esc(contact1(l).email || custOf(l).email_id); }];
   function workCell(coll, l, total, done) {
@@ -2803,11 +2805,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var g = grpGet(kind);
     var h = filterBar((kind === "in-progress" || kind === "master") && have, "", grpBar(kind));
     if (!(leads || []).length) return h + '<div class="mv-empty"><p><b>No leads yet.</b></p><p>' + (ro() ? "Leads appear here once someone adds them." : 'Start with <a href="#leads.add">Add Lead</a>.') + "</p></div>";
-    var cols = [C_NO, C_DATE, C_FIRM, C_CUST, C_CCAT, C_CSUB, C_ADDR, C_CITY, C_STATE, C_CPER, C_CNUM, C_MAIL, C_CAT, C_SUB, C_SRC, C_OWN, C_ENTERED, C_ASG, C_PRI, C_EST];
+    var cols = kind === "in-progress" ? [C_NO_DATE, C_CUST, C_ADDR, C_CITY, C_CPERNUM, C_MAIL, C_CAT, C_ENTERED, C_ASG, C_PRI, C_EST, C_RECCE, C_DESIGN, C_QUOTE, C_SRC, C_OWN, C_FIRM, C_ST, ["Follow Up Status", function (l) { return esc((l.last_fu || {}).status || ""); }], C_NEXT, C_ACT(true)] : [C_NO, C_DATE, C_FIRM, C_CUST, C_CCAT, C_CSUB, C_ADDR, C_CITY, C_STATE, C_CPER, C_CNUM, C_MAIL, C_CAT, C_SUB, C_SRC, C_OWN, C_ENTERED, C_ASG, C_PRI, C_EST];
     if (kind === "canceled") cols = cols.concat([["Reason", function (l) { return esc(l.cancel_reason); }]]);
     else if (kind === "completed") cols = cols.concat([C_RECCE, C_DESIGN, C_QUOTE]);
     else cols = cols.concat([C_RECCE, C_DESIGN, C_QUOTE, C_ST, C_FUD, C_FUR, C_NEXT]);
-    if (kind === "in-progress" || kind === "master") cols.push(C_ACT(true));
+    if (kind === "master") cols.push(C_ACT(true));
     if (g.by) return h + grpTable(kind, g, cols, list);
     return h + table(cols, list) + '<p class="mv-count">' + list.length + " lead" + (list.length === 1 ? "" : "s") + "</p>";
   }
