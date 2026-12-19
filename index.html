@@ -4847,22 +4847,25 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return h ? '<span class="ico-acts">' + h + "</span>" : "";
   }
   function pCols(view) {
-    var cols = [["Sl.", function (p, i) { return i + 1; }],
-      ["Project No.", function (p) { return '<button type="button" class="link-no" data-a="p-view" data-id="' + esc(p.id) + '">' + esc(p.no) + "</button>"; }],
-      ["Firm", function (p) { var f = U.mrows("firm").find(function (x) { return x.id === p.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
-      ["Lead No.", function (p) { return esc(U.leadNo(p.lead_id) || (pQuote(p) || {}).lead_no || ""); }],
-      ["Qtn No.", function (p) { return esc((pQuote(p) || {}).no || ""); }],
+    var cols = [
+      ["Serial No", function (p, i) { return i + 1; }],
+      ["Lead No", function (p) { return esc(U.leadNo(p.lead_id) || (pQuote(p) || {}).lead_no || ""); }],
+      ["Project No", function (p) { return '<button type="button" class="link-no" data-a="p-view" data-id="' + esc(p.id) + '">' + esc(p.no) + "</button>"; }],
       ["Customer Name", function (p) { return esc(cust(p)); }, "strong"],
-      ["Date", function (p) { return '<span class="nowrap">' + U.dmy(p.date) + "</span>"; }]];
-    if (view !== "canceled") cols.push(["Status", function (p) { return U.pill(p.status, p.status === "Completed" ? "on" : p.status === "Canceled" ? "off" : "warn"); }]);
-    if (view !== "canceled") cols.push(["Target Date", function (p) { return '<span class="nowrap' + (p.status === "In Progress" && p.due < U.today() ? " late" : "") + '">' + U.dmy(p.due) + "</span>"; }], ["Completed Date", function (p) { return '<span class="nowrap">' + U.dmy((p.completion || {}).date) + "</span>"; }]);
-    cols.push(["Job Qty", function (p) { return U.num(pQty(p).job); }, "numcell"]);
-    if (view !== "canceled") cols.push(["Dispatch Qty", function (p) { return U.num(pQty(p).disp); }, "numcell"], ["Pending Dispatch", function (p) { return U.num(pQty(p).pend); }, "numcell"]);
-    cols.push(["Amount", function (p) { var q = pQuote(p); return q && q.total ? '<span class="nowrap">' + U.num(q.total) + "</span>" : ""; }, "numcell"],
-      ["Recce", function (p) { return pRecce(p); }], ["Design", function (p) { return pDesign(p); }],
-      ["Quotation", function (p) { var q = pQuote(p); return q && q.no ? (U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">PDF</button>' : esc(q.no)) : ""; }]);
-    if (view === "canceled") cols.push(["Reason", function (p) { return esc((p.cancel || {}).reason); }]);
-    cols.push(["Action", function (p) { return pActs(p, view); }, "act"]);
+      ["Start Date", function (p) { return '<span class="nowrap">' + U.dmy(p.date) + "</span>"; }],
+      ["Job Quantity", function (p) { return U.num(pQty(p).job); }, "numcell"],
+      ["Dispatch Quantity", function (p) { return U.num(pQty(p).disp); }, "numcell"],
+      ["Pending Dispatch", function (p) { return U.num(pQty(p).pend); }, "numcell"],
+      ["Qtn No", function (p) { return esc((pQuote(p) || {}).no || ""); }],
+      ["Qtn Amount", function (p) { var q = pQuote(p); return q && q.total ? '<span class="nowrap">' + U.num(q.total) + "</span>" : ""; }, "numcell"],
+      ["Qtn PDF", function (p) { var q = pQuote(p); return q && q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">PDF</button>' : ""; }],
+      ["Target Date", function (p) { return '<span class="nowrap' + (p.status === "In Progress" && p.due < U.today() ? " late" : "") + '">' + U.dmy(p.due) + "</span>"; }],
+      ["Current Date Status", function (p) { if (!p.due) return ""; var today = U.today(); return p.due < today ? '<span class="late">Overdue</span>' : p.due === today ? '<span class="warn">Today</span>' : '<span class="on">Upcoming</span>'; }],
+      ["Completed Date", function (p) { return '<span class="nowrap">' + U.dmy((p.completion || {}).date) + "</span>"; }],
+      ["Firm", function (p) { var f = U.mrows("firm").find(function (x) { return x.id === p.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
+      ["Work Order", function (p) { return esc(p.work_order || p.workOrder || p.order_no || ""); }],
+      ["Action", function (p) { return pActs(p, view); }, "act"]
+    ];
     return cols;
   }
   function plist2(filter, view) {
