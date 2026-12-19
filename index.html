@@ -2044,7 +2044,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     document.addEventListener("keydown", key, true); input.focus();
   }
 
-  box.addEventListener("change", function (e) { if (e.target && e.target.matches("[data-bulk-all]")) { var area=document.getElementById("st-bulk-rows"); if(area) area.querySelectorAll("[data-bulk-key]").forEach(function(c){c.checked=e.target.checked;}); } });
+  // "Select all" on the stage Assign screens (Printing, Laser, CNC, Fabrication…): listen on the whole page, once.
+  if (!window.__umangBulkAll) { window.__umangBulkAll = true; document.addEventListener("change", function (e) {
+    var t = e.target; if (!t || !t.matches) return;
+    if (t.matches("[data-bulk-all]")) { var area=document.getElementById("st-bulk-rows"); if(area) area.querySelectorAll("[data-bulk-key]").forEach(function(c){c.checked=t.checked;}); }
+    else if (t.matches("#st-bulk-rows [data-bulk-key]")) { var all=document.querySelector("[data-bulk-all]"), boxes=document.querySelectorAll("#st-bulk-rows [data-bulk-key]"), on=document.querySelectorAll("#st-bulk-rows [data-bulk-key]:checked"); if(all){ all.checked = boxes.length>0 && on.length===boxes.length; all.indeterminate = on.length>0 && on.length<boxes.length; } }
+  }); }
   box.addEventListener("click", function (e) {
     var b = e.target.closest("[data-act]"); if (!b || !cur) return;
     var def = MASTERS[cur], act = b.getAttribute("data-act");
