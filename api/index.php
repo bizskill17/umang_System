@@ -331,7 +331,7 @@ function permittedWrite(string $path): bool {
         'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
         'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'], 'job_templates' => ['projects'],
         'job_assign' => ['projects'], 'qc' => ['projects'], 'installations' => ['projects'], 'dispatches' => ['projects'],
-        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
+        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'credit_notes' => ['invoices'], 'sales_returns' => ['projects'], 'bill_waivers' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
     ];
     if ($path === 'projects' && (in_array('leads.pending-create-project', $allowed, true) || in_array('quotations.pending-create', $allowed, true))) return true;
     if ($path === 'counters') return count($allowed) > 0;
@@ -368,7 +368,7 @@ if ($action === 'blob') {
     header("Content-Security-Policy: sandbox"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','materials','stores','delivery-modes','transporters','vehicles'];
-$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'];
+$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'];
 function validPath(string $p): bool {
     global $collections, $masters;
     return in_array($p, $collections, true) || (preg_match('#^masters/([a-z-]+)/rows$#', $p, $m) && in_array($m[1], $masters, true)) || (bool)preg_match('#^leads/[a-zA-Z0-9_-]{1,96}/followups$#', $p);
@@ -404,6 +404,7 @@ require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';
+require __DIR__ . '/credits.php';
 function seedLostReasons(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='lost-reasons-v1'")->fetchColumn()) return;
     $have = [];
@@ -502,7 +503,7 @@ if ($action === 'get') {
 }
 if (in_array($path, ['message_log','message_queue','message_runs'], true)) reject('Messages are written by the server only.', 403);
 if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
-if (in_array($path, ['receipts','receipt_allocations','client_openings'], true)) reject('Client money is recorded from Add Receipt only.', 403);
+if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 if (!permittedWrite($path)) reject('You do not have permission to save here. Contact the administrator.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
@@ -573,6 +574,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/job-steps/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['id'] !== $id && stepSlug((string)(json_decode($r['body'], true)['name'] ?? '')) === $slug) businessError('This step is already there.');
         $body['name'] = $name;
     }
+    if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
+    if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !document('masters/items/rows', $id)) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {

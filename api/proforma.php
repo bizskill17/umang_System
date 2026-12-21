@@ -15,6 +15,9 @@ function pfBilled(string $needle, string $except = '', bool $postedOnly = false)
     }
     return $o;
 }
+/* Part of each quotation line that will never be billed: returned goods or a canceled order. */
+function pfWaived(string $pid): array { $o = []; if ($pid !== '') foreach (query("SELECT body FROM umang_documents WHERE collection_path='bill_waivers' AND body LIKE ?", ['%"' . $pid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $w = json_decode($raw, true); if (($w['project_id'] ?? '') === $pid && ($w['status'] ?? '') === 'Active') $o[$w['src']] = ($o[$w['src']] ?? 0) + (float)$w['base']; } return $o; }
+function rcLike2(string $path, string $id): array { $o = []; foreach (query('SELECT body FROM umang_documents WHERE collection_path=? AND body LIKE ?', [$path, '%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) $o[] = json_decode($raw, true); return $o; }
 function pfLines(array $q): array { $o = []; foreach (array_values((array)($q['items'] ?? [])) as $i => $it) $o[(string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; }
 function pfQuotations(string $pid): array {
     $own = (string)((document('projects', $pid) ?? [])['quotation_id'] ?? ''); $o = [];
@@ -38,7 +41,7 @@ function pfValidate(string $id, array &$b, ?array $old): void {
     // Only a change of the lines is checked again: marking it sent must not fail because the quotation is being revised.
     if ($old && ($old['lines'] ?? []) == ($b['lines'] ?? [])) return;
     if (empty($b['lines']) || !is_array($b['lines'])) businessError('Add at least one item or charge.');
-    $firm = null; $sum = []; $sub = 0; $gst = 0;
+    $firm = null; $sum = []; $sub = 0; $gst = 0; $wv = pfWaived((string)$b['project_id']);
     foreach ($b['lines'] as $l) {
         [$qid, $lk] = array_pad(explode(':', (string)($l['src'] ?? ''), 2), 2, ''); $q = document('quotations', $qid, true); $it = $q ? (pfLines($q)[$lk] ?? null) : null;
         if (!$q || !$it || !(($q['project_id'] ?? '') === $b['project_id'] || ($p['quotation_id'] ?? '') === $qid)) businessError('An item on this proforma is not in the project\'s quotations.');
@@ -47,7 +50,7 @@ function pfValidate(string $id, array &$b, ?array $old): void {
         if ($firm !== null && $firm !== ($q['firm_id'] ?? '')) businessError('Items of different firms can\'t be on one proforma.'); $firm = $q['firm_id'] ?? '';
         $amt = (float)($l['base'] ?? 0); if (!is_finite($amt) || $amt <= 0) businessError('Enter an amount above zero for every item.');
         if (isset($sum[$l['src']])) businessError('An item is on this proforma twice.');
-        $sum[$l['src']] = $amt; $left = (float)($it['base'] ?? 0) - (pfBilled($qid . ':', $id)[$l['src']] ?? 0);
+        $sum[$l['src']] = $amt; $left = (float)($it['base'] ?? 0) - (pfBilled($qid . ':', $id)[$l['src']] ?? 0) - ($wv[$l['src']] ?? 0);
         if ($amt > $left + PF_TOL) businessError('The amount is more than what is left to bill on the quotation.');
         $sub += $amt; $gst += (float)($l['gst'] ?? 0);
         if (abs((float)($l['gst'] ?? 0) - $amt * (float)($it['gst_pct'] ?? 0) / 100) > 0.05) businessError('The GST of an item is not right. Open the proforma again.');
@@ -91,7 +94,7 @@ if ($cmd === 'post') {
     $inv = bin2hex(random_bytes(16)); $log = ['no' => $no, 'date' => $date, 'amount' => $amount, 'invoice_id' => $inv, 'by' => $by, 'at' => $now];
     foreach ($list as $id => $p) { $p['status'] = 'Posted'; $p['tally'] = $log; $p['upd_by'] = $user['id']; $p['upd_at'] = $now; vfPut('proformas', $id, $p); }
     // Full when nothing of the project's approved quotations is left to post.
-    $left = 0; foreach (pfQuotations((string)$first['project_id']) as $qid => $q) { if (($q['status'] ?? '') === 'Canceled' || ($q['mode'] ?? '') === 'upload') continue; if (($q['status'] ?? '') !== 'Approved') { $left += 1000; continue; } $done = pfBilled($qid . ':', '', true); foreach (pfLines($q) as $lk => $it) $left += max(0, (float)($it['base'] ?? 0) - ($done[$qid . ':' . $lk] ?? 0) - PF_TOL); }
+    $left = 0; $wv = pfWaived((string)$first['project_id']); foreach (pfQuotations((string)$first['project_id']) as $qid => $q) { if (($q['status'] ?? '') === 'Canceled' || ($q['mode'] ?? '') === 'upload') continue; if (($q['status'] ?? '') !== 'Approved') { $left += 1000; continue; } $done = pfBilled($qid . ':', '', true); foreach (pfLines($q) as $lk => $it) $left += max(0, (float)($it['base'] ?? 0) - ($done[$qid . ':' . $lk] ?? 0) - ($wv[$qid . ':' . $lk] ?? 0) - PF_TOL); }
     $body = ['no' => $no, 'date' => $date, 'project_id' => $first['project_id'], 'customer_id' => $first['customer_id'], 'firm_id' => $first['firm_id'], 'bill_type' => $left > 0 ? 'Part' : 'Full', 'before' => round($before, 2), 'gst' => round($gst, 2), 'round_off' => round($amount - $before - $gst, 2), 'after' => round($amount, 2),
         'follow_required' => 'Yes', 'pdf' => $pdf, 'notes' => $reason, 'paid' => 0, 'payment' => 'Not Yet Paid', 'status' => 'Active', 'proforma_ids' => $ids, 'proforma_nos' => array_values(array_map(fn($p) => $p['no'] ?? '', $list)), 'posted_by' => $by, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
     vfPut('invoices', $inv, $body); txCommit();
@@ -103,6 +106,7 @@ if ($cmd === 'unlock') {
     $id = (string)($input['invoice_id'] ?? ''); $reason = trim((string)($input['reason'] ?? '')); if ($reason === '') vfFail('Enter the reason.');
     $i = document('invoices', $id, true); if (!$i || empty($i['proforma_ids']) || ($i['status'] ?? '') === 'Canceled') vfFail('This invoice can\'t be unlocked.');
     if ((float)($i['paid'] ?? 0) > 0 || !empty($i['payment_updated'])) vfFail('A payment is recorded on this invoice, so it can\'t be unlocked.');
+    foreach (rcLike2('credit_notes', $id) as $c) if (($c['invoice_id'] ?? '') === $id && ($c['status'] ?? '') !== 'Canceled') vfFail('Credit note ' . $c['no'] . ' is made for this invoice, so it can\'t be unlocked.');
     $i['status'] = 'Canceled'; $i['cancel'] = ['by' => $by, 'at' => $now, 'reason' => $reason]; vfPut('invoices', $id, $i);
     foreach ((array)$i['proforma_ids'] as $pid) { $p = document('proformas', (string)$pid, true); if (!$p) continue; $p['tally_log'] = array_merge((array)($p['tally_log'] ?? []), [($p['tally'] ?? []) + ['canceled_at' => $now, 'canceled_by' => $by, 'reason' => $reason]]); $p['tally'] = null; $p['status'] = 'Pending Tally'; vfPut('proformas', (string)$pid, $p); }
     // An earlier Full invoice of the project is no longer the last one.

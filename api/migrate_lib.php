@@ -76,7 +76,7 @@ function migImport(array $pkg, bool $doClear, string $me): array {
 const MIG_DATA_PATH = '/^(leads|quotations|quote_followups|projects|recce|recce_updates|designs|design_updates|jobs|job_assign|qc|dispatches|wastage|invoices|payments|complaints|complaint_updates|leads\/[A-Za-z0-9_-]{1,96}\/followups|masters\/customers\/rows|masters\/(?:users|state|city|customer-category|customer-subcategory|designation|lead-category|lead-sources|lead-subcategory|vendors|machines|vehicles)\/rows)$/';
 const MIG_DATA_CLEAR = ['leads','leads/%/followups','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','complaints','complaint_updates'];
 // Fresh start: a package marked "fresh" may also clear these. Masters, users and settings are never part of it.
-const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','proformas','receipts','receipt_allocations','client_openings','installations','vendor_openings','vendor_materials','counters'];
+const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','installations','vendor_openings','vendor_materials','counters'];
 /* Writes every record that will be cleared, one JSON line each, then reads the whole file back and checks it
    against the database. Any difference stops the run before anything is cleared. */
 function migFreshBackup(array $clear, string $file): int {

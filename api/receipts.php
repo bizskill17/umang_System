@@ -14,6 +14,7 @@ function rcLike(string $path, string $id): array {
 function rcAllocs(string $field, string $id): array { return array_filter(rcLike('receipt_allocations', $id), fn($a) => ($a[$field] ?? '') === $id && ($a['status'] ?? '') === 'Active'); }
 function rcFirm(array $i): string { $f = (string)($i['firm_id'] ?? ''); return $f !== '' ? $f : (string)((document('projects', (string)($i['project_id'] ?? '')) ?? [])['firm_id'] ?? ''); }
 /* Money and TDS already settled on an invoice, in paise. Payments typed before receipts existed still count. */
+function rcCredit(string $inv): int { $c = 0; foreach (rcAllocs('invoice_id', $inv) as $a) if (($a['kind'] ?? '') === 'credit') $c += rcCents($a['amount'] ?? 0); return $c; }
 function rcSettled(string $inv): array {
     $m = 0; $t = 0; $d = ''; foreach (rcAllocs('invoice_id', $inv) as $a) { $m += rcCents($a['amount'] ?? 0); $t += rcCents($a['tds'] ?? 0); $d = max($d, (string)($a['date'] ?? '')); }
     foreach (rcLike('payments', $inv) as $p) if (($p['invoice_id'] ?? '') === $inv && ($p['amount'] ?? 0) > 0) { $m += rcCents($p['amount']); $d = max($d, (string)($p['date'] ?? '')); }
@@ -21,14 +22,14 @@ function rcSettled(string $inv): array {
 }
 function rcRefresh(string $inv): void {
     $i = document('invoices', $inv, true); if (!$i) return; [$m, $t, $d] = rcSettled($inv); $all = $m + $t; $full = $all >= rcCents($i['after'] ?? 0);
-    $i['paid'] = $all / 100; $i['tds'] = $t / 100; $i['payment'] = $full ? 'Fully Paid' : ($all > 0 ? 'Partly Paid' : 'Not Yet Paid'); $i['payment_updated'] = $all > 0; $i['paid_date'] = $full ? $d : '';
+    $i['paid'] = $all / 100; $i['tds'] = $t / 100; $i['credit'] = rcCredit($inv) / 100; $i['payment'] = $full ? 'Fully Paid' : ($all > 0 ? 'Partly Paid' : 'Not Yet Paid'); $i['payment_updated'] = $all > 0; $i['paid_date'] = $full ? $d : '';
     if ($full) $i['next_fu'] = '';
     vfPut('invoices', $inv, $i);
 }
 function rcFree(array $r): int { if (($r['status'] ?? '') !== 'Active') return 0; $u = 0; foreach (rcAllocs('receipt_id', $r['id']) as $a) $u += rcCents($a['amount'] ?? 0); return rcCents($r['amount']) - $u; }
 /* A record saved from an ordinary form can't change what is paid. */
 function rcInvoiceGuard(array $new, ?array $old): void {
-    foreach (['paid' => 0, 'tds' => 0] as $k => $z) if (rcCents($new[$k] ?? $z) !== rcCents($old[$k] ?? $z)) businessError('Money is recorded from Add Receipt, not on the invoice. Refresh the page and try again.');
+    foreach (['paid' => 0, 'tds' => 0, 'credit' => 0] as $k => $z) if (rcCents($new[$k] ?? $z) !== rcCents($old[$k] ?? $z)) businessError('Money is recorded from Add Receipt, not on the invoice. Refresh the page and try again.');
     if (!$old) return; if (($new['payment'] ?? '') !== ($old['payment'] ?? '')) businessError('The payment status follows the receipts. Refresh the page and try again.');
     if (!empty($old['opening']) || rcCents($old['paid'] ?? 0) > 0) foreach (['no', 'date', 'before', 'gst', 'after', 'status', 'project_id', 'customer_id', 'firm_id', 'opening'] as $k) if (($new[$k] ?? null) != ($old[$k] ?? null)) businessError(!empty($old['opening']) ? 'This is an opening balance and is locked.' : 'This invoice has money received on it and is locked.');
 }
@@ -36,7 +37,7 @@ if ($action !== 'receipt') return;
 
 $cmd = (string)($input['cmd'] ?? ''); $now = gmdate('Y-m-d\TH:i:s\Z'); $by = (string)($input['by'] ?? ''); $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
 $pay = ['add-receipt', 'receipt-master', 'client-advances', 'not-yet-paid', 'partly-paid', 'follow-up-again'];
-$need = ['save' => $pay, 'adjust' => $pay, 'undo' => $pay, 'reverse' => $pay, 'cert' => array_merge($pay, ['tds-pending']), 'uncert' => array_merge($pay, ['tds-pending']), 'post' => ['pending-tally', 'add'], 'unlock' => ['pending-tally', 'add'], 'opening' => ['opening-balances'], 'opening_cancel' => ['opening-balances']][$cmd] ?? null;
+$need = ['save' => $pay, 'adjust' => $pay, 'undo' => $pay, 'reverse' => $pay, 'cert' => array_merge($pay, ['tds-pending']), 'uncert' => array_merge($pay, ['tds-pending']), 'refund' => $pay, 'refund_undo' => $pay, 'post' => ['pending-tally', 'add'], 'unlock' => ['pending-tally', 'add'], 'opening' => ['opening-balances'], 'opening_cancel' => ['opening-balances']][$cmd] ?? null;
 if ($need === null) reject('Unknown receipt action.');
 $allowed = $user['allowed_views'] ?? null;
 if (empty($user['owner']) && is_array($allowed) && !array_intersect(array_map(fn($x) => 'invoices.' . $x, $need), $allowed)) reject('You do not have permission to record client money.', 403);
@@ -81,7 +82,7 @@ if ($cmd === 'save') {
         if (($old['type'] ?? '') !== 'Receipt' || $old['status'] !== 'Active') vfFail('This receipt can\'t be edited.');
         if (!empty($old['tally'])) vfFail('This receipt is posted in Tally and locked.');
         if ($old['customer_id'] !== $c || $old['firm_id'] !== $f) vfFail('The client and firm of a receipt can\'t be changed. Reverse it and make a new one.');
-        foreach (rcAllocs('receipt_id', $id) as $a) { if (($a['via'] ?? '') === 'adjust') vfFail('Its advance was adjusted later. Undo that adjustment first.'); if (!empty($a['cert'])) vfFail('A TDS certificate is recorded against it. Remove the certificate first.'); }
+        foreach (rcAllocs('receipt_id', $id) as $a) { if (($a['via'] ?? '') === 'refund') vfFail('Its advance was refunded to the client. Undo the refund first.'); if (($a['via'] ?? '') === 'adjust') vfFail('Its advance was adjusted later. Undo that adjustment first.'); if (!empty($a['cert'])) vfFail('A TDS certificate is recorded against it. Remove the certificate first.'); }
     }
     $date = $past($input['date'] ?? '', 'The receipt date'); $amount = vfMoney($input['amount'] ?? 0); $mode = $text('mode', 40); $ref = $text('ref', 100);
     if ($amount > 0 && !in_array($mode, ['NEFT / RTGS / IMPS', 'UPI', 'Cheque', 'Cash', 'Other'], true)) vfFail('Choose how the money came.');
@@ -108,25 +109,34 @@ if ($cmd === 'save') {
 if ($cmd === 'adjust') { // the client's advance is used, oldest money first; no new voucher
     [$c, $f] = $party(); $date = $past($input['date'] ?? '', 'The adjustment date'); $l = $lines($c, $f); if (!$l) vfFail('Enter an amount against at least one invoice.');
     $free = []; $have = 0; $rs = array_filter(rcLike('receipts', $c), fn($r) => ($r['customer_id'] ?? '') === $c && ($r['firm_id'] ?? '') === $f); usort($rs, fn($a, $b) => [$a['date'], $a['createdAt'] ?? ''] <=> [$b['date'], $b['createdAt'] ?? '']);
-    foreach ($rs as $r) { $x = rcFree($r); if ($x > 0) { $free[] = [$r['id'], $x, (string)$r['date']]; $have += $x; } }
+    foreach ($rs as $r) { $x = rcFree($r); if ($x > 0) { $free[] = [$r['id'], $x, (string)$r['date'], ($r['type'] ?? '') === 'Credit' ? ['kind' => 'credit'] : []]; $have += $x; } }
     $want = 0; foreach ($l as [$m]) $want += $m; if ($want > $have) vfFail('Only ' . number_format($have / 100, 2) . ' advance is available for this client and firm.');
     $x = ['customer_id' => $c, 'firm_id' => $f, 'date' => $date, 'by' => $by, 'via' => 'adjust', 'remarks' => $text('remarks', 4000)];
     foreach ($l as $inv => [$m, $t]) {
         if ($m === 0) vfFail('Enter the advance amount for every chosen invoice. TDS alone is recorded from Add Receipt.');
-        while ($m > 0) { if ($free[0][2] > $date) vfFail('The adjustment date can\'t be before the money came in.'); $take = min($m, $free[0][1]); $alloc($free[0][0], (string)$inv, $take, $t, $x); $t = 0; $m -= $take; $free[0][1] -= $take; if ($free[0][1] === 0) array_shift($free); }
+        while ($m > 0) { if ($free[0][2] > $date) vfFail('The adjustment date can\'t be before the money came in.'); $take = min($m, $free[0][1]); $alloc($free[0][0], (string)$inv, $take, $t, $x + $free[0][3]); $t = 0; $m -= $take; $free[0][1] -= $take; if ($free[0][1] === 0) array_shift($free); }
         rcRefresh((string)$inv);
     }
     txCommit(); reply(['ok' => true, 'left' => ($have - $want) / 100]);
 }
+if ($cmd === 'refund') { // advance paid back to the client, oldest money first
+    [$c, $f] = $party(); $date = $past($input['date'] ?? '', 'The refund date'); $want = vfMoney($input['amount'] ?? 0); $mode = $text('mode', 40); $ref = $text('ref', 100); if ($want <= 0) vfFail('Enter the refund amount.'); if ($mode === '' || ($mode !== 'Cash' && $ref === '')) vfFail('Enter the mode and the transaction number.');
+    $rs = array_filter(rcLike('receipts', $c), fn($r) => ($r['customer_id'] ?? '') === $c && ($r['firm_id'] ?? '') === $f && $r['date'] <= $date); usort($rs, fn($a, $b) => [$a['date'], $a['createdAt'] ?? ''] <=> [$b['date'], $b['createdAt'] ?? '']); $have = array_sum(array_map('rcFree', $rs)); if ($want > $have) vfFail('Only ' . number_format($have / 100, 2) . ' advance was held on that date.');
+    [$no] = vfNumber('RF', $f, $date); $x = ['customer_id' => $c, 'firm_id' => $f, 'date' => $date, 'by' => $by, 'via' => 'refund', 'refund_no' => $no, 'mode' => $mode, 'ref' => $ref, 'proof' => vfAttachment($input['proof'] ?? null), 'remarks' => $text('remarks', 1000)];
+    foreach ($rs as $r) { $t = min($want, rcFree($r)); if ($t <= 0) continue; $alloc($r['id'], '', $t, 0, $x); $want -= $t; if ($want <= 0) break; } txCommit(); reply(['ok' => true, 'no' => $no]);
+}
+if ($cmd === 'refund_undo') {
+    $reason = $text('reason'); if ($reason === '') vfFail('Enter the reason.'); $no = $text('no', 60); $n = 0; foreach (rcLike('receipt_allocations', (string)($input['firm_id'] ?? '')) as $a) if (($a['refund_no'] ?? '') === $no && $no !== '' && $a['status'] === 'Active') { $close($a, 'Undone', $reason); $n++; } if (!$n) vfFail('This refund is already undone.'); txCommit(); reply(['ok' => true]);
+}
 if ($cmd === 'undo') {
     $reason = $text('reason'); if ($reason === '') vfFail('Enter the reason.'); $a = document('receipt_allocations', (string)($input['id'] ?? ''), true);
-    if (!$a || $a['status'] !== 'Active') vfFail('This adjustment is already undone.'); if (!empty($a['cert'])) vfFail('A TDS certificate is recorded against it. Remove the certificate first.');
+    if (!$a || $a['status'] !== 'Active') vfFail('This adjustment is already undone.'); if (in_array($a['via'] ?? '', ['credit', 'refund'], true)) vfFail('This belongs to a credit note or refund and is changed there.'); if (!empty($a['cert'])) vfFail('A TDS certificate is recorded against it. Remove the certificate first.');
     $close($a + ['id' => (string)$input['id']], 'Undone', $reason); rcRefresh($a['invoice_id']); txCommit(); reply(['ok' => true]);
 }
 if ($cmd === 'reverse') { // bounced cheque or wrong entry: the invoices are owed again
     $r = $receipt((string)($input['id'] ?? '')); $reason = $text('reason'); if ($reason === '') vfFail('Enter the reason.');
     if ($r['status'] !== 'Active' || $r['type'] !== 'Receipt') vfFail('This receipt can\'t be reversed.'); $date = $past($input['date'] ?? '', 'The date'); if ($date < $r['date']) vfFail('The date can\'t be before the receipt date.');
-    $as = rcAllocs('receipt_id', $r['id']); foreach ($as as $a) if (!empty($a['cert'])) vfFail('A TDS certificate is recorded against it. Remove the certificate first.');
+    $as = rcAllocs('receipt_id', $r['id']); foreach ($as as $a) if (($a['via'] ?? '') === 'refund') vfFail('Part of it was refunded to the client. Undo the refund first.'); foreach ($as as $a) if (!empty($a['cert'])) vfFail('A TDS certificate is recorded against it. Remove the certificate first.');
     $r['status'] = 'Reversed'; $r['reversal'] = ['date' => $date, 'reason' => $reason, 'by' => $by, 'at' => $now]; $r['updatedAt'] = $now; vfPut('receipts', $r['id'], $r);
     foreach ($as as $a) $close($a, 'Reversed', $reason); foreach (array_unique(array_column($as, 'invoice_id')) as $inv) rcRefresh($inv); $proforma((string)($r['proforma_id'] ?? ''));
     txCommit(); reply(['ok' => true, 'invoices' => count($as)]);

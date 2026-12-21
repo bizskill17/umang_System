@@ -61,6 +61,7 @@ jobs:
           php -l api/messaging.php
           php -l api/proforma.php
           php -l api/receipts.php
+          php -l api/credits.php
           php -l config/database.example.php
           node tests/check-js.cjs
           node tests/adapter_test.cjs
@@ -94,6 +95,7 @@ jobs:
           node tests/receipts_test.cjs
           node tests/parts_test.cjs
           node tests/vendors_test.cjs
+          node tests/returns_test.cjs
           node tests/migration_ui_test.cjs
           node tests/pager_test.cjs
           node tests/datefmt_test.cjs
