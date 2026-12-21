@@ -615,9 +615,9 @@ body .qa-ov .qa-card .mv-btn:focus-visible { outline: 3px solid color-mix(in srg
 .st-acts .st-chg { padding: 0 8px; display: inline-grid; place-items: center; }
 .ji-table .ji-lock { display: block; font-size: 11px; margin-top: 4px; }
 .ji-table td { vertical-align: top; }
-.ji-table .qc-item_id .ss-btn { min-height: 38px; height: auto; padding-top: 7px; padding-bottom: 7px; align-items: flex-start; }
-.ji-table .qc-item_id .ss-val { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
-.ji-table .qc-item_id .ss-btn svg { margin-top: 2px; flex: none; }
+.qi-table .qc-item_id .ss-btn { min-height: 38px; height: auto; padding-top: 7px; padding-bottom: 7px; align-items: flex-start; }
+.qi-table .qc-item_id .ss-val { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; line-height: 1.35; }
+.qi-table .qc-item_id .ss-btn svg { margin-top: 2px; flex: none; }
 .ji-table textarea.ji-loc { display: block; width: 100%; min-width: 170px; min-height: 38px; resize: none; overflow: hidden; padding: 8px; font-size: 13px; line-height: 1.35; border-radius: 8px; box-sizing: border-box; overflow-wrap: anywhere; }
 .ji-stg { display: flex; flex-wrap: wrap; gap: 8px; }
 .mv-form .mf-check input[type=checkbox], .row-chk { width: 18px; height: 18px; min-height: 0; padding: 0; accent-color: var(--c); }
@@ -905,9 +905,11 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .qi-table th { white-space: nowrap; padding: 10px 8px; font-size: 11px; }
 .qi-table td { padding: 6px; vertical-align: middle; }
 .mv-form .qi-table input, .mv-form .qi-table .ss-btn { min-height: 38px; font-size: 13px; padding: 0 8px; border-radius: 8px; }
+.mv-form .qi-table .qc-item_id .ss-btn { padding: 8px; align-items: center; }
 .qi-table .qc-item_id { min-width: 170px; } .qi-table .qc-description { min-width: 180px; }
 .qi-table .qc-width, .qi-table .qc-height, .qi-table .qc-qty { width: 82px; } .qi-table .qc-rate { width: 96px; }
-.qi-table .qc-uom { min-width: 110px; } .qi-table .qc-gst_pct { min-width: 110px; }
+#qi-wrap .qc-item_id { min-width: 250px; } #qi-wrap .qc-item_id .sel-plus, #qi-wrap .qc-uom .sel-plus { width: 34px; min-height: 38px; border-radius: 8px; }
+.qi-table .qc-uom { min-width: 110px; } #qi-wrap .qc-uom:has(.sel-add) { min-width: 150px; } .qi-table .qc-gst_pct { min-width: 110px; }
 .qi-table .qc-out { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--c) 5%, transparent); }
 .qi-table .qc-act { text-align: center; width: 48px; }
 .qi-del { all: unset; box-sizing: border-box; cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #fde2e2; color: #c62828; }
@@ -1245,8 +1247,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["follow-up-master", "Follow Up Master", "Every quotation follow-up recorded, with who did it and the outcome."],
       ["master", "Quotation Master", "Every prepared quotation with its status and PDF."],
       ["items-master", "Quotation Items Master", "Every item line across all quotations."],
-      ["dashboard-settings", "Dashboard Settings", "Choose which sections the Quotation Dashboard shows, and the targets."],
-      ["quotation-settings", "Quotation Settings", "Choose how quotations are made: in the app, by uploading a file, or both."]
+      ["dashboard-settings", "Dashboard Settings", "Choose which sections the Quotation Dashboard shows, and the targets."]
     ]},
     projects: { name: "Projects", add: ["add", "Add Project", "Create a project directly, or from an approved quotation, with its owner, controller and project sheet."], start: "in-progress", items: [
       ["dashboard", "Project Dashboard", "Projects by status and owner at a glance."],
@@ -4164,37 +4165,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function qCust(q) { return U.nm("customers", q.customer_id); }
   function qNo(q) { return q.no || '<span class="dim">Not prepared</span>'; }
 
-  /* ---------- quotation type: made in the app, or uploaded as a file ---------- */
-  var QMODES = { app: "Make in app", upload: "Upload quotation" };
-  function qSetting() { return U.rows("app_settings").find(function (r) { return r.key === "quotation"; }) || null; }
-  function qModeSetting() { var s = qSetting(); return s && (s.mode === "app" || s.mode === "upload" || s.mode === "both") ? s.mode : "app"; }
+  /* ---------- quotations are always made in the app; one saved earlier from an uploaded file still opens as it was ---------- */
   U.qMode = function (q) { return q && q.mode === "upload" ? "upload" : "app"; };
-  function qAllowed(v) {
-    var m = qModeSetting(), list = m === "both" ? ["app", "upload"] : [m];
-    var q = v && v._id && U.get("quotations", v._id);
-    if (q && q.no && q.status !== "Rejected" && list.indexOf(U.qMode(q)) === -1) list.push(U.qMode(q));
-    return list;
-  }
-  function qFixMode(v) { var a = qAllowed(v); if (a.indexOf(v.mode) === -1) v.mode = a[0]; return a; }
+  function qFixMode(v) { v.mode = U.qMode(v._id && U.get("quotations", v._id)); }
   function upAfter(v) { return "<b>" + money(U.round2((parseFloat(v.amt_before) || 0) + (parseFloat(v.amt_gst) || 0))) + "</b>"; }
   U.act("q-up-calc", function () { var f = document.getElementById("u-pform"), o = document.getElementById("up_amt_after"); if (f && o && f.elements.amt_before) o.innerHTML = upAfter({ amt_before: f.elements.amt_before.value, amt_gst: f.elements.amt_gst ? f.elements.amt_gst.value : 0 }); });
-  U.page("quotations.quotation-settings", function () {
-    if (!U.base(["app_settings"])) return U.loading;
-    var s = qSetting(), cur = qModeSetting(), dis = U.ro() ? " disabled" : "";
-    var opt = function (k, t, d) { return '<li><label class="ds-row"><input type="radio" name="qs_mode" value="' + k + '"' + (cur === k ? " checked" : "") + dis + "><span><b>" + t + "</b><small>" + d + "</small></span></label></li>"; };
-    return '<div class="ldx"><section class="ldx-panel ds-card"><div class="ldx-ph"><div><h2>How quotations are made</h2><p>This applies to everyone who prepares or revises a quotation. Quotations already saved keep their type.</p></div></div><ul class="ds-list">' +
-      opt("app", "Make in app only", "Items, rates and GST are entered line by line, and the app makes the PDF. Jobs pick their items from the quotation.") +
-      opt("upload", "Upload quotation only", "Enter the amount and GST, and upload the quotation file. Jobs pick their items from the Items master.") +
-      opt("both", "Both", "Whoever prepares the quotation chooses Make in app or Upload quotation each time.") +
-      "</ul>" + (U.ro() ? "" : '<p class="ds-acts">' + U.btn("qs-save", "", "Save", true) + "</p>") +
-      (s && s.updatedAt ? '<p class="muted sm">Last changed ' + U.dmy(String(s.updatedAt).slice(0, 10)) + (s.by ? " by " + esc(U.user(s.by)) : "") + ".</p>" : "") + "</section></div>";
-  });
-  U.act("qs-save", async function () {
-    var r = document.querySelector('input[name="qs_mode"]:checked'); if (!r) { U.flash("Choose an option."); return; }
-    var s = qSetting(), body = { key: "quotation", mode: r.value, by: U.meId() };
-    try { if (s) await U.upd("app_settings", s.id, body); else await U.add("app_settings", body); U.flash("Quotation settings saved."); } catch (e) { U.flash((e && (e.msg || e.message)) || "Could not save the settings."); }
-  });
-
   /* ---------- items editor (table, same columns as the plugin) ---------- */
   var IF = [["item_id", "Particulars", "sel"], ["description", "Description", "text"], ["width", "Width", "num"], ["height", "Height", "num"],
     ["qty", "Quantity", "num"], ["uom", "Unit", "sel"], ["rate", "Rate", "num"], ["gst_pct", "GST %", "sel"]];
@@ -4216,6 +4191,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       opts.forEach(function (o) { h += '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; });
       h += "</select>";
       if (f[0] === "item_id") h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-item" data-id="' + i + '" title="Create quotation item" aria-label="Create quotation item">+</button></div>';
+      if (f[0] === "uom") h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-unit" data-id="' + i + '" title="Add new unit" aria-label="Add new unit for item ' + (i + 1) + '">+</button></div>';
       return h;
     }
     return '<input id="' + id + '" name="' + id + '"' + lab + ' type="' + (f[2] === "num" ? "number" : "text") + '"' + (f[2] === "num" ? ' inputmode="decimal" step="any" min="0"' : ' placeholder="Enter item description"') + ' value="' + esc(val) + '" data-oninput="q-calc">';
@@ -4309,6 +4285,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var added = await U.add(U.m("items"), Object.assign({name:v.name,photo:v.photo || null,status:"Active"}, ch ? { category: "Charge" } : {})); if (st && st.v.items[+i]) { st.v.items[+i].item_id = added.id; st.v.items[+i].photo = v.photo || null; var select = document.getElementById("qi_item_id_" + i); if (select) { select.add(new Option(v.name,added.id,true,true)); select.value=added.id; } } return "Item created.";
     }});
   });
+  U.act("q-new-unit", function (i) {
+    U.render();
+    U.modal({ small: true, title: "Add New Unit", sub: "Saved to Master Data \u203a UOM and selected in this line.", fields: [{ k: "name", label: "Unit Name", type: "text", req: 1, hint: "For example PCs or Set." }], save: async function (m) {
+      var name = String(m.name || "").trim().replace(/\s+/g, " "), hit = U.mrows("uom").find(function (x) { return String(x.name || "").trim().toLowerCase() === name.toLowerCase(); });
+      if (hit && hit.status === "Inactive") throw U.fail("\u201c" + hit.name + "\u201d is inactive in the UOM master. Make it active there.");
+      if (!hit) await U.add(U.m("uom"), { name: name, status: "Active" }); else name = hit.name;
+      for (var w = 0; w < 40 && !U.mact("uom").some(function (x) { return x.name === name; }); w++) await new Promise(function (r) { setTimeout(r, 100); });
+      var st = P.forms["quotations.add"]; if (st && st.v.items[+i]) st.v.items[+i].uom = name;
+      U.paint(); return hit ? "\u201c" + name + "\u201d already exists, so it was selected." : "Unit added.";
+    } });
+  });
   U.act("q-download-template", function () {
     var units = U.mact("uom").slice(0, 4).map(function (x) { return x.name; });
     var tab = String.fromCharCode(9), nl = String.fromCharCode(10); var text = ["Particulars","Width","Height","Quantity","Unit"].join(tab) + nl + ["Example Item","","","1",(units[0] || "")].join(tab) + nl;
@@ -4321,7 +4308,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var reader = new FileReader(); reader.onload = async function () {
         var raw = String(reader.result || ""), tab = String.fromCharCode(9), nl = String.fromCharCode(10), cr = String.fromCharCode(13); var lines = raw.replace(new RegExp(cr, "g"), "").split(nl).filter(function (x) { return x.trim(); });
         var rows = lines.slice(1).map(function (line) { return line.split(line.indexOf(tab) >= 0 ? tab : ",").map(function (x) { return x.trim().replace(/^"|"$/g, ""); }); });
-        var allowed = U.mact("uom").slice(0, 4).map(function (x) { return x.name; }), st = P.forms["quotations.add"]; if (!st) return;
+        var allowed = U.mact("uom").map(function (x) { return x.name; }), st = P.forms["quotations.add"]; if (!st) return;
         var added = 0, errors = [], items = st.v.items || [];
         for (var i = 0; i < rows.length; i++) {
           var row = rows[i], name = row[0], unit = row[4], qty = row[3];
@@ -4343,9 +4330,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* ---------- add / prepare / edit ---------- */
   function qFields(v) {
     if (v.firm_id && v._termsFirm !== v.firm_id) { var f = U.mrows("firm").find(function (x) { return x.id === v.firm_id; }); if (f && !v.terms) v.terms = f.terms_conditions || ""; v._termsFirm = v.firm_id; }
-    var allowed = qFixMode(v), up = v.mode === "upload";
+    qFixMode(v); var up = v.mode === "upload";
     var fs = [];
-    if (allowed.length > 1) fs.push({ k: "mode", label: "Quotation Type", type: "select", req: 1, live: 1, opts: function () { return allowed.map(function (k) { return { id: k, name: QMODES[k] }; }); }, first: "Choose", wide: 1, hint: "Make in app: enter items, rates and GST. Upload quotation: enter the amount and upload the file." });
     fs.push({ k: "date", label: "Date", type: "date", req: 1 });
     if (v._fixedSrc) fs.push({ k: "srcv", label: "Lead or Project", type: "static", value: function (v) { return esc(srcLabel(v.src)); } });
     else fs.push({ k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project" });
@@ -4371,7 +4357,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       title: function (v) { var q = v._id && U.get("quotations", v._id); return q ? (q.no ? (v._rev ? "Revise Quotation " : "Edit Quotation ") + q.no : "Prepare Quotation for Lead " + (q.lead_no || U.leadNo(q.lead_id))) : "Add Quotation"; },
       fields: qFields, extra: itemsHtml, readExtra: readItems,
       validate: function (v) {
-        if (qAllowed(v).indexOf(v.mode) === -1) return "This quotation type is switched off in Quotation Settings.";
         if (v.mode === "upload") {
           if (!(parseFloat(v.amt_before) > 0)) return "Amount Before GST must be above 0.";
           if (v.amt_gst !== "" && v.amt_gst != null && parseFloat(v.amt_gst) < 0) return "GST Amount can’t be below 0.";
@@ -4562,8 +4547,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var cols = [16, 58, 74, 28, 28, 30, 28, 42, 34, 48, 28, 38, 63];
     var heads = ["Sl.", "Particulars", "Description", "Width", "Height", "Quantity", "Unit", "Area (Sq. Ft)", "Rate", "Before GST", "GST %", "GST", "Amount"];
     var totalW = cols.reduce(function (a, b) { return a + b; }, 0);
-    var items = q.items || [], chunks = [], rest = items.slice();
-    chunks.push(rest.splice(0, 20)); while (rest.length) chunks.push(rest.splice(0, 28));
+    var items = q.items || [], chunks = [[]], room = 570;
+    function pLines(it) { return wrap(U.nm("items", it.item_id), 15); }
+    function dLines(it) { return wrap(it.description || "", 20).slice(0, 70); }
+    function rowH(it) { return Math.max(ROW, 8 + Math.max(pLines(it).length, dLines(it).length) * 9); }
+    items.forEach(function (it) { var h = rowH(it); if (h > room && chunks[chunks.length - 1].length) { chunks.push([]); room = 720; } room -= h; chunks[chunks.length - 1].push(it); });
     var page, y, n = 0;
     chunks.forEach(function (chunk, pi) {
       page = doc.addPage([W, H]);
@@ -4588,8 +4576,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       y -= HEAD;
       chunk.forEach(function (it) {
         n++;
-        var c = U.qCalc(it), name = U.nm("items", it.item_id), pl = wrap(name, 15).slice(0, 3), dl = wrap(it.description || "", 20).slice(0, 3);
-        var rh = Math.max(ROW, 8 + Math.max(pl.length, dl.length) * 9);
+        var c = U.qCalc(it), pl = pLines(it), dl = dLines(it), rh = rowH(it);
         var vals = [String(n), "", "", fmt(it.width), fmt(it.height), lump(it) ? "" : fmt(it.qty), lump(it) ? "Lumpsum" : it.uom || "", c.area === "" ? "" : fmt(c.area), money2(it.rate), money2(c.base), Number(it.gst_pct) ? fmt(it.gst_pct) : "", money2(c.gst), money2(c.amount)];
         var cx = M;
         cols.forEach(function (cw, ci) {
