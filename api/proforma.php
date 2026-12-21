@@ -25,6 +25,8 @@ function pfQuotations(string $pid): array {
 function pfValidate(string $id, array &$b, ?array $old): void {
     if ($old && ($old['status'] ?? '') === 'Posted') businessError('This proforma is posted in Tally and locked.');
     if ($old && ($old['status'] ?? '') === 'Canceled') businessError('This proforma is canceled.');
+    if ((float)($b['received'] ?? 0) != (float)($old['received'] ?? 0)) businessError('Money is recorded from Add Receipt.');
+    if ((float)($old['received'] ?? 0) > 0) businessError('Money is received against this proforma, so it is locked. Reverse the receipt first.');
     if (!in_array($b['status'] ?? '', ['Not Sent', 'Sent', 'Pending Tally', 'Canceled'], true)) businessError('Post a proforma from Pending Tally Posting.');
     if (!in_array($b['type'] ?? '', ['Bill', 'Advance'], true)) businessError('Choose Bill or Advance.');
     $p = document('projects', (string)($b['project_id'] ?? '')); if (!$p) businessError('Choose a project.');

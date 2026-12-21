@@ -5,7 +5,7 @@
 <meta http-equiv="Expires" content="0">
 <title>Umang System</title>
 <meta name="umang-release" content="development">
-<link rel="preload" as="script" href="assets/hostinger.js?v=2026-11-14spd1">
+<link rel="preload" as="script" href="assets/hostinger.js?v=20261221b">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&display=swap">
@@ -495,6 +495,14 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .pf-pct input { width: 70px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; }
 .pf-table td input[type=number] { width: 118px; }
 .pf-pick { width: 18px; height: 18px; }
+.rc-table td input[type=number][name=rc_tds] { width: 92px; }
+.rc-table td input[type=number][name=rc_amt] { width: 112px; }
+.rc-table td input.rc-tick { width: 20px; height: 20px; min-height: 0; margin: 6px; }
+.rc-table th, .rc-table td { white-space: nowrap; }
+.mv-table.qi-table.rc-table { min-width: 860px !important; width: 100%; }
+.pf-pct label { font-size: 13px; font-weight: 600; }
+.wo-pick-bar > span { color: #fff; }
+.mv-table td .late, #rc-tot .late { color: #b91c1c; }
 .q-chk-h { margin: 14px 0 8px; font-size: 16px; color: #fff; }
 .q-versions { margin-top: 16px; }
 .q-versions details { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
@@ -1132,7 +1140,7 @@ body.in-module .side .nav-sec.grp > ul > li > .nav-group { color: var(--sa); fon
   <div class="scrim" id="scrim" hidden></div>
 </main>
 
-<script src="assets/hostinger.js?v=2026-11-14spd1"></script>
+<script src="assets/hostinger.js?v=20261221b"></script>
 <script>
 window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangServer.blobURL(id) : "/_blob/" + id; };
 </script>
@@ -1274,17 +1282,24 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["pending-billing", "Pending Billing", "Goods delivered but not yet on a proforma."],
       ["pending-charges", "Pending Charges", "Design, installation, transport and other charges not yet on a proforma."],
       ["proforma-not-sent", "Proforma Not Sent", "Proformas made but not yet sent to the client."],
-      ["pending-tally", "Pending Tally Posting", "Sent proformas waiting for their tax invoice in Tally. Fill in its number, date and amount."],
+      ["pending-tally", "Pending Tally Posting", "Sent proformas and receipts waiting to be entered in Tally. Fill in the Tally number and date."],
       ["proforma-master", "Proforma Master", "Every proforma with its status and Tally invoice."],
       ["label:Tax Invoice"],
       ["pending-e-way-bill", "Pending E-Way Bill", "Invoices above \u20b950,000 before GST waiting for the e-way bill number and date."],
       ["not-sent", "Invoice Made But Not Sent", "Invoices made but not yet sent, with no sent date or proof photo."],
       ["invoice-master", "Invoice Master", "Every invoice with its amount, e-way bill and payment status."],
       ["label:Payment"],
+      ["add-receipt", "Add Receipt", "Record money from a client, adjust it against invoices and note TDS. Anything left is kept as advance."],
+      ["advance-asked", "Advance Asked, Not Received", "Advance proformas sent to clients whose money has not come yet."],
       ["not-yet-paid", "Invoice Not Yet Paid", "Invoices with no payment received."],
       ["follow-up-again", "Follow Up Again", "Unpaid or part-paid invoices with a payment follow-up due."],
       ["partly-paid", "Partly Paid", "Invoices with some payment received and a balance left."],
-      ["fully-paid", "Fully Paid", "Invoices paid in full."],
+      ["fully-paid", "Fully Paid", "Invoices paid in full, with TDS counted."],
+      ["client-advances", "Client Advances", "Clients whose money is held as advance. Adjust it against their invoices."],
+      ["tds-pending", "Pending TDS Certificate", "TDS deducted by clients whose certificate has not come yet."],
+      ["client-ledger", "Client Ledger", "Invoices, receipts, TDS and balance of every client, with a statement PDF."],
+      ["receipt-master", "Receipt Master", "Every receipt with its voucher, invoices, advance and Tally number."],
+      ["opening-balances", "Opening Balances", "Old unpaid invoices and advances from before this app. Entered once for each client and firm."],
       ["label:Master"],
       ["dashboard-settings", "Dashboard Settings", "Choose which sections the Invoice Dashboard shows, and the targets."]
     ]},
@@ -1324,7 +1339,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return { "fill-rate": make.concat(track), "invoice-department": make.concat(track), "invoice-vendor": make.concat(track), "make-department": make.concat(["pending", "pending-department"]), "make-vendor": make.concat(["pending", "pending-vendor"]), "track-department": track.concat(["pending-work-orders", "all"]), "track-vendor": track.concat(["pending-work-orders", "all"]), "pay-vendors": pay, "material-issue": pay, "issue-material": pay, "m-materials": pay.concat(["issue-material", "material-issue"]), "m-stores": pay.concat(["issue-material", "material-issue"]), "create-work-order": make.concat(["work-orders"]), "pending-work-orders": make, all: tasks.concat(make, track), pending: tasks.concat(make), completed: tasks.concat(track), "pending-department": tasks.concat(make), "pending-vendor": tasks.concat(make), advances: pay, "pending-payments": pay, "vendor-ledger": pay };
   })();
   /* The proforma pages follow the invoice pages a user already had. */
-  var IN_ALIAS = { "add-proforma": ["add"], "pending-tally": ["add"], "pending-charges": ["pending-billing", "add"], "proforma-not-sent": ["add", "not-sent"], "proforma-master": ["invoice-master", "add"] };
+  var IN_ALIAS = { "add-proforma": ["add"], "pending-tally": ["add"], "pending-charges": ["pending-billing", "add"], "proforma-not-sent": ["add", "not-sent"], "proforma-master": ["invoice-master", "add"], "opening-add": ["opening-balances"] };
+  ["add-receipt", "advance-asked", "client-advances", "tds-pending", "client-ledger", "receipt-master"].forEach(function (k) { IN_ALIAS[k] = ["not-yet-paid", "partly-paid", "follow-up-again"]; });
   window.UmangMenus = MENUS;
   /* ---------- View permissions (same rules as the plugin) ---------- */
   function pkey(slug, key) { return key.indexOf("m-") === 0 ? "master:" + key : slug + "." + key; }
@@ -1460,7 +1476,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     if (denied) denied.hidden = true;
     var key = slug + "." + (page || m.start);
-    var item = side.querySelector('.nav-item[href="#' + key + '"]') || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]');
+    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#invoices.opening-balances"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]');
     side.querySelectorAll(".nav-item").forEach(function (a) { a.removeAttribute("aria-current"); });
     item.setAttribute("aria-current", "page");
     nav.querySelectorAll("[data-group-toggle]").forEach(function (b) { var g = b.getAttribute("data-group-toggle"); setGroup(g, groupOpen[g] !== false); });
@@ -1477,6 +1493,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     document.querySelector(".content").className = "content m-" + slug;
     var pageKey = (item.getAttribute("href") || "").split(".")[1] || "";
     var handlers = window.UmangPages || [], hit = null;
+    // A form that has no menu entry of its own (its access is checked above) opens under its own address.
+    if (page && page !== pageKey && !document.querySelector('.nav-item[href="#' + key + '"]') && handlers.some(function (p) { return p.has(slug, page); })) pageKey = page;
     handlers.forEach(function (p) { if (!hit && p.has(slug, pageKey)) hit = p; });
     handlers.forEach(function (p) { if (p !== hit) p.close(); });
     if (hit) hit.open(slug, pageKey); else document.getElementById("page-ph").hidden = false;
@@ -5671,7 +5689,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 (function () {
   var U = window.U, esc = U.esc, P = U.P;
   var EWAY_LIMIT = 50000;
-  var IB = ["proformas", "invoices", "payments", "jobs", "dispatches", "job_assign", "qc", "quotations"];
+  var IB = ["receipts", "receipt_allocations", "proformas", "invoices", "payments", "jobs", "dispatches", "job_assign", "qc", "quotations"];
   function n(x) { return Number(x) || 0; }
   function proj(id) { return U.get("projects", id) || {}; }
   function cust(r) { return U.nm("customers", r.customer_id); }
@@ -5745,42 +5763,33 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       validate: function (v) { return v.date < i.date ? "The sent date can’t be before the invoice date." : null; },
       save: async function (v) { await U.upd("invoices", id, { sent: { date: v.date, by: v.by, proof: v.proof } }); return "Invoice " + i.no + " marked as sent."; } });
   });
-  U.act("i-pay", function (id) {
-    var i = U.get("invoices", id); if (!i) return; var b0 = bal(i);
-    U.modal({ mod: "invoices", title: "Payment for " + i.no, sub: esc(cust(i)) + " · Amount " + money(i.after) + " · Balance <b>" + money(b0) + "</b>", v: { date: U.today(), status: "", fu_by: i.fu_by || "" },
-      fields: function (v) { return [
-        { k: "status", label: "Payment Status", type: "select", req: 1, live: 1, opts: function () { return ["Fully Paid", "Partly Paid", "Not Yet Paid"].map(function (s) { return { id: s, name: s }; }); }, first: "Choose" },
-        { k: "amount", label: "Amount Received Now", type: "number", req: 1, min: 0, step: "any", show: function (v) { return v.status === "Partly Paid"; } },
-        { k: "date", label: "Date", type: "date", req: 1 },
-        { k: "mode", label: "Payment Mode / Ref.", type: "text", show: function (v) { return v.status && v.status !== "Not Yet Paid"; } },
-        { k: "fu_by", label: "Follow Up By", type: "select", req: 1, opts: USERS, first: "Choose a person", show: function (v) { return v.status && v.status !== "Fully Paid" && i.follow_required === "Yes"; } },
-        { k: "next", label: "Next Follow Up Date", type: "date", req: 1, show: function (v) { return v.status && v.status !== "Fully Paid" && i.follow_required === "Yes"; } },
-        { k: "remarks", label: "Remarks", type: "textarea" }]; },
-      after: function () { var ps = U.by("payments", "invoice_id", id).filter(function (p) { return p.invoice_id === id; }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); }); return ps.length ? '<div class="fu-hist"><h3>History</h3><ol>' + ps.map(function (p) { return "<li><b>" + U.dmy(p.date) + " · " + esc(p.status) + (p.amount ? " · " + money(p.amount) : "") + "</b>" + (p.next ? " · next " + U.dmy(p.next) : "") + "<br><span>" + esc(U.user(p.fu_by)) + (p.remarks ? ": " + esc(p.remarks) : "") + "</span></li>"; }).join("") + "</ol></div>" : ""; },
-      validate: function (v) { if (v.status === "Partly Paid") { if (!(n(v.amount) > 0)) return "Enter the amount received."; if (n(v.amount) >= b0) return "That clears the balance. Choose Fully Paid instead."; } if (v.next && v.next < U.today()) return "The next follow-up date can’t be in the past."; return null; },
+  /* Money comes in through Add Receipt (assets/receipts.js); this only notes a follow-up. */
+  U.act("i-fu", function (id) {
+    var i = U.get("invoices", id); if (!i) return;
+    U.modal({ mod: "invoices", title: "Follow up for " + i.no, sub: esc(cust(i)) + " · Amount " + money(i.after) + " · Balance <b>" + money(bal(i)) + "</b>", v: { date: U.today(), fu_by: i.fu_by || U.meId() || "" }, submit: "Save follow up",
+      fields: [{ k: "date", label: "Follow Up Date", type: "date", req: 1 }, { k: "fu_by", label: "Follow Up By", type: "select", req: 1, opts: USERS, first: "Choose a person" }, { k: "next", label: "Next Follow Up Date", type: "date", req: 1 }, { k: "remarks", label: "What the client said", type: "textarea", req: 1 }],
+      validate: function (v) { return v.next && v.next < U.today() ? "The next follow-up date can’t be in the past." : null; },
       save: async function (v) {
-        var got = v.status === "Fully Paid" ? b0 : v.status === "Partly Paid" ? U.round2(v.amount) : 0, paid = U.round2(n(i.paid) + got);
-        var fu = v.status !== "Fully Paid" && i.follow_required === "Yes";
-        var payment = paid >= n(i.after) - 0.005 ? "Fully Paid" : paid > 0 ? "Partly Paid" : "Not Yet Paid";
-        await U.add("payments", { invoice_id: id, date: v.date, status: v.status, amount: got, mode: v.mode || "", fu_by: fu ? v.fu_by : "", next: fu ? v.next : "", remarks: v.remarks || "" });
-        await U.upd("invoices", id, { paid: paid, payment: payment, payment_updated: true, next_fu: fu ? v.next : "", fu_by: fu ? v.fu_by : "", paid_date: payment === "Fully Paid" ? v.date : "" });
-        return "Payment updated for " + i.no + ": " + payment + (payment !== "Fully Paid" ? ", balance " + money(U.round2(n(i.after) - paid)) : "") + ".";
+        await U.add("payments", { invoice_id: id, date: v.date, status: i.payment, amount: 0, mode: "", fu_by: v.fu_by, next: v.next, remarks: v.remarks });
+        await U.upd("invoices", id, { next_fu: v.next, fu_by: v.fu_by });
+        return "Follow up saved for " + i.no + ". Next on " + U.dmy(v.next) + ".";
       } });
   });
 
   /* ================= Invoice lists ================= */
   var IC = {
-    no: ["Invoice No.", function (i) { return '<b class="nowrap">' + esc(i.no) + "</b>"; }],
+    no: ["Invoice No.", function (i) { return '<b class="nowrap">' + esc(i.no) + "</b>" + (i.opening ? ' <span class="qi-tag">Old balance</span>' : ""); }],
     date: ["Date", function (i) { return '<span class="nowrap">' + U.dmy(i.date) + "</span>"; }],
     proj: ["Project", function (i) { return esc(proj(i.project_id).no); }],
     cust: ["Customer", function (i) { return esc(cust(i)); }, "strong"],
     type: ["Type", function (i) { return esc(i.bill_type); }], pf: ["Proforma", function (i) { return (i.proforma_nos || []).map(function (x) { return '<div class="nowrap">' + esc(x) + "</div>"; }).join(""); }],
     amt: ["Amount", function (i) { return '<span class="nowrap">' + money(i.after) + "</span>"; }, "numcell"],
-    paid: ["Paid", function (i) { return '<span class="nowrap">' + money(i.paid) + "</span>"; }, "numcell"],
+    paid: ["Received", function (i) { return '<span class="nowrap">' + money(U.round2(n(i.paid) - n(i.tds))) + "</span>"; }, "numcell"],
+    tds: ["TDS", function (i) { return n(i.tds) ? '<span class="nowrap">' + money(i.tds) + "</span>" : ""; }, "numcell"],
     bal: ["Balance", function (i) { return '<b class="nowrap">' + money(bal(i)) + "</b>"; }, "numcell"],
     pdf: ["PDF", function (i) { return U.fileLink(i.pdf, "Invoice"); }],
     eway: ["E-Way Bill", function (i) { return needsEway(i) ? (i.eway_no ? esc(i.eway_no) + ' <span class="dim">' + U.dmy(i.eway_date) + "</span>" : U.pill("Pending", "warn")) : '<span class="dim">Not needed</span>'; }],
-    sent: ["Sent", function (i) { return i.sent ? '<span class="nowrap">' + U.dmy(i.sent.date) + "</span> " + U.fileLink(i.sent.proof, "Proof") : U.pill("Not sent", "warn"); }],
+    sent: ["Sent", function (i) { return i.opening ? "" : i.sent ? '<span class="nowrap">' + U.dmy(i.sent.date) + "</span> " + U.fileLink(i.sent.proof, "Proof") : U.pill("Not sent", "warn"); }],
     pay: ["Payment", function (i) { return U.pill(i.payment, i.payment === "Fully Paid" ? "on" : "warn"); }],
     next: ["Next Follow Up", function (i) { return '<span class="nowrap">' + U.dmy(i.next_fu) + "</span>"; }],
     fuby: ["Follow Up By", function (i) { return esc(U.user(i.fu_by)); }]
@@ -5793,17 +5802,18 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var tot = rows.reduce(function (s, i) { return s + n(i.after); }, 0), b = rows.reduce(function (s, i) { return s + bal(i); }, 0);
     return U.bar(st, [], true) + U.table(c, rows, rowCls, U.rows("invoices").length ? "No invoices match." : "No invoices yet.") + '<p class="mv-count">' + rows.length + " invoice" + (rows.length === 1 ? "" : "s") + (rows.length ? " · Amount " + money(tot) + " · Balance " + money(b) : "") + "</p>";
   }
-  function lockBtn(i) { return i.payment_updated ? "" : (i.proforma_ids || []).length ? (U.isAdmin && U.isAdmin() ? U.btn("pf-unlock", i.id, "Unlock") : "") : U.btn("i-edit", i.id, "Edit"); }
+  function payActs(i) { return U.RC ? U.RC.acts(i) : ""; }
+  function lockBtn(i) { return i.payment_updated || i.opening ? "" : (i.proforma_ids || []).length ? (U.isAdmin && U.isAdmin() ? U.btn("pf-unlock", i.id, "Unlock") : "") : U.btn("i-edit", i.id, "Edit"); }
   U.page("invoices.pending-e-way-bill", function () { return ilist(function (i) { return i.status !== "Canceled" && needsEway(i) && !i.eway_no; }, ["no", "date", "proj", "cust", "amt", "pdf"], function (i) { return U.btn("i-eway", i.id, "Add e-way bill", true); }); });
-  U.page("invoices.not-sent", function () { return ilist(function (i) { return !i.sent; }, ["no", "date", "proj", "cust", "type", "amt", "eway", "pdf"], function (i) { return '<span class="row-acts">' + U.btn("i-sent", i.id, "Mark sent", true) + lockBtn(i) + "</span>"; }); });
-  U.page("invoices.invoice-master", function () { return ilist(function () { return true; }, ["no", "date", "pf", "proj", "cust", "type", "amt", "paid", "bal", "eway", "sent", "pay", "pdf"], function (i) { return '<span class="row-acts">' + (i.payment !== "Fully Paid" ? U.btn("i-pay", i.id, "Payment", true) : "") + lockBtn(i) + "</span>"; }); });
-  U.page("invoices.not-yet-paid", function () { return ilist(function (i) { return i.payment === "Not Yet Paid"; }, ["no", "date", "proj", "cust", "amt", "sent", "next", "pdf"], function (i) { return U.btn("i-pay", i.id, "Update payment", true); }); });
-  U.page("invoices.partly-paid", function () { return ilist(function (i) { return i.payment === "Partly Paid"; }, ["no", "date", "proj", "cust", "amt", "paid", "bal", "next", "pdf"], function (i) { return U.btn("i-pay", i.id, "Update payment", true); }); });
-  U.page("invoices.fully-paid", function () { return ilist(function (i) { return i.payment === "Fully Paid"; }, ["no", "date", "proj", "cust", "amt", "paid", "pdf"]); });
+  U.page("invoices.not-sent", function () { return ilist(function (i) { return !i.sent && !i.opening; }, ["no", "date", "proj", "cust", "type", "amt", "eway", "pdf"], function (i) { return '<span class="row-acts">' + U.btn("i-sent", i.id, "Mark sent", true) + lockBtn(i) + "</span>"; }); });
+  U.page("invoices.invoice-master", function () { return ilist(function () { return true; }, ["no", "date", "pf", "proj", "cust", "type", "amt", "paid", "tds", "bal", "eway", "sent", "pay", "pdf"], function (i) { return '<span class="row-acts">' + (i.payment !== "Fully Paid" ? payActs(i) : "") + lockBtn(i) + "</span>"; }); });
+  U.page("invoices.not-yet-paid", function () { return ilist(function (i) { return i.payment === "Not Yet Paid"; }, ["no", "date", "proj", "cust", "amt", "sent", "next", "pdf"], function (i) { return '<span class="row-acts">' + payActs(i) + U.btn("i-fu", i.id, "Follow Up") + "</span>"; }); });
+  U.page("invoices.partly-paid", function () { return ilist(function (i) { return i.payment === "Partly Paid"; }, ["no", "date", "proj", "cust", "amt", "paid", "tds", "bal", "next", "pdf"], function (i) { return '<span class="row-acts">' + payActs(i) + U.btn("i-fu", i.id, "Follow Up") + "</span>"; }); });
+  U.page("invoices.fully-paid", function () { return ilist(function (i) { return i.payment === "Fully Paid"; }, ["no", "date", "proj", "cust", "amt", "paid", "tds", "pdf"]); });
   U.page("invoices.follow-up-again", function () {
     var t = U.today();
     return '<p class="fu-key"><span class="k overdue"></span> Overdue <span class="k due"></span> Due today <span class="k done"></span> Upcoming</p>' +
-      ilist(function (i) { return i.payment !== "Fully Paid" && i.follow_required === "Yes" && i.next_fu; }, ["no", "next", "fuby", "cust", "proj", "amt", "bal"], function (i) { return U.btn("i-pay", i.id, "Follow Up", true); },
+      ilist(function (i) { return i.payment !== "Fully Paid" && i.follow_required === "Yes" && i.next_fu; }, ["no", "next", "fuby", "cust", "proj", "amt", "bal"], function (i) { return '<span class="row-acts">' + U.btn("i-fu", i.id, "Follow Up", true) + (U.RC && U.RC.can("add-receipt") ? U.btn("i-pay", i.id, "Receive Payment") : "") + "</span>"; },
         function (i) { return i.next_fu < t ? "fu-overdue" : i.next_fu === t ? "fu-due" : "fu-done"; }, function (a, b) { return String(a.next_fu).localeCompare(String(b.next_fu)); });
   });
 
@@ -6017,7 +6027,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var WATCH = {
     leads: ["leads", "quotations", "projects"], recce: ["recce", "recce_updates", "leads", "projects"], design: ["designs", "design_updates", "leads", "projects"],
     quotations: ["quotations", "quote_followups", "projects", "leads"], projects: ["projects", "quotations", "jobs", "job_assign", "qc", "dispatches", "wastage"],
-    invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
+    invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign", "receipts", "receipt_allocations", "client_openings"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
   };
   function qn(st) { return cnt("quotations", function (q) { return q.status === st; }); }
   function rPend(r) { var d = r.done || {}; return n(r.units) - n(d.completed) - n(d.denied) - n(d.cancel); }
@@ -6061,12 +6071,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     },
     invoices: {
       "pending-billing": function () { return U.BILL ? U.BILL.billable().length : 0; }, "pending-charges": function () { return U.BILL ? U.BILL.charges().length : 0; },
-      "proforma-not-sent": function () { return cnt("proformas", function (p) { return p.status === "Not Sent"; }); }, "pending-tally": function () { return cnt("proformas", function (p) { return p.status === "Pending Tally"; }); }, "proforma-master": function () { return cnt("proformas"); },
+      "proforma-not-sent": function () { return cnt("proformas", function (p) { return p.status === "Not Sent"; }); }, "pending-tally": function () { return cnt("proformas", function (p) { return p.status === "Pending Tally"; }) + (U.RC ? U.RC.toPost().length : 0); }, "proforma-master": function () { return cnt("proformas"); },
       "pending-e-way-bill": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && U.INV && U.INV.needsEway(i) && !i.eway_no; }); },
-      "not-sent": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && !i.sent; }); }, "invoice-master": function () { return cnt("invoices", function (i) { return i.status !== "Canceled"; }); },
+      "not-sent": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && !i.sent && !i.opening; }); }, "invoice-master": function () { return cnt("invoices", function (i) { return i.status !== "Canceled"; }); },
       "not-yet-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Not Yet Paid"; }); },
       "follow-up-again": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment !== "Fully Paid" && i.follow_required === "Yes" && i.next_fu; }); },
-      "partly-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Partly Paid"; }); }, "fully-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Fully Paid"; }); }
+      "partly-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Partly Paid"; }); }, "fully-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Fully Paid"; }); },
+      "advance-asked": function () { return U.RC ? U.RC.asked().length : 0; }, "client-advances": function () { return U.RC ? U.RC.advances().length : 0; }, "tds-pending": function () { return U.RC ? U.RC.pendTds().length : 0; }, "receipt-master": function () { return cnt("receipts", function (r) { return r.type === "Receipt"; }); }, "opening-balances": function () { return cnt("client_openings", function (o) { return o.status === "Active"; }); }
     },
     requisition: {
       pending: function () { return cnt("material_requisitions", function (r) { return r.status === "Pending"; }); }, "not-sent": function () { return cnt("material_requisitions", function (r) { return r.status === "Not Sent"; }); }
@@ -6307,7 +6318,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261117dk5"></script>
 <script src="assets/dashboards.js?v=20261114x1"></script>
-<script src="assets/dashboards2.js?v=20261117x2"></script>
+<script src="assets/dashboards2.js?v=20261221a"></script>
 <script src="assets/messaging.js?v=20261113b2"></script>
 <script src="assets/migration.js?v=20261113m4"></script>
 <script src="assets/speed.js?v=20261114s1"></script>
@@ -6345,7 +6356,8 @@ document.addEventListener("keydown", function (e) {
 <link rel="stylesheet" href="assets/work-orders.css?v=20261111unit">
 <script src="assets/work-orders.js?v=20261114x1"></script>
 <script src="assets/requisition.js?v=20261111imsname"></script>
-<script src="assets/proforma.js?v=20261221a"></script>
+<script src="assets/proforma.js?v=20261221b"></script>
+<script src="assets/receipts.js?v=20261221a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">
 

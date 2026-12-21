@@ -115,6 +115,7 @@
   server.ims = async function(payload) { var r = await request('ims', payload); if (payload && payload.cmd !== 'masters') schedule(0); return r; };
   server.vendorFinance = async function(payload) { var result = await request('workorder',payload); schedule(0); return result; };
   server.proforma = async function(payload) { var result = await request('proforma',payload); await pollNow(); return result; };
+  server.receipt = async function(payload) { var result = await request('receipt',payload); await pollNow(); return result; };
   server.pollNow = pollNow;
   function refresh() { schedule(150); }
   function ref(path, id) {

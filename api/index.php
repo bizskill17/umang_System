@@ -331,7 +331,7 @@ function permittedWrite(string $path): bool {
         'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
         'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'],
         'job_assign' => ['projects'], 'qc' => ['projects'], 'dispatches' => ['projects'],
-        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
+        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
     ];
     if ($path === 'projects' && (in_array('leads.pending-create-project', $allowed, true) || in_array('quotations.pending-create', $allowed, true))) return true;
     if ($path === 'counters') return count($allowed) > 0;
@@ -368,7 +368,7 @@ if ($action === 'blob') {
     header("Content-Security-Policy: sandbox"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','materials','stores','delivery-modes','transporters','vehicles'];
-$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','proformas','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events'];
+$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events'];
 function validPath(string $p): bool {
     global $collections, $masters;
     return in_array($p, $collections, true) || (preg_match('#^masters/([a-z-]+)/rows$#', $p, $m) && in_array($m[1], $masters, true)) || (bool)preg_match('#^leads/[a-zA-Z0-9_-]{1,96}/followups$#', $p);
@@ -403,6 +403,7 @@ require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
 require __DIR__ . '/proforma.php';
+require __DIR__ . '/receipts.php';
 function seedLostReasons(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='lost-reasons-v1'")->fetchColumn()) return;
     $have = [];
@@ -491,6 +492,7 @@ if ($action === 'get') {
 }
 if (in_array($path, ['message_log','message_queue','message_runs'], true)) reject('Messages are written by the server only.', 403);
 if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
+if (in_array($path, ['receipts','receipt_allocations','client_openings'], true)) reject('Client money is recorded from Add Receipt only.', 403);
 if (!permittedWrite($path)) reject('You do not have permission to save here. Contact the administrator.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 if ($action === 'acquire') {
@@ -549,7 +551,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         if ($changed) { quotationInJobs($id, $body, $old); pfQuotationGuard($id, $body, $old); }
     }
     if ($path === 'proformas') pfValidate($id, $body, $old);
-    if ($path === 'invoices' && $old) pfInvoiceGuard($body, $old);
+    if ($path === 'invoices') { if ($old) pfInvoiceGuard($body, $old); rcInvoiceGuard($body, $old); }
+    if ($path === 'payments' && (float)($body['amount'] ?? 0) != (float)($old['amount'] ?? 0)) businessError('Money is recorded from Add Receipt now. Refresh the page and try again.');
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
         $q = document('quotations', (string)$body['quotation_id'], true);
         if ($q && !empty($q['approved_once']) && ($q['status'] ?? '') !== 'Approved') businessError('This quotation is being revised. New jobs can be made after it is approved again.');
@@ -607,7 +610,7 @@ if ($path === 'counters') {
 $old = document($path, $id, true);
 if ($action === 'delete') {
     if ($path === 'counters') { txRollback(); reject('Counters cannot be deleted.'); }
-    if ($path === 'proformas' || ($path === 'invoices' && !empty($old['proforma_ids']))) businessError('This record can\'t be deleted. Cancel it instead.');
+    if ($path === 'proformas' || ($path === 'invoices' && (!empty($old['proforma_ids']) || !empty($old['opening']) || (float)($old['paid'] ?? 0) > 0)) || ($path === 'payments' && (float)($old['amount'] ?? 0) > 0)) businessError('This record can\'t be deleted. Cancel it instead.');
     if (str_starts_with($path, 'masters/')) {
         if (!empty($old['protected'])) businessError('This fixed master cannot be deleted.');
         foreach (query('SELECT collection_path,id,body FROM umang_documents')->fetchAll(PDO::FETCH_ASSOC) as $row) {
