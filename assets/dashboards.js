@@ -74,7 +74,7 @@ DK.define('quotations',{title:'Quotation Dashboard',eyebrow:'Quotations · prepa
 /* =================== PROJECTS (with production) =================== */
 var PS=[{k:'sheet',name:'Project sheet pending',note:'Project owner',route:'pending-sheet'},{k:'jobs',name:'Jobs to create',note:'Project controller',route:'pending-jobs'},{k:'production',name:'In production',note:'Printing, laser, fabrication, cutting',route:'jobs-in-progress'},{k:'qc',name:'Quality check due',note:'QC',route:'quality-check-due'},{k:'deliver',name:'Ready to deliver',note:'Delivery head',route:'pending-delivery'},{k:'install',name:'Installation certificate pending',note:'Installation',route:'installation-pending'},{k:'billing',name:'Delivered, to bill',note:'Accounts',route:'in-progress'},{k:'close',name:'Billed, to close',note:'Project owner',route:'in-progress'}];
 var PBY=by(PS);
-function pStage(p,J,D){var js=J[p.id]||[];if(U.PJ.sheetPending(p))return'sheet';if(!js.length)return'jobs';
+function pStage(p,J,D){var js=J[p.id]||[];if(U.PJ.sheetPending(p))return'sheet';if(U.PJ.pendJob(p)&&!js.length)return'jobs';
  var qc=false,dl=false,pend=false;js.forEach(function(j){(j.items||[]).forEach(function(it){if(U.PJ.qcDue(j,it)>0)qc=true;if(U.PJ.deliverable(j,it)>0)dl=true;if(n(it.qty)-U.PJ.dispatched(j.id,it.lid)>1e-6)pend=true;});});
  if(qc)return'qc';if(dl)return'deliver';if(pend)return'production';
  if((D[p.id]||[]).some(function(d){return d.installation&&!d.install_cert;}))return'install';

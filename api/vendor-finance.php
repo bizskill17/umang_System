@@ -41,7 +41,7 @@ function vfSource(array $ref): array {
     $qty=$kind==='recce'?($r['units']??1):($kind==='designs'?($r['count']??1):($kind==='job_assign'?($r['qty']??1):1));
     if(!is_numeric($qty)||!is_finite((float)$qty)||(float)$qty<=0||(float)$qty>1000000000)vfFail('The task quantity is invalid. Correct the assignment first.');
     $source=['kind'=>$kind,'source_id'=>$id,'vendor_id'=>$vendor,'assignment_key'=>$kind.':'.$id.':'.$vendor,'department'=>['recce'=>'Recce','designs'=>'Design','job_assign'=>$r['stage']??'Production','projects'=>'Project','dispatches'=>'Delivery'][$kind],
-      'reference'=>$r['no']??$job['no']??$id,'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
+      'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')':''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
       'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>$item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job')),
       'description'=>$description?:['recce'=>'Recce','designs'=>'Design','job_assign'=>'Production','projects'=>'Project','dispatches'=>'Delivery'][$kind].' task','assigned_date'=>$r['date']??'','target'=>$r['target']??$r['due']??$job['target']??'','status'=>$r['status']??(!empty($r['closed'])?'Completed':'In Progress'),'photo'=>$item['photo']??$itemMaster['photo']??$r['doc']??null];
     $signature=$source;unset($signature['status']);$source['fingerprint']=hash('sha256',json_encode($signature));return $source;

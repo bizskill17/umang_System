@@ -544,7 +544,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     }
     if ($path === 'quotations' && $old) {
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
-        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed || (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0))) businessError('An approved quotation goes back to checking when it is changed.');
+        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed ? !onlyChargesAdded($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0))) businessError('An approved quotation goes back to checking when it is changed.');
         if ($changed) quotationInJobs($id, $body, $old);
     }
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
@@ -561,6 +561,16 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         if (!empty($q['project_id']) && $q['project_id'] !== $id) businessError('A project already exists for this quotation.');
         $body['lead_id'] = $q['lead_id'] ?? ''; $body['customer_id'] = $q['customer_id'] ?? ''; $body['firm_id'] = $q['firm_id'] ?? '';
     }
+}
+// An approved quotation may gain charge lines at once (they wait to be checked), and a waiting charge may be marked checked. Nothing else.
+function onlyChargesAdded(array $body, array $old): bool {
+    if (($body['mode'] ?? '') !== ($old['mode'] ?? '')) return false;
+    $lines = function (array $doc): array { $o = []; foreach (array_values((array)($doc['items'] ?? [])) as $i => $it) $o['k' . (string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; };
+    $plain = fn($l) => array_diff_key((array)$l, ['lk' => 1, 'chk' => 1, 'chk_by' => 1, 'chk_at' => 1]);
+    $was = $lines($old); $now = $lines($body);
+    foreach ($was as $k => $l) if (!isset($now[$k]) || $plain($now[$k]) != $plain($l) || (($l['chk'] ?? '') !== ($now[$k]['chk'] ?? '') && !(($l['chk'] ?? '') === 'pending' && ($now[$k]['chk'] ?? '') === 'ok'))) return false;
+    foreach (array_diff_key($now, $was) as $l) if (($l['kind'] ?? '') !== 'charge' || ($l['chk'] ?? '') !== 'pending') return false;
+    return true;
 }
 // Lines already in jobs keep their item, size and unit, and can't drop below the quantity in those jobs.
 function quotationInJobs(string $id, array $body, array $old): void {

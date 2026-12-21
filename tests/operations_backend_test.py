@@ -66,6 +66,15 @@ def main():
                 update('quotations','qr',{'sent':{'date':'2026-12-01'}},400)
                 update('quotations','qr',{'status':'Approved','sent':{'date':'2026-10-01'}})
                 put('jobs','jr2',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':1}]})
+                # A charge may be added to an approved quotation at once, waiting to be checked; goods and other changes may not.
+                items=[line('b','12',lk='1')];chg={'kind':'charge','item_id':'h','qty':'1','rate':'2000','lk':'2','chk':'pending'}
+                update('quotations','qr',{'total':300,'items':items+[line('z','1',lk='2')]},400)
+                update('quotations','qr',{'total':300,'items':items+[dict(chg,chk='ok')]},400)
+                update('quotations','qr',{'total':300,'items':[line('b','13',lk='1'),chg]},400)
+                update('quotations','qr',{'total':300,'items':items+[chg]})
+                update('quotations','qr',{'items':items+[dict(chg,rate='1',chk='ok')]},400)
+                update('quotations','qr',{'items':items+[dict(chg,chk='ok',chk_by='u1')]})
+                update('quotations','qr',{'total':100,'items':items},400)
                 # The quotations team creates projects without Projects department access.
                 import hashlib
                 salt='0123456789abcdef0123456789abcdef';password='EmployeePassword123'
