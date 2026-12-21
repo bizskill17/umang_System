@@ -76,6 +76,22 @@ def main():
             b4 = c.call('batch&paths=leads,quotations&vers=' + vv(b3)); assert b4['delta']['leads'] == {'rows': [], 'del': ['L2']}, b4
             b5 = c.call('batch&paths=leads,quotations&vers=v:0,' + b4['vers']['quotations']); assert list(b5['lists']) == ['leads'], b5  # wrong shape: full list
             b6 = c.call('batch&paths=leads&vers=m:999999999'); assert list(b6['lists']) == ['leads'], b6  # ahead of the server: full list
+            # Fresh start: transactions and counters go, masters and settings stay, and the backup holds every cleared record.
+            c.call('set', {'path': 'leads', 'id': 'FL', 'data': {'lead_no': 'F1', 'note': 'हिन्दी "quote"\nline'}}); c.call('set', {'path': 'leads/FL/followups', 'id': 'ff', 'data': {'status': 'Success', 'remarks': 'x'}})
+            c.call('set', {'path': 'app_settings', 'id': 's1', 'data': {'key': 'k'}}); vb = c.call('batch&paths=leads')
+            masters = c.call('migrate', {'cmd': 'status'})['masters']
+            bad = {'kind': 'umang-fresh-start', 'phase': 'fresh-0', 'clear': ['leads', 'masters/customers/rows']}; (web/'api/migration/data-fresh-0.enc').write_text(json.dumps(seal(pem, bad)))
+            try: get('automigrate'); raise SystemExit('masters must never be cleared')
+            except AssertionError: pass
+            except Exception as e: assert '500' in str(e), e
+            assert c.call('get', {'path': 'leads', 'id': 'FL'})['exists']; (web/'api/migration/data-fresh-0.enc').unlink()
+            fresh = {'kind': 'umang-fresh-start', 'phase': 'fresh-1', 'clear': ['leads', 'leads/%/followups', 'quotations', 'work_orders', 'counters']}; (web/'api/migration/data-fresh-1.enc').write_text(json.dumps(seal(pem, fresh)))
+            r = get('automigrate')['runs']['fresh-1']['result']; bk = [json.loads(x) for x in next((root/'config').glob('umang-data-backup-fresh-1-*.json')).read_text(encoding='utf-8').splitlines()]
+            assert r['backed_up'] == len(bk) - 1 == sum(r['cleared'].values()) and r['cleared']['leads/%/followups'] >= 1, r
+            assert any(x.get('id') == 'FL' and json.loads(x['body'])['note'] == 'हिन्दी "quote"\nline' for x in bk), bk
+            assert c.call('get', {'path': 'leads', 'id': 'FL'})['exists'] is False and c.call('get', {'path': 'app_settings', 'id': 's1'})['exists'] is True
+            assert c.call('migrate', {'cmd': 'status'})['masters'] == masters
+            assert c.call('batch&paths=leads&vers=' + vb['vers']['leads'])['lists'] == {'leads': []}  # open devices drop the old records
             print('Automatic migration checks passed: key kept private, sealed file, backup saved, runs once, changed-only sync.')
         finally: proc.terminate(); proc.wait(5)
 main()

@@ -57,7 +57,7 @@ foreach ($files as $f) {
     $pkg = migOpen($f, $priv);
     if (($pkg['phase'] ?? '') !== $phase) reject('The migration file ' . basename($f) . ' does not match its step.', 500);
     $backup = $cfgDir . '/umang-data-backup-' . $phase . '-' . gmdate('Ymd-His') . '.json';
-    try { migDataBackup($pkg, $backup); $result = migData($pkg); }
+    try { if (($pkg['kind'] ?? '') === 'umang-fresh-start') $result = migFresh($pkg, $backup); else { migDataBackup($pkg, $backup); $result = migData($pkg); } }
     catch (Throwable $e) { reject('Step ' . $phase . ' failed and nothing in it was changed: ' . $e->getMessage(), 500); }
     $run = ['at' => gmdate('c'), 'backup' => basename($backup), 'result' => $result];
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['_migrations', $fl, json_encode($run)]);

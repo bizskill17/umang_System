@@ -75,6 +75,45 @@ function migImport(array $pkg, bool $doClear, string $me): array {
 // or "@name:<master>:<name>" and are looked up here from the legacy_ids / names already in the app.
 const MIG_DATA_PATH = '/^(leads|quotations|quote_followups|projects|recce|recce_updates|designs|design_updates|jobs|job_assign|qc|dispatches|wastage|invoices|payments|complaints|complaint_updates|leads\/[A-Za-z0-9_-]{1,96}\/followups|masters\/customers\/rows|masters\/(?:users|state|city|customer-category|customer-subcategory|designation|lead-category|lead-sources|lead-subcategory|vendors|machines|vehicles)\/rows)$/';
 const MIG_DATA_CLEAR = ['leads','leads/%/followups','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','complaints','complaint_updates'];
+// Fresh start: a package marked "fresh" may also clear these. Masters, users and settings are never part of it.
+const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','counters'];
+/* Writes every record that will be cleared, one JSON line each, then reads the whole file back and checks it
+   against the database. Any difference stops the run before anything is cleared. */
+function migFreshBackup(array $clear, string $file): int {
+    $h = fopen($file . '.part', 'wb'); if (!$h) throw new RuntimeException('Could not save the backup, so nothing was changed.');
+    $n = 0; $sum = hash_init('sha256'); $put = function (string $line) use ($h, $sum) { if (fwrite($h, $line . "\n") !== strlen($line) + 1) throw new RuntimeException('Could not save the backup, so nothing was changed.'); hash_update($sum, $line . "\n"); };
+    $put(json_encode(['kind' => 'umang-fresh-backup', 'at' => gmdate('c'), 'collections' => $clear]));
+    foreach ($clear as $p) {
+        $op = strpos($p, '%') !== false ? 'LIKE' : '=';
+        foreach (query("SELECT collection_path,id FROM umang_documents WHERE collection_path $op ? ORDER BY collection_path,id", [$p])->fetchAll(PDO::FETCH_NUM) as [$cp, $id]) {
+            $body = query('SELECT body FROM umang_documents WHERE collection_path=? AND id=?', [$cp, $id])->fetchColumn();
+            $put(json_encode(['p' => $cp, 'id' => $id, 'body' => (string)$body], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); $n++;
+        }
+    }
+    if (!fflush($h) || !fclose($h)) throw new RuntimeException('Could not save the backup, so nothing was changed.');
+    $want = hash_final($sum); $r = fopen($file . '.part', 'rb'); $got = -1; $same = $r && hash_file('sha256', $file . '.part') === $want;
+    while ($same && ($line = fgets($r)) !== false) { $d = json_decode($line, true); if (!is_array($d) || ($got >= 0 && !is_array(json_decode((string)($d['body'] ?? ''), true)))) $same = false; $got++; }
+    if ($r) fclose($r);
+    if (!$same || $got !== $n || !rename($file . '.part', $file)) throw new RuntimeException('The backup did not read back correctly, so nothing was changed.');
+    @chmod($file, 0600); return $n;
+}
+/* Backup and clearing happen while the database is locked, so nothing saved in between is lost. */
+function migFresh(array $pkg, string $file): array {
+    $all = array_merge(MIG_DATA_CLEAR, MIG_FRESH_CLEAR); $clear = array_values(array_unique((array)($pkg['clear'] ?? [])));
+    if (($pkg['kind'] ?? '') !== 'umang-fresh-start' || !$clear || array_diff($clear, $all)) throw new RuntimeException('This fresh-start file is not valid.');
+    txBegin();
+    try {
+        $saved = migFreshBackup($clear, $file); $out = ['backed_up' => $saved, 'cleared' => []]; $gone = 0;
+        foreach ($clear as $p) {
+            $op = strpos($p, '%') !== false ? 'LIKE' : '=';
+            $c = (int)query("SELECT COUNT(*) FROM umang_documents WHERE collection_path $op ?", [$p])->fetchColumn();
+            query("DELETE FROM umang_documents WHERE collection_path $op ?", [$p]); $out['cleared'][$p] = $c; $gone += $c;
+        }
+        if ($gone !== $saved) throw new RuntimeException('The backup has ' . $saved . ' records but ' . $gone . ' would be cleared.');
+        $out['kept'] = []; foreach (MIG_MASTERS as $m) $out['kept'][$m] = migCount('masters/' . $m . '/rows');
+        txCommit(); return $out;
+    } catch (Throwable $e) { txRollback(); error_log('Umang fresh start: ' . $e->getMessage()); throw $e; }
+}
 function migDataBackup(array $pkg, string $file): void {
     $out = [];
     $pr = [];
