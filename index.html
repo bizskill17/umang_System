@@ -484,6 +484,9 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .q-meta dt { font-size: 12px; color: var(--muted); } .q-meta dd { margin: 2px 0 0; font-size: 14px; font-weight: 500; }
 .q-terms p { margin: 4px 0 0; font-size: 13px; }
 .mv-sub { grid-column: 1 / -1; margin: 8px 0 0; padding-top: 14px; border-top: 1px solid var(--border); font-size: 15px; font-weight: 600; }
+.q-versions { margin-top: 16px; }
+.q-versions details { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
+.q-versions summary { cursor: pointer; }
 .ji-steps { grid-column: 1 / -1; }
 .ji-table { min-width: 1240px; }
 .ji-table .ji-steps-cell { min-width: 230px; }
@@ -4037,6 +4040,25 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return t;
   }
   U.qCalc = calc;
+  /* Every quotation line keeps a permanent key (lk), so a job stays linked to its line when other lines are added or removed.
+     Lines saved before keys existed use their position, which is what older jobs refer to. */
+  U.qKey = function (it, i) { return it && it.lk != null && it.lk !== "" ? String(it.lk) : String(i); };
+  U.qLine = function (q, key) { return ((q && q.items) || []).find(function (it, i) { return U.qKey(it, i) === String(key); }); };
+  U.qRevising = function (q) { return !!(q && q.approved_once && q.status !== "Approved" && q.status !== "Canceled"); };
+  // Quantity of each line already in jobs that aren't canceled, by line key. Empty when this user can't open jobs (the server checks it too).
+  function inJobs(qid) { var o = {}; U.rows("jobs").forEach(function (j) { if (j.status === "Canceled") return; (j.items || []).forEach(function (x) { var a = String(x.src || "").split(":"); if (a[0] === qid && a.length > 1) o[a[1]] = (o[a[1]] || 0) + (Number(x.qty) || 0); }); }); return o; }
+  function jobClash(q, items, mode) {
+    var used = inJobs(q.id), keys = Object.keys(used), same = function (a, b) { return String(a == null ? "" : a).trim() === String(b == null ? "" : b).trim(); };
+    if (keys.length && mode === "upload") return "This quotation has items in jobs, so it can’t be changed to an uploaded file.";
+    for (var i = 0; i < keys.length; i++) {
+      var was = U.qLine(q, keys[i]), now = (items || []).find(function (x) { return String(x.lk) === keys[i]; }); if (!was) continue;
+      var nm = U.nm("items", was.item_id) || was.description || "An item";
+      if (!now) return nm + " is already in a job, so it can’t be removed. Cancel or edit the job first.";
+      if (!same(now.item_id, was.item_id) || !same(now.width, was.width) || !same(now.height, was.height) || !same(now.uom, was.uom)) return nm + " is already in a job, so its item, size and unit can’t be changed. Cancel or edit the job first.";
+      if ((parseFloat(now.qty) || 0) < used[keys[i]] - 1e-6) return nm + ": quantity can’t be less than the " + U.num(used[keys[i]]) + " already in jobs.";
+    }
+    return "";
+  }
   function addDays(iso, n) { var d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   function money(n) { return "₹" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   U.money = money;
@@ -4217,7 +4239,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!U.base(QB)) return U.loading;
     return U.formPage("quotations.add", {
       init: function () { var t = U.today(); return { date: t, expiry: addDays(t, 15), items: [{}] }; },
-      title: function (v) { var q = v._id && U.get("quotations", v._id); return q ? (q.no ? (q.status === "Rejected" ? "Revise Quotation " : "Edit Quotation ") + q.no : "Prepare Quotation for Lead " + (q.lead_no || U.leadNo(q.lead_id))) : "Add Quotation"; },
+      title: function (v) { var q = v._id && U.get("quotations", v._id); return q ? (q.no ? (v._rev ? "Revise Quotation " : "Edit Quotation ") + q.no : "Prepare Quotation for Lead " + (q.lead_no || U.leadNo(q.lead_id))) : "Add Quotation"; },
       fields: qFields, extra: itemsHtml, readExtra: readItems,
       validate: function (v) {
         if (qAllowed(v).indexOf(v.mode) === -1) return "This quotation type is switched off in Quotation Settings.";
@@ -4237,27 +4259,35 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if ((it.width !== "" || it.height !== "") && !(it.width !== "" && it.height !== "")) return n + ": enter both width and height, or neither.";
         }
         if (v.expiry < v.date) return "The expiry date can’t be before the quotation date.";
-        return null;
+        var cur = v._id && U.get("quotations", v._id); return cur ? jobClash(cur, items, v.mode) || null : null;
       },
       save: async function (v) {
+        var was = v._id && U.get("quotations", v._id);
+        if (was && was.no && REV.indexOf(was.status) !== -1 && !v._rev) return Promise.reject(U.fail ? U.fail("This quotation has changed since you opened it. Open it again to edit.") : new Error("changed"));
+        if (was && v.mode === "upload" && was.mode !== "upload") { var clash = jobClash(was, [], "upload"); if (clash) throw U.fail(clash); }
+        if (was && v._rev && was.firm_id && v.firm_id !== was.firm_id) throw U.fail("The firm can’t be changed on a quotation that was already sent. Make a new quotation instead.");
         if (v.mode === "upload") v.items = [];
         for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } if (!line.photo) line.photo = (U.get(U.m("items"), line.item_id) || {}).photo || null; }
         var items = v.items.filter(function (it) { return it.item_id || it.description || it.qty || it.rate; }).map(function (it) { return Object.assign({}, it, calc(it)); });
+        var nk = Math.max((was && was.line_seq) || 0, (was && was.items || []).length); items.forEach(function (it) { if (/^\d+$/.test(String(it.lk == null ? "" : it.lk))) nk = Math.max(nk, Number(it.lk) + 1); });
+        items.forEach(function (it) { if (it.lk == null || it.lk === "") it.lk = String(nk++); });
         var body = Object.assign(U.pick(v, qFields(v)), U.srcFields(v), totals(items, v.round_off), { items: items, terms: v.terms || "" });
         body.mode = v.mode === "upload" ? "upload" : "app";
         if (body.mode === "upload") { var ub = U.round2(parseFloat(v.amt_before) || 0), ug = U.round2(parseFloat(v.amt_gst) || 0); Object.assign(body, { subtotal: ub, discount: 0, gst: ug, round_off: 0, total: U.round2(ub + ug), file: v.file || null }); }
         else body.file = null;
         delete body.amt_before; delete body.amt_gst; delete body.amt_after;
+        body.line_seq = nk;
         body.source_locked = !!(v.source_locked || v._fixedSrc); delete body.src; delete body.srcv; delete body.cust;
         var lead = U.get("leads", body.lead_id); if (lead) body.lead_no = lead.lead_no;
         var q = v._id ? U.get("quotations", v._id) : null;
-        if (q && q.no && q.firm_id === body.firm_id) { body.status = q.status === "Rejected" ? "Pending Checking" : q.status; if (q.status === "Rejected") body.revision = (q.revision || 0) + 1; }
+        if (q && q.no && v._rev) Object.assign(body, revise(q, v._rev));
+        else if (q && q.no && q.firm_id === body.firm_id) body.status = q.status;
         else {
           var firm = U.mrows("firm").find(function (f) { return f.id === body.firm_id; }) || {}, short = (firm.short_name || "Q").toUpperCase(), fy = U.fy2(v.date);
           var key = "quote-" + body.firm_id + "-" + U.fy(v.date), n = await U.seq(key, U.maxSeq("quotations", "seq", function (r) { return r.firm_id === body.firm_id && r.fy === U.fy(v.date); }));
           body.fy = U.fy(v.date); body.seq = n; body.no = short + "-" + fy + "-" + String(n).padStart(4, "0"); body.status = q && q.status !== "Pending Prepare Quotation" && q.status !== "Rejected" ? q.status : "Pending Checking";
         }
-        if (body.status === "Pending Checking" && (!q || q.status !== "Pending Checking")) { var nowP = new Date().toISOString(); body.prepared_at = nowP; body.prepared_by = v.made_by || ""; body.history = ((q && q.history) || []).concat([{ status: "Pending Checking", at: nowP, date: v.date, by: v.made_by || "", revision: body.revision || 0 }]); }
+        if (body.status === "Pending Checking" && (!q || q.status !== "Pending Checking")) { var nowP = new Date().toISOString(); body.prepared_at = nowP; body.prepared_by = v.made_by || ""; body.history = ((q && q.history) || []).concat([Object.assign({ status: "Pending Checking", at: nowP, date: v._rev ? U.today() : v.date, by: v._rev ? v._rev.by : v.made_by || "", revision: body.revision || 0 }, v._rev ? { remarks: v._rev.reason } : {})]); }
         if (q) { await U.upd("quotations", q.id, body); body.no = body.no || q.no; }
         else { body.assigned_to = v.made_by; await U.add("quotations", body); }
         return { go: "quotations." + (body.status === "Pending Checking" ? "checking" : body.status === "Pending Sending" ? "sending" : "master"), msg: "Quotation " + body.no + " saved" + (body.status === "Pending Checking" ? ". It’s now in Pending Checking." : ".") };
@@ -4265,9 +4295,45 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
   });
   U.title("quotations.add", function () { var st = P.forms["quotations.add"]; if (!st || !st.v._id) return "Add Quotation"; var q = U.get("quotations", st.v._id); return q && q.no ? (q.status === "Rejected" ? "Revise Quotation" : "Edit Quotation") : "Prepare Quotation"; });
-  function openForm(q) {
+  /* ---------- editing after it was sent, approved or rejected: the old version is kept and it goes back to Pending Checking ---------- */
+  var REV = ["Approved", "Pending Approval", "Rejected"];
+  var VKEEP = ["date", "expiry", "items", "terms", "mode", "file", "subtotal", "discount", "gst", "round_off", "total", "sales_person", "made_by", "sent", "checked", "approved_at", "approved_time", "approved_by", "status"];
+  function snapshot(q) { var o = { rev: q.revision || 0 }; VKEEP.forEach(function (k) { if (q[k] !== undefined) o[k] = q[k]; }); return JSON.parse(JSON.stringify(o)); }
+  function revise(q, r) {
+    var ver = Object.assign(snapshot(q), { replaced_at: new Date().toISOString(), replaced_by: r.by, reason: r.reason });
+    return { status: "Pending Checking", revision: (q.revision || 0) + 1, versions: (q.versions || []).concat([ver]), approved_once: !!(q.approved_once || q.status === "Approved"),
+      approved_at: "", approved_time: "", approved_by: "", rejected_at: "", rejected_time: "", rejected_by: "", sent: null, checked: null, next_fu: "" };
+  }
+  function lastApproved(q) { return (q.versions || []).slice().reverse().find(function (x) { return x.status === "Approved"; }) || null; }
+  U.act("q-revise", function (id) {
+    var q = U.get("quotations", id); if (!q) return;
+    U.modal({ mod: "quotations", title: "Edit Quotation " + q.no, sub: esc(qCust(q)) + " · " + money(q.total) + " · " + esc(q.status), submit: "Continue to edit",
+      intro: function () { return '<p class="mf-hint">After you save the changes, the quotation goes back to <b>Pending Checking</b> as R' + ((q.revision || 0) + 1) + ", and is sent to the client again. The present version is kept." + (q.status === "Approved" ? " Running jobs continue. New jobs from this quotation wait until it is approved again." : "") + "</p>"; },
+      v: { by: U.meId() || "" }, fields: [BY, { k: "reason", label: "Reason for the change", type: "textarea", req: 1 }],
+      save: async function (v) { var now = U.get("quotations", id); if (!now || REV.indexOf(now.status) === -1) throw U.fail("This quotation has moved on. Check its present status."); setTimeout(function () { openForm(now, { by: v.by, reason: String(v.reason).trim() }); }, 0); return ""; } });
+  });
+  U.act("q-restore", function (id) {
+    var q = U.get("quotations", id), a = q && lastApproved(q); if (!a) return;
+    U.modal({ mod: "quotations", title: "Go back to the approved version", sub: esc(q.no) + " · R" + (q.revision || 0) + " " + money(q.total) + " → R" + a.rev + " " + money(a.total), submit: "Go back to R" + a.rev,
+      intro: function () { return '<p class="mf-hint">The changes in R' + (q.revision || 0) + " are dropped (a copy is kept), and the version the client approved becomes active again.</p>"; },
+      v: { by: U.meId() || "" }, fields: [BY, { k: "reason", label: "Reason", type: "textarea", req: 1 }],
+      save: async function (v) {
+        var body = {}; VKEEP.forEach(function (k) { body[k] = a[k] === undefined ? (k === "items" ? [] : "") : a[k]; });
+        Object.assign(body, { status: "Approved", revision: a.rev, next_fu: "", rejected_at: "", rejected_time: "", rejected_by: "", versions: (q.versions || []).concat([Object.assign(snapshot(q), { replaced_at: new Date().toISOString(), replaced_by: v.by, reason: "Dropped: " + v.reason })]), history: qlog(q, "Approved", v.by) });
+        await U.upd("quotations", id, body); return "Quotation " + q.no + " is back to the approved version.";
+      } });
+  });
+  function versionsHtml(q) {
+    var l = (q.versions || []).slice().reverse(); if (!l.length) return "";
+    return '<section class="q-versions"><h3>Earlier versions</h3>' + l.map(function (x) {
+      return "<details><summary><b>R" + esc(x.rev) + "</b> · " + money(x.total) + " · " + esc(x.status) + " · changed " + U.dmy(String(x.replaced_at || "").slice(0, 10)) + (x.replaced_by ? " by " + esc(U.user(x.replaced_by)) : "") + (x.reason ? ": " + esc(x.reason) : "") + "</summary>" +
+        (x.mode === "upload" ? '<p class="mf-hint">' + (x.file ? U.fileLink(x.file, "Open quotation file") : "No file attached.") + "</p>" : U.table([["Item", function (it) { return "<b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? " " + esc(it.description) : ""); }], ["Size", function (it) { return it.width ? esc(it.width + " × " + it.height) : ""; }], ["Qty", function (it) { return esc(it.qty) + " " + esc(it.uom); }, "numcell"], ["Rate", function (it) { return U.num(it.rate); }, "numcell"], ["Amount", function (it) { return money(it.amount); }, "numcell"]], x.items || [])) + "</details>";
+    }).join("") + "</section>";
+  }
+  function openForm(q, rev) {
     var l = U.get("leads", q.lead_id) || {}, t = U.today();
-    var v = Object.assign({ date: t, expiry: addDays(t, 15), made_by: U.meId() || q.assigned_to || "", sales_person: l.owner_id || "", firm_id: l.firm_id || "", items: [{}] }, q, { src: U.srcOf(q), _id: q.id, _fixedSrc: 1 });
+    var v = Object.assign({ date: t, expiry: addDays(t, 15), made_by: U.meId() || q.assigned_to || "", sales_person: l.owner_id || "", firm_id: l.firm_id || "", items: [{}] }, q, { src: U.srcOf(q), _id: q.id, _fixedSrc: 1, _rev: rev || null });
+    if (q.items && q.items.length) v.items = q.items.map(function (it, i) { return Object.assign({}, it, { lk: U.qKey(it, i) }); });
     if (!q.no) { v.date = t; v.expiry = addDays(t, 15); }
     if (q.mode === "upload") { v.amt_before = q.subtotal; v.amt_gst = q.gst; }
     P.forms["quotations.add"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "quotations.add";
@@ -4293,7 +4359,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (U.downloads && q.no) h += '<p><button type="button" class="mv-btn primary" data-qpdf="' + esc(q.id) + '">Download PDF</button></p>';
     return h;
   }
-  U.act("q-view", function (id) { var q = U.get("quotations", id); if (q) U.modal({ mod: "quotations", wide: 1, title: "Quotation " + (q.no || ""), sub: esc(qCust(q)) + " · " + money(q.total), fields: [], submit: "Close", save: function () { return Promise.resolve(""); }, intro: function () { return viewHtml(q); } }); });
+  U.act("q-view", function (id) { var q = U.get("quotations", id); if (q) U.modal({ mod: "quotations", wide: 1, title: "Quotation " + (q.no || ""), sub: esc(qCust(q)) + " · " + money(q.total), fields: [], submit: "Close", save: function () { return Promise.resolve(""); }, intro: function () { q = U.get("quotations", id) || q; return viewHtml(q) + versionsHtml(q); } }); });
   U.act("q-pdf", function (id, b) { pdf(id, b); });
   document.addEventListener("click", function (e) { var b = e.target.closest("[data-qpdf]"); if (b) pdf(b.getAttribute("data-qpdf"), b); });
 
@@ -4465,7 +4531,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("q-outcome", function (id) {
     var q = U.get("quotations", id); if (!q) return; U.watch(U.m("lost-reasons"));
     U.modal({ mod: "quotations", title: "Follow up on " + q.no, sub: esc(qCust(q)) + " · " + money(q.total) + (q.next_fu ? " · due " + U.dmy(q.next_fu) : ""), v: { date: U.today() },
-      fields: function (v) { return [{ k: "date", label: "Date", type: "date", req: 1 }, BY, { k: "status", label: "Status", type: "select", req: 1, live: 1, opts: function () { return OUT.filter(function (s) { return s !== "Lead Cancel" || q.lead_id; }).map(function (s) { return { id: s, name: s }; }); }, first: "Choose a status" },
+      fields: function (v) { return [{ k: "date", label: "Date", type: "date", req: 1 }, BY, { k: "status", label: "Status", type: "select", req: 1, live: 1, opts: function () { return OUT.filter(function (s) { return s !== "Lead Cancel" || (q.lead_id && !q.approved_once); }).map(function (s) { return { id: s, name: s }; }); }, first: "Choose a status" },
         { k: "next", label: "Next Follow Up Date", type: "date", req: 1, show: function (v) { return v.status === "Follow Up Again"; } },
         { k: "reason", label: "Lost Reason", type: "select", req: 1, opts: function () { return U.mact("lost-reasons"); }, first: "Choose a reason", show: function (v) { return v.status === "Quotation Rejected" || v.status === "Lead Cancel"; } },
         { k: "remarks", label: "Remarks", type: "textarea", req: v.status !== "Success" && v.status !== "Quotation Approved" ? 1 : 0 }]; },
@@ -4505,7 +4571,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: [BY, { k: "remarks", label: "Reason", type: "textarea", req: 1 }],
       save: async function (v) { await U.upd("quotations", id, { status: "Canceled", cancel_reason: v.remarks, canceled_by: v.by, canceled_at: U.today(), canceled_time: new Date().toISOString(), history: qlog(q, "Canceled", v.by) }); return (q.no ? "Quotation " + q.no : "Quotation") + " canceled."; } });
   });
-  U.act("q-edit", function (id) { var q = U.get("quotations", id); if (q) openForm(q); });
+  U.act("q-edit", function (id) { var q = U.get("quotations", id); if (!q) return; if (q.no && REV.indexOf(q.status) !== -1) P.acts["q-revise"](id); else openForm(q); });
 
   /* Assignment elapsed time uses the saved instant, including across date changes. */
   function quoteTime(stamp) {
@@ -4555,15 +4621,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (actions) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
     return U.bar(st, [{ k: "who", label: "Person", first: "All people", opts: U.mact("users") }], true) + U.table(c, rows, rowCls, U.rows("quotations").length ? "No quotations match." : "No quotations yet.") + U.count(rows.length, "quotation");
   }
-  function acts(list) { return function (q) { return '<span class="row-acts">' + list.map(function (a) { return a === "view" ? '<button type="button" class="mv-btn ghost sm" data-a="q-view" data-id="' + esc(q.id) + '">View</button>' : U.btn(a[0], q.id, a[1], a[2]); }).join("") + "</span>"; }; }
+  function acts(list) { return function (q) { return '<span class="row-acts">' + list.map(function (a) { return a === "drop" ? dropBtn(q) : a === "view" ? '<button type="button" class="mv-btn ghost sm" data-a="q-view" data-id="' + esc(q.id) + '">View</button>' : U.btn(a[0], q.id, a[1], a[2]); }).join("") + "</span>"; }; }
+  // A quotation that was approved before is never canceled while it is being revised: go back to the approved version instead.
+  function dropBtn(q) { return U.qRevising(q) ? U.btn("q-restore", q.id, "Go back to approved") : U.btn("q-cancel", q.id, "Cancel"); }
   function pages(prefix, map) { Object.keys(map).forEach(function (k) { U.page(prefix + k, map[k]); }); }
   var QP = {
     prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd", "prepmin", "now", "difference"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
-    checking: function () { return list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "total"], acts(["view", ["q-check", "Checked", 1], ["q-edit", "Edit"], ["q-cancel", "Cancel"]])); },
-    sending: function () { return list(function (q) { return q.status === "Pending Sending"; }, ["no", "date", "lead", "proj", "cust", "sales", "total"], acts(["view", ["q-send", "Mark Sent", 1], ["q-edit", "Edit"], ["q-cancel", "Cancel"]])); },
+    checking: function () { return list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "total"], acts(["view", ["q-check", "Checked", 1], ["q-edit", "Edit"], "drop"])); },
+    sending: function () { return list(function (q) { return q.status === "Pending Sending"; }, ["no", "date", "lead", "proj", "cust", "sales", "total"], acts(["view", ["q-send", "Mark Sent", 1], ["q-edit", "Edit"], "drop"])); },
     "client-approval": function () {
       return list(U.quotePendingApproval, ["no", "date", "lead", "proj", "cust", "sales", "total", "sent", "status"], function (q) {
-        return '<span class="row-acts"><button type="button" class="mv-btn ghost sm" data-a="q-view" data-id="' + esc(q.id) + '">View</button>' + (q.status === "Rejected" ? U.btn("q-edit", q.id, "Revise", true) + U.btn("q-cancel", q.id, "Cancel") : U.btn("q-outcome", q.id, "Follow Up", true)) + "</span>";
+        return '<span class="row-acts"><button type="button" class="mv-btn ghost sm" data-a="q-view" data-id="' + esc(q.id) + '">View</button>' + (q.status === "Rejected" ? U.btn("q-revise", q.id, "Revise", true) + dropBtn(q) : U.btn("q-outcome", q.id, "Follow Up", true) + U.btn("q-revise", q.id, "Edit")) + "</span>";
       });
     },
     "follow-ups": function () {
@@ -4572,7 +4640,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         list(function (q) { return q.status === "Pending Approval"; }, ["no", "next", "cust", "lead", "proj", "sales", "total", "sent"], acts(["view", ["q-outcome", "Follow Up", 1]]),
           function (q) { return !q.next_fu ? "" : q.next_fu < t ? "fu-overdue" : q.next_fu === t ? "fu-due" : "fu-done"; }, function (a, b) { return String(a.next_fu || "9").localeCompare(String(b.next_fu || "9")); });
     },
-    master: function () { return list(function (q) { return !!q.no; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "sales", "total", "status"], acts(["view", ["q-pdf", "PDF"]])); },
+    master: function () { return list(function (q) { return !!q.no; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "sales", "total", "status"], function (q) { return acts(["view", ["q-pdf", "PDF"]].concat(REV.indexOf(q.status) !== -1 ? [["q-revise", "Edit"]] : []))(q); }); },
     "follow-up-master": function () {
       if (!U.base(QB)) return U.loading;
       var st = U.st();
@@ -4837,6 +4905,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.page("quotations.pending-create", pendingCreate); U.page("projects.pending-create", pendingCreate); U.page("leads.pending-create-project", pendingCreate);
   /* ---------- project list (plugin columns) + details ---------- */
   function pQuote(p) { return U.get("quotations", p.quotation_id) || U.by("quotations", "project_id", p.id).find(function (q) { return q.project_id === p.id; }) || null; }
+  // All quotations of a project: the one it was created from, then any added to it later.
+  function pQuotes(p) { return U.rows("quotations").filter(function (q) { return q.status !== "Canceled" && (q.id === p.quotation_id || q.project_id === p.id); }).sort(function (a, b) { return (b.id === p.quotation_id) - (a.id === p.quotation_id) || String(a.createdAt || a.date || "").localeCompare(String(b.createdAt || b.date || "")); }); }
+  // Project value: approved quotations. While one is being revised, the version the client last approved still counts.
+  U.projValue = function (p) { return U.round2(pQuotes(p).reduce(function (s, q) { if (q.status === "Approved") return s + n(q.total); if (!U.qRevising(q)) return s; var a = (q.versions || []).slice().reverse().find(function (x) { return x.status === "Approved"; }); return s + (a ? n(a.total) : 0); }, 0)); };
+  U.act("p-quote", function (id) { var p = U.get("projects", id), t = U.today(); if (!p) return; P.forms["quotations.add"] = { v: { date: t, expiry: addDays(t, 15), items: [{}], src: "P:" + id, firm_id: p.firm_id || "", sales_person: p.owner || "", made_by: U.meId() || "", _fixedSrc: 1 }, err: "", saving: false }; P.keepForm = true; location.hash = "quotations.add"; });
   function pQty(p) { var tq = 0, dq = 0; liveJobs().filter(function (j) { return j.project_id === p.id; }).forEach(function (j) { (j.items || []).forEach(function (it) { tq += n(it.qty); dq += dispatched(j.id, it.lid); }); }); return { job: q3(tq), disp: q3(dq), pend: q3(Math.max(0, tq - dq)) }; }
   function pPipe(coll, p, total, doneFn) { var list = U.rows(coll).filter(function (x) { return (x.project_id === p.id || (p.lead_id && x.lead_id === p.lead_id)) && x.status !== "Canceled"; }); if (!list.length) return ""; var t = 0, d = 0; list.forEach(function (x) { t += n(x[total]); d += doneFn(x); }); return d + "/" + t; }
   function pRecce(p) { return pPipe("recce", p, "units", function (x) { var k = x.done || {}; return n(k.completed) + n(k.denied) + n(k.cancel); }); }
@@ -4924,13 +4997,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     return h + "</tbody></table></div></section>";
   }
+  function canQuote() { var a = window.UmangAuth || {}; return !U.ro() && (a.full || !a.allowed || a.allowed.indexOf("quotations.add") !== -1); }
   U.act("p-view", function (id) {
     var p = U.get("projects", id); if (!p) return;
     U.modal({ mod: "projects", wide: 1, title: "Project Details", sub: esc(p.no) + " · " + esc(cust(p)), fields: [], submit: "Close", save: function () { return Promise.resolve(""); },
       intro: function () {
         p = U.get("projects", id) || p; var q = pQuote(p) || {};
         var modalEl = document.getElementById("u-modal"); if (modalEl) modalEl.dataset.projectId = id;
-        var h = '<div class="pd-acts">' + U.pill(p.status, p.status === "Completed" ? "on" : p.status === "Canceled" ? "off" : "warn") + pActs(p, "ip") + (q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">Quotation PDF</button>' : "") + "</div>";
+        var h = '<div class="pd-acts">' + U.pill(p.status, p.status === "Completed" ? "on" : p.status === "Canceled" ? "off" : "warn") + pActs(p, "ip") + (q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">Quotation PDF</button>' : "") + (p.status === "In Progress" && canQuote() ? U.btn("p-quote", p.id, "＋ Add Quotation") : "") + "</div>";
         h += '<section class="ld-card"><div class="ld-card-title"><span>Project</span></div><div class="ld-grid">' + pField("Project No.", p.no) + pField("Date", U.dmy(p.date)) + pField("Target Date", U.dmy(p.due)) +
           pField("Category", U.nm("lead-category", p.lead_category_id)) + pField("Sub Category", U.nm("lead-subcategory", p.lead_subcategory_id)) + pField("Source", U.nm("lead-sources", p.lead_source_id)) + pField("Customer", cust(p)) +
           pField("Lead No.", U.leadNo(p.lead_id) || q.lead_no) + pField("Quotation Date", U.dmy(q.date)) + pField("Quotation Amount", q.total ? U.num(q.total) : "") + pField("Quotation No.", q.no) +
@@ -4944,10 +5018,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         if ((p.sheet_documents || []).length) sheet += '<div class="ld-field"><span>Documents (' + p.sheet_documents.length + ')</span><b>' + U.fileLinks(p.sheet_documents) + '</b></div>';
         if (sheet) h += '<section class="ld-card"><div class="ld-card-title"><span>Project Sheet</span></div><div class="ld-grid">' + sheet + "</div></section>";
         var jobsOf = liveJobs().filter(function (j) { return j.project_id === p.id; });
-        if (q.mode === "upload") h += '<section class="ld-card"><div class="ld-card-title"><span>Quotation Details' + (q.no ? " - " + esc(q.no) : "") + '</span></div><p class="mf-hint">Uploaded quotation · ' + U.money(q.total) + " after GST · " + (q.file && (q.file.id || q.file.url || q.file.legacy_path) ? U.fileLink(q.file, "Open quotation file") : "no file attached") + "</p></section>";
-        h += pTable("Quotation Details" + (q.no ? " - " + q.no : ""), ["Particulars", "Description", "Width", "Height", "Quantity", "Unit", "Job Qty"], (q.items || []).map(function (it, i) {
-          var src = q.id + ":" + i, jq = 0; jobsOf.forEach(function (j) { (j.items || []).forEach(function (x) { if (x.src === src) jq += n(x.qty); }); });
+        var allQ = pQuotes(p), qTag = function (q) { return (q.revision ? " R" + q.revision : "") + (q.status !== "Approved" ? " (" + q.status + ")" : ""); };
+        if (allQ.length > 1) h += pTable("Quotations", ["Quotation No.", "Date", "Status", "Total"], allQ.map(function (x) { return ["<b>" + esc(x.no || "Not prepared") + "</b>" + (x.revision ? " R" + x.revision : ""), U.dmy(x.date), esc(x.status), x.total != null ? U.money(x.total) : ""]; }).concat([["<b>Approved total</b>", "", "", "<b>" + U.money(U.projValue(p)) + "</b>"]]));
+        (allQ.length ? allQ : [q]).forEach(function (q) {
+        if (q.mode === "upload") h += '<section class="ld-card"><div class="ld-card-title"><span>Quotation Details' + (q.no ? " - " + esc(q.no) + qTag(q) : "") + '</span></div><p class="mf-hint">Uploaded quotation · ' + U.money(q.total) + " after GST · " + (q.file && (q.file.id || q.file.url || q.file.legacy_path) ? U.fileLink(q.file, "Open quotation file") : "no file attached") + "</p></section>";
+        h += pTable("Quotation Details" + (q.no ? " - " + q.no + qTag(q) : ""), ["Particulars", "Description", "Width", "Height", "Quantity", "Unit", "Job Qty"], (q.items || []).map(function (it, i) {
+          var src = q.id + ":" + U.qKey(it, i), jq = 0; jobsOf.forEach(function (j) { (j.items || []).forEach(function (x) { if (x.src === src) jq += n(x.qty); }); });
           return [esc(U.nm("items", it.item_id)), esc(it.description), esc(it.width), esc(it.height), U.num(it.qty), esc(it.uom), jq ? U.num(jq) : ""]; }));
+        });
         h += relJobItems(p);
         var drows = []; U.by("dispatches", "project_id", p.id).filter(function (d) { return d.project_id === p.id; }).forEach(function (d) { (d.items || []).forEach(function (x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (y) { return y.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "" }; drows.push(["<b>" + esc(d.no) + "</b>", U.dmy(d.date), esc(j.no), esc(itemName(it)), U.num(x.qty) + " " + esc(it.uom || ""), esc(U.nm("delivery-modes", d.mode)), esc(U.user(d.delivered_by)), esc(d.remarks)]); }); });
         h += pTable("Dispatch History", ["Dispatch No.", "Delivery Date", "Job No.", "Item", "Dispatch Qty", "Mode", "Delivered By", "Remarks"], drows);
@@ -4973,10 +5051,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   /* ================= Jobs ================= */
   function projQuotes(pid) { var p = proj(pid); return pid ? U.rows("quotations").filter(function (q) { return q.status === "Approved" && (q.id === p.quotation_id || q.project_id === pid); }) : []; }
+  function revQuotes(pid) { var p = proj(pid); return pid ? U.rows("quotations").filter(function (q) { return U.qRevising(q) && (q.id === p.quotation_id || q.project_id === pid); }) : []; }
+  function revNote(pid) { var l = revQuotes(pid); return l.length ? "Quotation " + l.map(function (q) { return q.no; }).join(", ") + " is being revised. New jobs from it can be made after it is approved again." : ""; }
   function quoteLines(pid, qid, exclJ) {
     var qs = projQuotes(pid).filter(function (q) { return !qid || q.id === qid; }), out2 = [];
     qs.forEach(function (q) { (q.items || []).forEach(function (it, i) {
-      var src = q.id + ":" + i, done = 0;
+      var src = q.id + ":" + U.qKey(it, i), done = 0;
       liveJobs().forEach(function (j) { if (j.id === exclJ) return; (j.items || []).forEach(function (x) { if (x.src === src) done += n(x.qty); }); });
       out2.push({ src: src, qno: q.no, item_id: it.item_id, description: it.description || "", location: it.location || "", width: it.width || "", height: it.height || "", uom: it.uom || "", qq: n(it.qty), done: q3(done), max: q3(n(it.qty) - done), qty: q3(Math.max(0, n(it.qty) - done)), on: n(it.qty) - done > 0, steps: {} });
     }); });
@@ -4995,7 +5075,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function jiSel(it) { return it.src || (it.item_id ? "I:" + it.item_id : ""); }
   function jiHtml(v) {
     if (!v.project_id) return '<p class="mf-hint">Choose a project to see its quotation items.</p>';
-    var hasQ = projQuotes(v.project_id).length > 0;
+    var hasQ = projQuotes(v.project_id).length > 0, rn = v._id ? "" : revNote(v.project_id);
+    if (rn && !hasQ) return '<p class="mv-note warn">' + esc(rn) + "</p>";
     if (hasQ && !v.quotation_id) return '<p class="mf-hint">Choose a quotation to see its items.</p>';
     var selQ = v.quotation_id && U.get("quotations", v.quotation_id), upQ = !!(selQ && (selQ.mode === "upload" || !(selQ.items || []).length));
     var lines = jiLines(v), uoms = U.mact("uom"), others = hasQ && !upQ ? [] : U.mact("items");
@@ -5063,6 +5144,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("ji-del", function (i) { U.render(); var l = P.forms["projects.add-job"].v.jitems; if (l.length > 1 && !(l[+i]._lock > 0)) l.splice(+i, 1); U.paint(); });
   U.act("j-edit", function (id) {
     var j = U.get("jobs", id); if (!j) return;
+    if (U.qRevising(U.get("quotations", j.quotation_id))) { U.flash("Quotation " + U.get("quotations", j.quotation_id).no + " is being revised. Edit this job after it is approved again."); return; }
     var v = { _id: id, date: j.date, project_id: j.project_id, quotation_id: j.quotation_id || "", designer: j.designer || "" };
     v._lines = v.quotation_id || !projQuotes(v.project_id).length ? quoteLines(v.project_id, v.quotation_id, id) : []; v._jp = v.project_id + "|" + v.quotation_id;
     v.jitems = (j.items || []).map(function (it) {
@@ -5096,6 +5178,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       init: function () { return { date: U.today() }; }, title: function (v) { return v._id ? "Edit Job " + ((U.get("jobs", v._id) || {}).no || "") : "Add Job"; },
       fields: J_FIELDS, extra: jiHtml, readExtra: jiRead,
       validate: function (v) {
+        if (!v._id && v.project_id && !projQuotes(v.project_id).length && revNote(v.project_id)) return revNote(v.project_id);
         if (!v._id && String(v.manual_no || "").trim() === "") return "Enter the Job No.";
         if (!v._id && String(v.manual_no || "").trim() !== "") {
           var mj = Number(v.manual_no); if (!(mj >= 1) || Math.floor(mj) !== mj) return "Job No. must be a whole number, like 456.";
@@ -5368,7 +5451,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       save: async function (v) { await U.upd("dispatches", id, { install_cert: v.cert, install_date: v.date, install_by: v.by }); return "Installation certificate saved for " + d.no + "."; } });
   });
   function dMode(d) { return d.mode_type ? d.mode_type + (d.party ? " · " + (d.mode_type === "Outsource" ? U.nm("vendors", d.party) : U.user(d.party)) : "") : U.nm("delivery-modes", d.mode); }
-  function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = q && (q.items || [])[+sp[1]]; if (ql) rate = n(ql.rate); } return { j: j, it: it, rate: rate }; }
+  function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = U.qLine(q, sp[1]); if (ql) rate = n(ql.rate); } return { j: j, it: it, rate: rate }; }
   function dAmt(d) { return U.round2((d.items || []).reduce(function (s, x) { return s + n(x.qty) * dLine(x).rate; }, 0)); }
   function dQno(d) { var s = {}; (d.items || []).forEach(function (x) { var l = dLine(x); var no = l.j.quotation_id ? (U.get("quotations", l.j.quotation_id) || {}).no : (l.it.src ? (U.get("quotations", l.it.src.split(":")[0]) || {}).no : ""); if (no) s[no] = 1; }); var p = proj(d.project_id), pq = p.quotation_id && (U.get("quotations", p.quotation_id) || {}).no; if (!Object.keys(s).length && pq) s[pq] = 1; return Object.keys(s).join(", "); }
   async function dPdf(id, btn) {

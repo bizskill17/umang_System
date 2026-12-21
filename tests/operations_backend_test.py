@@ -51,6 +51,21 @@ def main():
                 update('quotations','q1',{'status':'Approved'})
                 put('projects','p1',{'quotation_id':'q1','status':'In Progress'})
                 put('projects','p2',{'quotation_id':'q1','status':'In Progress'},400)
+                # An approved quotation changes only by going back to checking; lines in jobs are protected; new jobs wait.
+                line=lambda i,q,**k:dict({'item_id':i,'qty':q,'uom':'Nos','width':'','height':''},**k)
+                put('quotations','qr',{'status':'Approved','customer_id':'c1','total':100,'items':[line('a','5'),line('b','10')]})
+                put('jobs','jr',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':6}]})
+                update('quotations','qr',{'total':200},400)
+                update('quotations','qr',{'items':[line('b','12',lk='1')]},400)
+                back={'status':'Pending Checking','approved_once':True,'sent':None,'versions':[{'rev':0,'status':'Approved','sent':{'date':'2026-10-01'}}]}
+                update('quotations','qr',dict(back,items=[line('a','5',lk='0')]),400)
+                update('quotations','qr',dict(back,items=[line('b','5',lk='1')]),400)
+                update('quotations','qr',dict(back,items=[line('c','10',lk='1')]),400)
+                update('quotations','qr',dict(back,items=[line('b','12',lk='1')]))
+                put('jobs','jr2',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':1}]},400)
+                update('quotations','qr',{'sent':{'date':'2026-12-01'}},400)
+                update('quotations','qr',{'status':'Approved','sent':{'date':'2026-10-01'}})
+                put('jobs','jr2',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':1}]})
                 # The quotations team creates projects without Projects department access.
                 import hashlib
                 salt='0123456789abcdef0123456789abcdef';password='EmployeePassword123'

@@ -527,7 +527,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     $followup = $path === 'quote_followups' || preg_match('#^leads/[^/]+/followups$#', $path);
     if ($followup && !in_array($body['status'] ?? '', ['Success','Quotation Approved','Quotation Sent','Pending Follow Up'], true) && trim((string)($body['remarks'] ?? '')) === '') businessError('Remarks are mandatory for an unsuccessful follow-up.');
     if ($followup && ($body['status'] ?? '') === 'Quotation Sent') requireScreenshot($body['doc'] ?? null);
-    if ($path === 'quotations' && isset($body['sent']) && ($body['sent'] !== ($old['sent'] ?? null))) requireScreenshot($body['sent']['proof'] ?? null);
+    if ($path === 'quotations' && isset($body['sent']) && ($body['sent'] !== ($old['sent'] ?? null)) && !in_array($body['sent'], array_column((array)($old['versions'] ?? []), 'sent'), false)) requireScreenshot($body['sent']['proof'] ?? null);
     if ($path === 'quotations' && ($body['status'] ?? '') === 'Pending Approval' && ($old['status'] ?? '') !== 'Pending Approval') requireScreenshot($body['sent']['proof'] ?? null);
     if (in_array($path, ['recce','designs','quotations'], true)) {
         if (!empty($old['source_locked'])) {
@@ -542,6 +542,15 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
             if ($path === 'quotations') { $body['firm_id'] = $lead['firm_id'] ?? ''; if (!empty($lead['owner_id'])) $body['sales_person'] = $lead['owner_id']; }
         }
     }
+    if ($path === 'quotations' && $old) {
+        $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
+        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed || (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0))) businessError('An approved quotation goes back to checking when it is changed.');
+        if ($changed) quotationInJobs($id, $body, $old);
+    }
+    if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
+        $q = document('quotations', (string)$body['quotation_id'], true);
+        if ($q && !empty($q['approved_once']) && ($q['status'] ?? '') !== 'Approved') businessError('This quotation is being revised. New jobs can be made after it is approved again.');
+    }
     if ($path === 'projects' && !empty($body['quotation_id']) && (!$old || ($old['quotation_id'] ?? '') !== $body['quotation_id'])) {
         $qid = (string)$body['quotation_id']; $q = document('quotations', $qid, true);
         if (!$q || ($q['status'] ?? '') !== 'Approved') businessError('Create projects only from successful quotations.');
@@ -551,6 +560,23 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         }
         if (!empty($q['project_id']) && $q['project_id'] !== $id) businessError('A project already exists for this quotation.');
         $body['lead_id'] = $q['lead_id'] ?? ''; $body['customer_id'] = $q['customer_id'] ?? ''; $body['firm_id'] = $q['firm_id'] ?? '';
+    }
+}
+// Lines already in jobs keep their item, size and unit, and can't drop below the quantity in those jobs.
+function quotationInJobs(string $id, array $body, array $old): void {
+    $used = [];
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs' AND body LIKE ?", ['%"' . $id . ':%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) {
+        $job = json_decode($raw, true); if (($job['status'] ?? '') === 'Canceled') continue;
+        foreach ((array)($job['items'] ?? []) as $it) { $src = explode(':', (string)($it['src'] ?? ''), 2); if ($src[0] === $id && isset($src[1])) $used['k' . $src[1]] = ($used['k' . $src[1]] ?? 0) + (float)($it['qty'] ?? 0); }
+    }
+    if (!$used) return;
+    $lines = function (array $doc): array { $o = []; foreach (array_values((array)($doc['items'] ?? [])) as $i => $it) $o['k' . (string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; };
+    $was = $lines($old); $now = $lines($body);
+    foreach ($used as $key => $qty) {
+        if (!isset($was[$key])) continue;
+        if (!isset($now[$key])) businessError('An item that is already in a job can\'t be removed from the quotation. Cancel or edit the job first.');
+        foreach (['item_id', 'width', 'height', 'uom'] as $f) if (trim((string)($now[$key][$f] ?? '')) !== trim((string)($was[$key][$f] ?? ''))) businessError('The item, size and unit can\'t be changed for an item that is already in a job. Cancel or edit the job first.');
+        if ((float)($now[$key]['qty'] ?? 0) < $qty - 1e-6) businessError('The quantity can\'t be less than what is already in jobs.');
     }
 }
 function requireScreenshot(mixed $file): void {
