@@ -330,7 +330,7 @@ function permittedWrite(string $path): bool {
         'leads' => ['leads'], 'quotations' => ['leads','quotations','projects'], 'quote_followups' => ['leads','quotations'],
         'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
         'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'], 'job_templates' => ['projects'],
-        'job_assign' => ['projects'], 'qc' => ['projects'], 'dispatches' => ['projects'],
+        'job_assign' => ['projects'], 'qc' => ['projects'], 'installations' => ['projects'], 'dispatches' => ['projects'],
         'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
     ];
     if ($path === 'projects' && (in_array('leads.pending-create-project', $allowed, true) || in_array('quotations.pending-create', $allowed, true))) return true;
@@ -368,7 +368,7 @@ if ($action === 'blob') {
     header("Content-Security-Policy: sandbox"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','materials','stores','delivery-modes','transporters','vehicles'];
-$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events'];
+$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'];
 function validPath(string $p): bool {
     global $collections, $masters;
     return in_array($p, $collections, true) || (preg_match('#^masters/([a-z-]+)/rows$#', $p, $m) && in_array($m[1], $masters, true)) || (bool)preg_match('#^leads/[a-zA-Z0-9_-]{1,96}/followups$#', $p);
@@ -501,8 +501,9 @@ if ($action === 'get') {
     reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]);
 }
 if (in_array($path, ['message_log','message_queue','message_runs'], true)) reject('Messages are written by the server only.', 403);
-if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
+if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
 if (in_array($path, ['receipts','receipt_allocations','client_openings'], true)) reject('Client money is recorded from Add Receipt only.', 403);
+if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 if (!permittedWrite($path)) reject('You do not have permission to save here. Contact the administrator.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 if ($action === 'acquire') {
@@ -563,11 +564,12 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'proformas') pfValidate($id, $body, $old);
     if ($path === 'invoices') { if ($old) pfInvoiceGuard($body, $old); rcInvoiceGuard($body, $old); }
     if ($path === 'payments' && (float)($body['amount'] ?? 0) != (float)($old['amount'] ?? 0)) businessError('Money is recorded from Add Receipt now. Refresh the page and try again.');
+    if ($path === 'installations') checkInstallation($id, $body, $old);
     if ($path === 'masters/job-steps/rows') { // the name is written on every assignment, so it never changes
         $name = trim(preg_replace('/\s+/', ' ', (string)($body['name'] ?? ''))); $slug = stepSlug($name);
         if ($old && $name !== ($old['name'] ?? '')) businessError('The name of a step can\'t be changed. Make it inactive and add a new step.');
         if (!preg_match('/^[\p{L}\p{N} .&\/()+-]{2,40}$/u', $name) || $slug === '') businessError('Use 2 to 40 letters or numbers for the step name.');
-        if (in_array($slug, ['assembly','jobs','job-items','sheet','create','delivery','wastage','printing-master'], true)) businessError('"' . $name . '" is already used by the app. Choose another step name.');
+        if (in_array($slug, ['assembly','installation','jobs','job-items','sheet','create','delivery','wastage','printing-master'], true)) businessError('"' . $name . '" is already used by the app. Choose another step name.');
         foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/job-steps/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['id'] !== $id && stepSlug((string)(json_decode($r['body'], true)['name'] ?? '')) === $slug) businessError('This step is already there.');
         $body['name'] = $name;
     }
@@ -587,6 +589,17 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         if (!empty($q['project_id']) && $q['project_id'] !== $id) businessError('A project already exists for this quotation.');
         $body['lead_id'] = $q['lead_id'] ?? ''; $body['customer_id'] = $q['customer_id'] ?? ''; $body['firm_id'] = $q['firm_id'] ?? '';
     }
+}
+// Installation can't be given for more than the challan delivered, and never shows more done than was given.
+function checkInstallation(string $id, array $b, ?array $old): void {
+    if ($old) foreach (['dispatch_id', 'job_id', 'lid'] as $k) if (($b[$k] ?? '') !== ($old[$k] ?? '')) businessError('The challan and item of an installation can\'t be changed.');
+    $d = document('dispatches', (string)($b['dispatch_id'] ?? ''), true); if (!$d || empty($d['installation'])) businessError('This challan needs no installation.');
+    $max = 0; foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === ($b['job_id'] ?? '') && ($x['lid'] ?? '') === ($b['lid'] ?? '') && ($x['install'] ?? true) !== false) $max += (float)$x['qty'];
+    $q = (float)($b['qty'] ?? 0); $done = (float)($b['done'] ?? 0); if (!($q > 0) || $done < 0 || $done > $q + 1e-6) businessError('The installed quantity can\'t be more than the quantity given.');
+    $use = !empty($b['closed']) ? $done : $q;
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='installations' AND body LIKE ?", ['%"' . $b['dispatch_id'] . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) { $o = json_decode($r['body'], true); if ($r['id'] !== $id && ($o['dispatch_id'] ?? '') === $b['dispatch_id'] && $o['job_id'] === $b['job_id'] && $o['lid'] === $b['lid']) $use += !empty($o['closed']) ? (float)$o['done'] : (float)$o['qty']; }
+    if ($use > $max + 1e-6) businessError('Only ' . $max . ' of this item is on the challan for installation.');
+    if ((trim((string)($b['vendor_id'] ?? '')) === '') === (trim((string)($b['assignee'] ?? '')) === '')) businessError('Choose a person or a vendor.');
 }
 function stepSlug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(trim($s))), '-'); }
 // The parts of a job item: own numbers, quantity = quantity in one piece x job quantity, and at least one step each.

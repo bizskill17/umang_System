@@ -21,7 +21,7 @@ def main():
     def put(path,id,data):return c.call('set',{'path':path,'id':id,'data':data})
     def rows(path):return [dict(r['data'],id=r['id']) for r in c.call('list&path='+path)['docs']]
     def command(cmd,data=None,status=200,request=None,client=None):
-     return (client or c).call('workorder',dict(dict(command=cmd,vendor_id='v1',firm_id='f1',date='2026-10-28',request_id=request or uuid.uuid4().hex),**(data or {})),expected=status)
+     return (client or c).call('workorder',dict(dict(command=cmd,vendor_id='v1',firm_id='f1',date='2026-10-28',advance_ok=True,request_id=request or uuid.uuid4().hex),**(data or {})),expected=status)
     for v in ['v1','v2']:put('masters/vendors/rows',v,{'name':v,'status':'Active'})
     for f in ['f1','f2']:put('masters/firm/rows',f,{'name':f,'status':'Active'})
     put('projects','p1',{'no':'P1','firm_id':'f1','customer_id':'c1','status':'In Progress'})
@@ -38,7 +38,7 @@ def main():
     p1=command('payment',payload,request=req)['id'];assert command('payment',payload,request=req)['id']==p1
     assert len(rows('vendor_payments'))==1
     command('payment',dict(payload,amount='251'),400,request=req)
-    command('allocate',{'allocations':[dict(payment_id=p1,work_order_id=unpriced,amount='1')]},400)
+    command('allocate',{'allocations':[dict(payment_id=p1,work_order_id=unpriced,amount='1')],'advance_ok':False},400) # paying before work is accepted must be confirmed as an advance
     command('allocate',{'allocations':[dict(payment_id=p1,work_order_id=w1,amount='101')]},400)
     command('allocate',{'allocations':[dict(payment_id=p1,work_order_id=w2,amount='151')]},400)
     command('allocate',{'allocations':[dict(payment_id=p1,work_order_id=w1,amount='100'),dict(payment_id=p1,work_order_id=w2,amount='50')]})
@@ -79,7 +79,7 @@ def main():
     clients=[Client(c.base),Client(c.base)]
     for client in clients:client.login()
     def race(client):
-     data=dict(command='allocate',vendor_id='v1',firm_id='f1',date='2026-10-28',request_id=uuid.uuid4().hex,allocations=[dict(payment_id=race_payment,work_order_id=race_order,amount='20')])
+     data=dict(command='allocate',vendor_id='v1',firm_id='f1',date='2026-10-28',request_id=uuid.uuid4().hex,advance_ok=True,allocations=[dict(payment_id=race_payment,work_order_id=race_order,amount='20')])
      try:client.call('workorder',data);return True
      except AssertionError as e:
       assert 'insufficient available advance' in str(e),str(e);return False

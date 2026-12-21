@@ -502,6 +502,9 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .mv-table.qi-table.rc-table { min-width: 860px !important; width: 100%; }
 .pf-pct label { font-size: 13px; font-weight: 600; }
 .wo-pick-bar > span { color: #fff; }
+.mi-free .mi-sold { display: none; }
+.mi-gst { width: 80px; }
+.mv-form .dl-table input.pf-pick { width: 20px; height: 20px; min-height: 0; }
 .mv-table td .late, #rc-tot .late { color: #b91c1c; }
 .q-chk-h { margin: 14px 0 8px; font-size: 16px; color: #fff; }
 .q-versions { margin-top: 16px; }
@@ -1270,9 +1273,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["group:delivery", "Delivery"],
       ["pending-delivery", "Pending Delivery", "QC-passed items still awaiting delivery.", 1],
       ["add-delivery", "Add Delivery", "Dispatch QC-passed items for a project. Each dispatch gets its own number.", 1],
-      ["installation-pending", "Installation Certificate Pending", "Dispatches that need installation and have no installation certificate yet.", 1],
       ["delivered", "Delivered Projects", "Every dispatch made, one row per dispatch number.", 1],
       ["delivery-items", "Delivery Items", "Every item dispatched, with its job and dispatch number.", 1],
+      ["group:installation", "Installation"],
+      ["assign-installation", "Assign Installation", "Delivered items waiting to be given to a person or a vendor for installation.", 1],
+      ["pending-installation", "Pending Installation", "Installation given but not finished. Record the installed quantity here.", 1],
+      ["installation-pending", "Installation Certificate Pending", "Challans fully installed, waiting for the certificate signed by the client.", 1],
+      ["installation-master", "Installation Master", "Every installation with who did it and how much is done.", 1],
       ["group:wastage", "Wastage"],
       ["wastage-form", "Wastage Form", "Record spoiled material against a project, with department, person, remarks and a photo.", 1],
       ["wastage-master", "Wastage Master", "Every wastage entry, with Excel export.", 1],
@@ -1300,7 +1307,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["pending-billing", "Pending Billing", "Goods delivered but not yet on a proforma."],
       ["pending-charges", "Pending Charges", "Design, installation, transport and other charges not yet on a proforma."],
       ["proforma-not-sent", "Proforma Not Sent", "Proformas made but not yet sent to the client."],
-      ["pending-tally", "Pending Tally Posting", "Sent proformas and receipts waiting to be entered in Tally. Fill in the Tally number and date."],
+      ["pending-tally", "Pending Tally Posting", "Sent proformas, receipts and material sold to vendors, waiting to be entered in Tally. Fill in the Tally number and date."],
       ["proforma-master", "Proforma Master", "Every proforma with its status and Tally invoice."],
       ["label:Tax Invoice"],
       ["pending-e-way-bill", "Pending E-Way Bill", "Invoices above \u20b950,000 before GST waiting for the e-way bill number and date."],
@@ -1342,9 +1349,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     ["label:Make Work Orders"], ["make-department", "Departmentwise", "Vendor tasks waiting for a Work Order, one tab per department.", 0, 0, "Make Work Orders – Departmentwise"], ["make-vendor", "Vendorwise", "Vendor tasks waiting for a Work Order, one tab per vendor.", 0, 0, "Make Work Orders – Vendorwise"], ["fill-rate", "Fill Rate", "Work Orders with tasks that have no rate yet. Fill the rates here.", 0, 0, "Fill Rate"],
     ["label:Pending Vendor Invoice"], ["invoice-department", "Departmentwise", "Issued Work Orders waiting for the vendor's invoice, one tab per department.", 0, 1, "Pending Vendor Invoice \u2013 Departmentwise"], ["invoice-vendor", "Vendorwise", "Issued Work Orders waiting for the vendor's invoice, one tab per vendor.", 0, 0, "Pending Vendor Invoice \u2013 Vendorwise"],
     ["label:Track Work Orders"], ["track-department", "Departmentwise", "Tasks on issued Work Orders with progress and payment, one tab per department.", 0, 0, "Track Work Orders – Departmentwise"], ["track-vendor", "Vendorwise", "Tasks on issued Work Orders with progress and payment, one tab per vendor.", 0, 0, "Track Work Orders – Vendorwise"],
-    ["label:Vendor Payments"], ["pay-vendors", "Pay Vendors", "Vendor balances. Open a vendor to see the ledger, filter by project and pay."],
-    ["label:Material Issue to Vendors"], ["issue-material", "Issue Material", "Give material to a vendor as payment, valued at its rate."], ["material-issue", "Material Issued", "Register of material given to vendors, vendorwise."],
-    ["label:Masters"], ["m-materials", "Material", "Materials issued to vendors, with unit and default rate.", 0, 0, "Material Master"], ["m-stores", "Store", "Stores and godowns material is issued from, by firm.", 0, 0, "Store Master"], ["dashboard-settings", "Dashboard Settings", "Choose which sections the Outsource Dashboard shows, and the targets.", 0, 0, "Dashboard Settings"], ["vendor-payments", "Payments", "All vendor payments, advances and refunds.", 0, 0, "Payments Master"], ["work-orders", "Work Orders", "All Work Orders: drafts, issued, revisions and cancellations.", 0, 0, "Work Orders Master"],
+    ["label:Vendor Payments"], ["pay-vendors", "Pay Vendors", "Vendor balances. Open a vendor to see the ledger, filter by project and pay."], ["vendor-tds", "Vendor TDS", "TDS deducted from vendors, waiting to be deposited, and the challans."], ["opening-balances", "Opening Balances", "Old unpaid bills and advances from before this app. Entered once for each vendor and firm.", 0, 0, "Vendor Opening Balances"],
+    ["label:Material Issue to Vendors"], ["issue-material", "Issue Material", "Give material to a vendor: sold and deducted from the payment, or supplied for our job."], ["material-with-vendors", "Material With Vendors", "Material supplied for our jobs: given, used, returned and still with the vendor."], ["material-issue", "Material Sold", "Register of material sold to vendors, vendorwise."],
+    ["label:Masters"], ["material-settings", "Material Settings", "Margin added to the inventory rate of material sold to vendors."], ["m-materials", "Material", "Materials issued to vendors, with unit and default rate.", 0, 0, "Material Master"], ["m-stores", "Store", "Stores and godowns material is issued from, by firm.", 0, 0, "Store Master"], ["dashboard-settings", "Dashboard Settings", "Choose which sections the Outsource Dashboard shows, and the targets.", 0, 0, "Dashboard Settings"], ["vendor-payments", "Payments", "All vendor payments, advances and refunds.", 0, 0, "Payments Master"], ["work-orders", "Work Orders", "All Work Orders: drafts, issued, revisions and cancellations.", 0, 0, "Work Orders Master"],
     ["create-work-order", "Create Work Order", "Combine tasks for one vendor into a Work Order.", 0, 1], ["all", "All Outsource Tasks", "Outsourced work across all departments.", 0, 1], ["completed", "Completed Outsource Tasks", "Completed outsourced work.", 0, 1], ["pending", "All Pending Tasks", "Open outsourced work.", 0, 1], ["pending-department", "Pending Tasks – Department-wise", "Open outsourced work, one tab per department.", 0, 1], ["pending-vendor", "Pending Tasks – Vendor-wise", "Open outsourced work, one tab per vendor.", 0, 1], ["pending-work-orders", "Pending Work Order", "Assigned vendor tasks awaiting an issued Work Order.", 0, 1], ["advances", "Available Advances", "Unallocated vendor payments available for adjustment.", 0, 1], ["pending-payments", "Pending Payments", "Issued Work Orders with outstanding amounts.", 0, 1], ["vendor-ledger", "Vendor Ledger (audit)", "Vendor balances, allocations, refunds and audit history.", 0, 1]] };
   MENUS.requisition = { name: "Material Requisition", add: ["raise", "Raise Requisition", "Request material for a project on the Inventory form. It is sent to the Inventory system and gets its number there."], start: "pending", items: [
     ["dashboard", "Requisition Dashboard", "Requisitions not sent, pending and closed at the Inventory system.", 0, 0, "Requisition Dashboard"],
@@ -1354,7 +1361,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* Access to the reorganised Outsource views follows the views a user already had (old keys) or the new menu items. */
   var OS_ALIAS = (function () {
     var make = ["make-department", "make-vendor", "pending-work-orders", "create-work-order"], track = ["track-department", "track-vendor", "work-orders"], pay = ["pay-vendors", "vendor-payments", "pending-payments", "vendor-ledger", "advances"], tasks = ["all", "pending", "completed", "pending-department", "pending-vendor"];
-    return { "fill-rate": make.concat(track), "invoice-department": make.concat(track), "invoice-vendor": make.concat(track), "make-department": make.concat(["pending", "pending-department"]), "make-vendor": make.concat(["pending", "pending-vendor"]), "track-department": track.concat(["pending-work-orders", "all"]), "track-vendor": track.concat(["pending-work-orders", "all"]), "pay-vendors": pay, "material-issue": pay, "issue-material": pay, "m-materials": pay.concat(["issue-material", "material-issue"]), "m-stores": pay.concat(["issue-material", "material-issue"]), "create-work-order": make.concat(["work-orders"]), "pending-work-orders": make, all: tasks.concat(make, track), pending: tasks.concat(make), completed: tasks.concat(track), "pending-department": tasks.concat(make), "pending-vendor": tasks.concat(make), advances: pay, "pending-payments": pay, "vendor-ledger": pay };
+    return { "fill-rate": make.concat(track), "invoice-department": make.concat(track), "invoice-vendor": make.concat(track), "make-department": make.concat(["pending", "pending-department"]), "make-vendor": make.concat(["pending", "pending-vendor"]), "track-department": track.concat(["pending-work-orders", "all"]), "track-vendor": track.concat(["pending-work-orders", "all"]), "pay-vendors": pay, "material-issue": pay, "issue-material": pay, "m-materials": pay.concat(["issue-material", "material-issue"]), "m-stores": pay.concat(["issue-material", "material-issue"]), "create-work-order": make.concat(["work-orders"]), "pending-work-orders": make, all: tasks.concat(make, track), pending: tasks.concat(make), completed: tasks.concat(track), "pending-department": tasks.concat(make), "pending-vendor": tasks.concat(make), "vendor-tds": pay, "material-with-vendors": pay, "opening-add": ["opening-balances"], advances: pay, "pending-payments": pay, "vendor-ledger": pay };
   })();
   /* The proforma pages follow the invoice pages a user already had. */
   var IN_ALIAS = { "add-proforma": ["add"], "pending-tally": ["add"], "pending-charges": ["pending-billing", "add"], "proforma-not-sent": ["add", "not-sent"], "proforma-master": ["invoice-master", "add"], "opening-add": ["opening-balances"] };
@@ -1506,7 +1513,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     if (denied) denied.hidden = true;
     var key = slug + "." + (page || m.start);
-    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#invoices.opening-balances"]')) || (page === "template-add" && side.querySelector('.nav-item[href="#projects.item-templates"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]');
+    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#' + slug + '.opening-balances"]')) || (page === "template-add" && side.querySelector('.nav-item[href="#projects.item-templates"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]');
     side.querySelectorAll(".nav-item").forEach(function (a) { a.removeAttribute("aria-current"); });
     item.setAttribute("aria-current", "page");
     nav.querySelectorAll("[data-group-toggle]").forEach(function (b) { var g = b.getAttribute("data-group-toggle"); setGroup(g, groupOpen[g] !== false); });
@@ -1706,7 +1713,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     "m-designation": { coll: "designation", one: "Designation", many: "Designations", fields: [["name", "Designation", "text", 1]], cols: ["name"] },
     "m-user-document-types": { coll: "user-document-types", one: "User Document Type", many: "User Document Types", fields: [["name", "User Document Type", "text", 1]], cols: ["name"] },
     "m-items": { coll: "items", one: "Item", many: "Items", fields: [["name", "Item Name", "text", 1], ["photo", "Photo", "image"], ["category", "Category", "stage", 0, { choices: ["Charge"] }]], cols: ["name", "photo", "category"] },
-    "m-materials": { coll: "materials", one: "Material", many: "Materials", fields: [["name", "Material Name", "text", 1, { unique: true }], ["unit_id", "Unit", "select", 0, { of: "uom" }], ["rate", "Default Rate (₹)", "number"]], cols: ["name", "unit_id", "rate"] },
+    "m-materials": { coll: "materials", one: "Material", many: "Materials", fields: [["name", "Material Name", "text", 1, { unique: true }], ["unit_id", "Unit", "select", 0, { of: "uom" }], ["rate", "Inventory Rate (₹)", "number", 0, { hint: "The margin is added to this rate when the material is sold to a vendor." }], ["gst_pct", "GST %", "number"]], cols: ["name", "unit_id", "rate", "gst_pct"] },
     "m-stores": { coll: "stores", one: "Store", many: "Stores", fields: [["firm_id", "Firm", "select", 1, { of: "firm" }], ["name", "Store Name", "text", 1, { unique: true }], ["location", "Location", "text"]], cols: ["firm_id", "name", "location"] },
     "m-uom": { coll: "uom", one: "UOM", many: "UOM", fields: [["name", "UOM", "text", 1]], cols: ["name"], note: "Foot, Inch, cm and Metre are fixed units used to work out area. They are locked and can't be edited." },
     "m-gst": { coll: "gst", one: "GST %", many: "GST rates", fields: [["name", "GST %", "number", 1]], cols: ["name"] },
@@ -1714,7 +1721,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     "m-machines": { coll: "machines", one: "Machine", many: "Machines", fields: [["name", "Machine Name", "text", 1], ["job_step", "Machine Category", "stage", 1]], cols: ["name", "job_step"] },
     "m-vendors": { coll: "vendors", one: "Vendor", many: "Vendors", fields: [
       ["name", "Vendor Name", "text", 1], ["category", "Category", "text"], ["contact_person", "Contact Person", "text"], ["mobile", "Mobile", "mobile"],
-      ["email", "Email", "email"], ["gstin", "GSTIN", "gstin"], ["address", "Address", "textarea"]
+      ["email", "Email", "email"], ["gstin", "GSTIN", "gstin"], ["pan_no", "PAN No.", "pan"], ["tds_pct", "TDS %", "number", 0, { hint: "Filled by itself when you pay this vendor. Leave blank if no TDS is deducted." }], ["address", "Address", "textarea"]
     ], cols: ["name", "category", "contact_person", "mobile", "gstin"] },
     "m-transporters": { coll: "transporters", one: "Transporter/Courier", many: "Transporters/Courier", fields: [["name", "Transporter / Courier", "text", 1], ["mobile", "Mobile", "mobile"]], cols: ["name", "mobile"] },
     "m-vehicles": { coll: "vehicles", one: "Vehicle", many: "Vehicles", fields: [["name", "Vehicle Name / Number", "text", 1]], cols: ["name"] },
@@ -5014,7 +5021,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("p-job", function (id) { P.forms["projects.add-job"] = { v: { date: U.today(), target: addDays(U.today(), 7), project_id: id }, err: "", saving: false }; P.keepForm = true; location.hash = "projects.add-job"; });
   U.act("p-complete", function (id) {
     var p = U.get("projects", id); if (!p) return; var s = projState(p), need = yes(p.cert_applicable);
-    var gl = goodsLeft(p), block = gl.length ? "This project can’t be completed while quotation items are still to be put in a job: " + gl.map(function (l) { return (U.nm("items", l.item_id) || "Item") + " " + U.num(l.max); }).join(", ") + "." : !s.jobs && !onlyCharges(p) ? "This project has no jobs yet." : s.active ? "This project can’t be completed while " + s.active + " job" + (s.active === 1 ? " is" : "s are") + " still Pending or In Progress." : s.pending_delivery > 0 ? "This project can’t be completed while " + U.num(s.pending_delivery) + " qty is still to be delivered." : U.BILL && U.BILL.unposted(p.id) > 0 ? U.money(U.BILL.unposted(p.id)) + " before GST is still to be billed and posted in Tally. If it isn’t needed, edit the quotation." : "";
+    var gl = goodsLeft(p), block = gl.length ? "This project can’t be completed while quotation items are still to be put in a job: " + gl.map(function (l) { return (U.nm("items", l.item_id) || "Item") + " " + U.num(l.max); }).join(", ") + "." : !s.jobs && !onlyCharges(p) ? "This project has no jobs yet." : s.active ? "This project can’t be completed while " + s.active + " job" + (s.active === 1 ? " is" : "s are") + " still Pending or In Progress." : s.pending_delivery > 0 ? "This project can’t be completed while " + U.num(s.pending_delivery) + " qty is still to be delivered." : U.INS && U.INS.left(p.id) ? "This project can’t be completed while installation is still pending on " + U.INS.left(p.id) + " challan" + (U.INS.left(p.id) === 1 ? "" : "s") + "." : U.BILL && U.BILL.unposted(p.id) > 0 ? U.money(U.BILL.unposted(p.id)) + " before GST is still to be billed and posted in Tally. If it isn’t needed, edit the quotation." : "";
     U.modal({ mod: "projects", title: "Complete Project " + p.no, sub: esc(cust(p)) + " · Completion Certification Applicable: <b>" + (p.cert_applicable || "No") + "</b>", v: { date: U.today() }, submit: "Complete project",
       intro: function () { return block ? '<p class="mv-note warn">' + esc(block) + "</p>" : '<p class="mv-note ok">All jobs are complete, and everything is delivered and billed.</p>'; },
       fields: [{ k: "date", label: "Completion Date", type: "date", req: 1 }, BY, { k: "cert", label: "Completion Certification", type: "file", req: need ? 1 : 0, hint: need ? "Required for this project." : "Optional." }, { k: "remarks", label: "Remarks", type: "textarea" }],
@@ -5662,17 +5669,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   /* ================= Delivery ================= */
   function fabAssignee(jid, it) { var s = {}, l = asgOf(jid, it.lid, "Fabrication"); partsOf(it).forEach(function (p) { if (p.lid !== it.lid) l = l.concat(asgOf(jid, p.lid, "Fabrication")); }); l.forEach(function (a) { var nm = whoName(a); if (nm) s[nm] = 1; }); return Object.keys(s).join(", "); }
-  function dlines(pid) { var out2 = []; U.by("jobs", "project_id", pid).filter(function (j) { return j.status !== "Canceled" && j.project_id === pid; }).sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); }).forEach(function (j) { (j.items || []).forEach(function (it) { var d = deliverable(j, it); if (d > 0) out2.push({ job_id: j.id, jno: jno(j, it), lid: it.lid, item: itemName(it), desc: it.description || "", loc: it.location || "", fab: fabAssignee(j.id, it), jq: n(it.qty), already: dispatched(j.id, it.lid), uom: it.uom || "", max: d, qty: "", name: itemName(it) }); }); }); return out2; }
+  function dlines(pid) { var out2 = []; U.by("jobs", "project_id", pid).filter(function (j) { return j.status !== "Canceled" && j.project_id === pid; }).sort(function (a, b) { return (a.seq || 0) - (b.seq || 0); }).forEach(function (j) { (j.items || []).forEach(function (it) { var d = deliverable(j, it); if (d > 0) out2.push({ job_id: j.id, jno: jno(j, it), lid: it.lid, item: itemName(it), desc: it.description || "", loc: it.location || "", fab: fabAssignee(j.id, it), jq: n(it.qty), already: dispatched(j.id, it.lid), uom: it.uom || "", max: d, qty: "", name: itemName(it), install: true }); }); }); return out2; }
   function dHtml(v) {
-    var h = '<div class="mv-table-wrap dl-wrap"><table class="mv-table dl-table"><thead><tr><th>Sl.</th><th>Job No.</th><th>Job Item</th><th>Description</th><th>Location</th><th>Fabrication Assignee</th><th class="numcell">Job Qty</th><th class="numcell">Already Dispatched</th><th class="numcell">Pending Dispatch Qty</th><th>UOM</th><th>Dispatch Qty</th></tr></thead><tbody>';
+    var h = '<div class="mv-table-wrap dl-wrap"><table class="mv-table dl-table"><thead><tr><th>Sl.</th><th>Job No.</th><th>Job Item</th><th>Description</th><th>Location</th><th>Fabrication Assignee</th><th class="numcell">Job Qty</th><th class="numcell">Already Dispatched</th><th class="numcell">Pending Dispatch Qty</th><th>UOM</th><th>Dispatch Qty</th>' + (v.installation ? "<th>Install</th>" : "") + '</tr></thead><tbody>';
     if (!v.project_id) return h + '<tr><td colspan="11" class="mv-nomatch">Select a Project to load QC-passed Job Items.</td></tr></tbody></table></div>';
     if (v._dp !== v.project_id) { v.dl = dlines(v.project_id); v._dp = v.project_id; }
     if (!v.dl.length) return h + '<tr><td colspan="11" class="mv-nomatch">No QC-passed Job Items pending for Delivery.</td></tr></tbody></table></div>';
     var dash = '<span class="dim">—</span>';
-    v.dl.forEach(function (d, i) { h += "<tr><td>" + (i + 1) + "</td><td class='nowrap'>" + esc(d.jno) + "</td><td><b>" + esc(d.item) + "</b></td><td>" + (esc(d.desc) || dash) + "</td><td>" + (esc(d.loc) || dash) + "</td><td>" + (esc(d.fab) || dash) + "</td><td class='numcell'>" + U.num(d.jq) + "</td><td class='numcell'>" + U.num(d.already) + "</td><td class='numcell'><b>" + U.num(d.max) + "</b></td><td>" + (esc(d.uom) || dash) + '</td><td><input class="row-inp dl-qty" type="number" min="0" max="' + esc(d.max) + '" step="any" inputmode="decimal" placeholder="Enter Qty" name="dl_qty_' + i + '" aria-label="Dispatch qty for ' + esc(d.name) + '" value="' + esc(d.qty) + '"></td></tr>'; });
-    return h + "</tbody></table></div>";
+    v.dl.forEach(function (d, i) { h += "<tr><td>" + (i + 1) + "</td><td class='nowrap'>" + esc(d.jno) + "</td><td><b>" + esc(d.item) + "</b></td><td>" + (esc(d.desc) || dash) + "</td><td>" + (esc(d.loc) || dash) + "</td><td>" + (esc(d.fab) || dash) + "</td><td class='numcell'>" + U.num(d.jq) + "</td><td class='numcell'>" + U.num(d.already) + "</td><td class='numcell'><b>" + U.num(d.max) + "</b></td><td>" + (esc(d.uom) || dash) + '</td><td><input class="row-inp dl-qty" type="number" min="0" max="' + esc(d.max) + '" step="any" inputmode="decimal" placeholder="Enter Qty" name="dl_qty_' + i + '" aria-label="Dispatch qty for ' + esc(d.name) + '" value="' + esc(d.qty) + '"></td>' + (v.installation ? '<td><input type="checkbox" class="pf-pick" name="dl_ins_' + i + '" aria-label="Installation needed for ' + esc(d.name) + '"' + (d.install === false ? "" : " checked") + "></td>" : "") + "</tr>"; });
+    return h + "</tbody></table></div>" + (v.installation ? '<p class="mf-hint">Ticked items go to Assign Installation after the challan is saved.</p>' : "");
   }
-  function dRead(fm, v) { (v.dl || []).forEach(function (d, i) { var b = fm.elements["dl_qty_" + i]; if (b) d.qty = String(b.value).trim(); }); }
+  function dRead(fm, v) { (v.dl || []).forEach(function (d, i) { var b = fm.elements["dl_qty_" + i], c = fm.elements["dl_ins_" + i]; if (b) d.qty = String(b.value).trim(); if (c) d.install = c.checked; }); }
   var D_FIELDS = function (v) { v = v || {}; return [
     { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function () { return U.rows("projects").filter(function (p) { return p.status === "In Progress"; }).filter(function (p) { return dlines(p.id).length; }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Select Project" },
     { k: "date", label: "Delivery Date", type: "date", req: 1 },
@@ -5683,16 +5690,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     { k: "party_vendor", label: "Vendor", type: "select", req: 1, opts: function () { return U.mact("vendors"); }, first: "Select Vendor", show: function (v) { return v.mode_type === "Outsource"; } },
     { k: "transporter", label: "Transporter/Courier", type: "select", opts: function () { return U.mact("transporters"); }, first: "Select Transporter/Courier" },
     { k: "vehicle", label: "Vehicle", type: "select", opts: function () { return U.mact("vehicles"); }, first: "Select Vehicle" },
-    { k: "installation", label: "Installation Required", type: "check" }]; };
+    { k: "installation", label: "Installation Required", type: "check", live: 1 }]; };
   U.page("projects.add-delivery", function () {
     if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles")])) return U.loading;
     return U.formPage("projects.add-delivery", {
       init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }, readExtra: function (fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }, submit: "Save Delivery",
-      validate: function (v) { if (String(v.dc_no || "").trim() === "") return "Enter the DC No."; if (String(v.dc_no || "").trim() !== "") { var md = Number(v.dc_no); if (!(md >= 1) || Math.floor(md) !== md) return "DC No. must be a whole number, like 456."; if (U.rows("dispatches").some(function (r) { return r.fy === U.fy(v.date) && Number(r.seq) === md; })) return "DC No. " + U.fy2(v.date) + " - " + md + " already exists."; } var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; return null; },
+      validate: function (v) { if (String(v.dc_no || "").trim() === "") return "Enter the DC No."; if (String(v.dc_no || "").trim() !== "") { var md = Number(v.dc_no); if (!(md >= 1) || Math.floor(md) !== md) return "DC No. must be a whole number, like 456."; if (U.rows("dispatches").some(function (r) { return r.fy === U.fy(v.date) && Number(r.seq) === md; })) return "DC No. " + U.fy2(v.date) + " - " + md + " already exists."; } var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; return null; },
       save: async function (v) {
         var fy = U.fy2(v.date), mdc = String(v.dc_no || "").trim() !== "" ? Number(v.dc_no) : 0;
         var s = mdc || await U.seq("dsp-" + U.fy(v.date), U.maxSeq("dispatches", "seq", function (r) { return r.fy === U.fy(v.date); }));
-        var p = proj(v.project_id), body = Object.assign(U.pick(v, D_FIELDS(v)), { fy: U.fy(v.date), seq: s, no: mdc ? fy + " - " + mdc : "DSP - " + fy + " - " + String(s).padStart(4, "0"), customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: v.mode_type === "Outsource" ? v.party_vendor : v.party_user, items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return { job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }; }) });
+        var p = proj(v.project_id), body = Object.assign(U.pick(v, D_FIELDS(v)), { fy: U.fy(v.date), seq: s, no: mdc ? fy + " - " + mdc : "DSP - " + fy + " - " + String(s).padStart(4, "0"), customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: v.mode_type === "Outsource" ? v.party_vendor : v.party_user, items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return Object.assign({ job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }, v.installation && d.install === false ? { install: false } : {}); }) });
         await U.add("dispatches", body);
         var left = projState(Object.assign({}, p)).pending_delivery;
         return { go: "projects.delivered", msg: "Dispatch " + body.no + " saved." + (left <= 0 ? " Everything for project " + p.no + " is now delivered." : "") };
@@ -5751,7 +5758,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     amt: ["Amount", function (d) { var a = dAmt(d); return a ? U.money(a) : ""; }, "numcell"]
   };
   U.page("projects.delivered", function () { return dlist(["sl", "no", "pno", "qno", "cust", "date", "idoc", "idate", "by", "mode", "qty", "amt"].map(function (k) { return DC[k]; }), function () { return true; }, function (d) { return U.downloads ? '<button type="button" class="mv-btn ghost sm" data-dpdf="' + esc(d.id) + '" title="Download Dispatch PDF">PDF</button>' : ""; }); });
-  U.page("projects.installation-pending", function () { return dlist(["sl", "no", "ono", "cust", "date", "by"].map(function (k) { return DC[k]; }), function (d) { return d.installation && !d.install_cert; }, function (d) { return U.btn("d-cert", d.id, "Upload certificate", true); }, "No installation certificates pending."); });
+  U.page("projects.installation-pending", function () { return dlist(["sl", "no", "ono", "cust", "date", "by"].map(function (k) { return DC[k]; }), function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d)); }, function (d) { return U.btn("d-cert", d.id, "Upload certificate", true); }, "No installation certificates pending. A challan comes here after everything on it is installed."); });
   U.page("projects.delivery-items", function () {
     if (!base([U.m("vendors")])) return U.loading;
     var st = U.st(), rows = [];
@@ -5811,7 +5818,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function loadThumbs() { document.querySelectorAll("img[data-thumb]:not([src])").forEach(function (im) { var id = im.getAttribute("data-thumb"); if (THUMBS[id]) { im.src = THUMBS[id]; return; } im.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAAAAACw="); fetch(window.UmangBlobURL(id)).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { THUMBS[id] = URL.createObjectURL(b); document.querySelectorAll('img[data-thumb="' + id + '"]').forEach(function (x) { x.src = THUMBS[id]; }); }).catch(function () { im.alt = "Photo"; im.classList.add("w-thumb-x"); }); }); }
   new MutationObserver(loadThumbs).observe(document.body, { childList: true, subtree: true });
   U.dispatched = dispatched; U.liveJobs = liveJobs;
-  U.PJ = { pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, jobDone: jobDone };
+  U.PJ = { pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
 })();
 </script>
 <script>
@@ -6156,8 +6163,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function open(r) { return r.status !== "Completed" && r.status !== "Canceled"; }
   var WATCH = {
     leads: ["leads", "quotations", "projects"], recce: ["recce", "recce_updates", "leads", "projects"], design: ["designs", "design_updates", "leads", "projects"],
-    quotations: ["quotations", "quote_followups", "projects", "leads"], projects: ["projects", "quotations", "jobs", "job_assign", "qc", "dispatches", "wastage", "job_templates"],
-    invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign", "receipts", "receipt_allocations", "client_openings"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
+    quotations: ["quotations", "quote_followups", "projects", "leads"], projects: ["projects", "quotations", "jobs", "job_assign", "qc", "dispatches", "wastage", "job_templates", "installations"],
+    invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign", "receipts", "receipt_allocations", "client_openings", "vendor_payments"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
   };
   function qn(st) { return cnt("quotations", function (q) { return q.status === st; }); }
   function rPend(r) { var d = r.done || {}; return n(r.units) - n(d.completed) - n(d.denied) - n(d.cancel); }
@@ -6195,13 +6202,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       "quality-check-due": function () { return U.PJ ? U.PJ.jobItemsFlat(function (r) { return U.PJ.qcPendingItem(r.j, r.it); }).length : 0; },
       "jobs-master": function () { return cnt("jobs"); }, "job-items-master": function () { var s = 0; U.rows("jobs").forEach(function (j) { s += (j.items || []).length; }); return s; },
       "completed-jobs": function () { return cnt("jobs", function (j) { return j.status === "Completed"; }); }, "canceled-jobs": function () { return cnt("jobs", function (j) { return j.status === "Canceled"; }); },
-      "installation-pending": function () { return cnt("dispatches", function (d) { return d.installation && !d.install_cert; }); }, delivered: function () { return cnt("dispatches"); },
+      "installation-pending": function () { return cnt("dispatches", function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d)); }); }, "assign-installation": function () { return U.INS ? U.INS.toAssign().length : 0; }, "pending-installation": function () { return cnt("installations", function (a) { return !a.closed; }); }, "installation-master": function () { return cnt("installations"); }, delivered: function () { return cnt("dispatches"); },
       "delivery-items": function () { var s = 0; U.rows("dispatches").forEach(function (d) { s += (d.items || []).length; }); return s; },
       "wastage-master": function () { return cnt("wastage"); }, "item-templates": function () { return cnt("job_templates"); }, master: function () { return cnt("projects"); }, canceled: function () { return cnt("projects", function (p) { return p.status === "Canceled"; }); }
     },
     invoices: {
       "pending-billing": function () { return U.BILL ? U.BILL.billable().length : 0; }, "pending-charges": function () { return U.BILL ? U.BILL.charges().length : 0; },
-      "proforma-not-sent": function () { return cnt("proformas", function (p) { return p.status === "Not Sent"; }); }, "pending-tally": function () { return cnt("proformas", function (p) { return p.status === "Pending Tally"; }) + (U.RC ? U.RC.toPost().length : 0); }, "proforma-master": function () { return cnt("proformas"); },
+      "proforma-not-sent": function () { return cnt("proformas", function (p) { return p.status === "Not Sent"; }); }, "pending-tally": function () { return cnt("proformas", function (p) { return p.status === "Pending Tally"; }) + (U.RC ? U.RC.toPost().length : 0) + (U.WO && U.WO.toPost ? U.WO.toPost().length : 0); }, "proforma-master": function () { return cnt("proformas"); },
       "pending-e-way-bill": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && U.INV && U.INV.needsEway(i) && !i.eway_no; }); },
       "not-sent": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && !i.sent && !i.opening; }); }, "invoice-master": function () { return cnt("invoices", function (i) { return i.status !== "Canceled"; }); },
       "not-yet-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Not Yet Paid"; }); },
@@ -6443,12 +6450,12 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/operations.css?v=20261110wrap">
 <link rel="stylesheet" href="assets/lead-dashboard.css?v=20261113b1">
-<script src="assets/operations.js?v=20261221b"></script>
+<script src="assets/operations.js?v=20261221c"></script>
 <script src="assets/lead-dashboard.js?v=20261117ld9"></script>
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261117dk5"></script>
 <script src="assets/dashboards.js?v=20261221b"></script>
-<script src="assets/dashboards2.js?v=20261221a"></script>
+<script src="assets/dashboards2.js?v=20261221c"></script>
 <script src="assets/messaging.js?v=20261113b2"></script>
 <script src="assets/migration.js?v=20261113m4"></script>
 <script src="assets/speed.js?v=20261114s1"></script>
@@ -6484,10 +6491,11 @@ document.addEventListener("keydown", function (e) {
 <link rel="stylesheet" href="assets/mobile.css?v=20261111rem">
 
 <link rel="stylesheet" href="assets/work-orders.css?v=20261111unit">
-<script src="assets/work-orders.js?v=20261221b"></script>
+<script src="assets/work-orders.js?v=20261221c"></script>
 <script src="assets/requisition.js?v=20261111imsname"></script>
-<script src="assets/proforma.js?v=20261221b"></script>
-<script src="assets/receipts.js?v=20261221a"></script>
+<script src="assets/proforma.js?v=20261221c"></script>
+<script src="assets/receipts.js?v=20261221c"></script>
+<script src="assets/installation.js?v=20261221a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">
 

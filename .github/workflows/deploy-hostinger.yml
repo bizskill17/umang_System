@@ -74,7 +74,7 @@ jobs:
           python3 -m pip install --quiet cryptography
           python3 tests/automigrate_backend_test.py
       - name: Test application workflows in Chromium
-        timeout-minutes: 5
+        timeout-minutes: 12
         env:
           UMANG_NODE_MODULES: ${{ runner.temp }}/umang-ui/node_modules
         run: |
@@ -93,6 +93,7 @@ jobs:
           node tests/proforma_test.cjs
           node tests/receipts_test.cjs
           node tests/parts_test.cjs
+          node tests/vendors_test.cjs
           node tests/migration_ui_test.cjs
           node tests/pager_test.cjs
           node tests/datefmt_test.cjs
