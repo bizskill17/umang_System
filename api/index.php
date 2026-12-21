@@ -329,7 +329,7 @@ function permittedWrite(string $path): bool {
     $modules = [
         'leads' => ['leads'], 'quotations' => ['leads','quotations','projects'], 'quote_followups' => ['leads','quotations'],
         'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
-        'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'],
+        'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'], 'job_templates' => ['projects'],
         'job_assign' => ['projects'], 'qc' => ['projects'], 'dispatches' => ['projects'],
         'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
     ];
@@ -367,8 +367,8 @@ if ($action === 'blob') {
     header('Content-Disposition: inline; filename="' . addcslashes($file['name'], '"\\') . '"');
     header("Content-Security-Policy: sandbox"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
 }
-$masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','materials','stores','delivery-modes','transporters','vehicles'];
-$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events'];
+$masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','materials','stores','delivery-modes','transporters','vehicles'];
+$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events'];
 function validPath(string $p): bool {
     global $collections, $masters;
     return in_array($p, $collections, true) || (preg_match('#^masters/([a-z-]+)/rows$#', $p, $m) && in_array($m[1], $masters, true)) || (bool)preg_match('#^leads/[a-zA-Z0-9_-]{1,96}/followups$#', $p);
@@ -417,6 +417,16 @@ function seedLostReasons(): void {
     query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','lost-reasons-v1','{}')");
     txCommit();
 }
+function seedJobSteps(): void {
+    if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='job-steps-v1'")->fetchColumn()) return;
+    $t = gmdate('Y-m-d\TH:i:s\Z');
+    txBegin();
+    if (!query("SELECT 1 FROM umang_documents WHERE collection_path='masters/job-steps/rows' LIMIT 1")->fetchColumn()) foreach (['Printing','Laser','Fabrication','Cutting','Lamination','Painting','LED Wiring'] as $i => $name)
+        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['masters/job-steps/rows', 'step-' . stepSlug($name), json_encode(['name' => $name, 'order' => ($i + 1) * 10, 'status' => 'Active', 'createdAt' => $t, 'updatedAt' => $t], JSON_UNESCAPED_UNICODE)]);
+    query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','job-steps-v1','{}')");
+    txCommit();
+}
+if ($user) { try { seedJobSteps(); } catch (Throwable $e) { if (function_exists('txRollback')) { try { txRollback(); } catch (Throwable $e2) {} } } }
 function seedComplaintTypes(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='complaint-types-v1'")->fetchColumn()) return;
     $have = [];
@@ -553,6 +563,16 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'proformas') pfValidate($id, $body, $old);
     if ($path === 'invoices') { if ($old) pfInvoiceGuard($body, $old); rcInvoiceGuard($body, $old); }
     if ($path === 'payments' && (float)($body['amount'] ?? 0) != (float)($old['amount'] ?? 0)) businessError('Money is recorded from Add Receipt now. Refresh the page and try again.');
+    if ($path === 'masters/job-steps/rows') { // the name is written on every assignment, so it never changes
+        $name = trim(preg_replace('/\s+/', ' ', (string)($body['name'] ?? ''))); $slug = stepSlug($name);
+        if ($old && $name !== ($old['name'] ?? '')) businessError('The name of a step can\'t be changed. Make it inactive and add a new step.');
+        if (!preg_match('/^[\p{L}\p{N} .&\/()+-]{2,40}$/u', $name) || $slug === '') businessError('Use 2 to 40 letters or numbers for the step name.');
+        if (in_array($slug, ['assembly','jobs','job-items','sheet','create','delivery','wastage','printing-master'], true)) businessError('"' . $name . '" is already used by the app. Choose another step name.');
+        foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/job-steps/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['id'] !== $id && stepSlug((string)(json_decode($r['body'], true)['name'] ?? '')) === $slug) businessError('This step is already there.');
+        $body['name'] = $name;
+    }
+    if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
+    if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !document('masters/items/rows', $id)) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
         $q = document('quotations', (string)$body['quotation_id'], true);
         if ($q && !empty($q['approved_once']) && ($q['status'] ?? '') !== 'Approved') businessError('This quotation is being revised. New jobs can be made after it is approved again.');
@@ -566,6 +586,22 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         }
         if (!empty($q['project_id']) && $q['project_id'] !== $id) businessError('A project already exists for this quotation.');
         $body['lead_id'] = $q['lead_id'] ?? ''; $body['customer_id'] = $q['customer_id'] ?? ''; $body['firm_id'] = $q['firm_id'] ?? '';
+    }
+}
+function stepSlug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(trim($s))), '-'); }
+// The parts of a job item: own numbers, quantity = quantity in one piece x job quantity, and at least one step each.
+function checkParts(array $items): void {
+    $seen = [];
+    foreach ($items as $it) {
+        $lids = [(string)($it['lid'] ?? '')]; $ps = (array)($it['parts'] ?? []);
+        if (($it['type'] ?? '') === 'Readymade' && $ps) businessError('A Readymade item has no parts.');
+        foreach ($ps as $p) {
+            if (empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs at least one step.');
+            if (!((float)($p['per'] ?? 0) > 0) || abs((float)($p['qty'] ?? 0) - (float)$p['per'] * (float)($it['qty'] ?? 0)) > 0.01) businessError('The quantity of a part is not right. Open the job again.');
+            if (count($ps) > 1 && trim((string)($p['name'] ?? '')) === '') businessError('Enter a name for every part.');
+            if ((string)($p['lid'] ?? '') !== $lids[0]) $lids[] = (string)($p['lid'] ?? '');
+        }
+        foreach ($lids as $l) { if ($l === '' || isset($seen[$l])) businessError('Two job items have the same number. Open the job again.'); $seen[$l] = 1; }
     }
 }
 // An approved quotation may gain charge lines at once (they wait to be checked), and a waiting charge may be marked checked. Nothing else.
@@ -611,6 +647,7 @@ $old = document($path, $id, true);
 if ($action === 'delete') {
     if ($path === 'counters') { txRollback(); reject('Counters cannot be deleted.'); }
     if ($path === 'proformas' || ($path === 'invoices' && (!empty($old['proforma_ids']) || !empty($old['opening']) || (float)($old['paid'] ?? 0) > 0)) || ($path === 'payments' && (float)($old['amount'] ?? 0) > 0)) businessError('This record can\'t be deleted. Cancel it instead.');
+    if ($path === 'masters/job-steps/rows') businessError('A step can\'t be deleted, because old jobs use its name. Make it inactive instead.');
     if (str_starts_with($path, 'masters/')) {
         if (!empty($old['protected'])) businessError('This fixed master cannot be deleted.');
         foreach (query('SELECT collection_path,id,body FROM umang_documents')->fetchAll(PDO::FETCH_ASSOC) as $row) {

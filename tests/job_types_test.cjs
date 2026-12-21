@@ -29,10 +29,10 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  await go('projects.add-job');await page.fill('#up_manual_no','456');await page.selectOption('#up_project_id','p1');await page.waitForTimeout(300);assert.equal(await page.locator('.ji-tr').count(),2);
  await page.fill('[name="ji_qty_0"]','6');await page.fill('[name="ji_qty_1"]','6');await save();assert((await err()).includes('choose Production or Readymade'));
  await page.locator('[data-a="ji-allprod"]').click();await page.waitForTimeout(150);await save();assert((await err()).includes('tick at least one applicable step'));
- await page.check('[name="ji_st_Printing_0"]');await page.check('[name="ji_st_Printing_1"]');
+ await page.check('[name="ji_st_printing_0_0"]');await page.check('[name="ji_st_printing_1_0"]');
  // The same standee can be made and bought in one job; together they can't pass the quotation.
- await page.locator('[data-a="ji-add"]').click();await page.waitForTimeout(150);await page.selectOption('[name="ji_src_2"]',q.id+':1');await page.waitForTimeout(200);await page.fill('[name="ji_qty_2"]','5');await page.selectOption('[name="ji_type_2"]','Production');await page.waitForTimeout(150);await page.check('[name="ji_st_Laser_2"]');await save();assert((await err()).includes('already in another Production row'));
- await page.selectOption('[name="ji_type_2"]','Readymade');await page.waitForTimeout(150);assert.equal(await page.locator('[name="ji_st_Laser_2"]').isVisible(),false);await save();assert((await err()).includes('in all rows together (11)'));
+ await page.locator('[data-a="ji-add"]').click();await page.waitForTimeout(150);await page.selectOption('[name="ji_src_2"]',q.id+':1');await page.waitForTimeout(200);await page.fill('[name="ji_qty_2"]','5');await page.selectOption('[name="ji_type_2"]','Production');await page.waitForTimeout(150);await page.check('[name="ji_st_laser_2_0"]');await save();assert((await err()).includes('already in another Production row'));
+ await page.selectOption('[name="ji_type_2"]','Readymade');await page.waitForTimeout(150);assert.equal(await page.locator('[name="ji_st_laser_2_0"]').isVisible(),false);await save();assert((await err()).includes('in all rows together (11)'));
  await page.fill('[name="ji_qty_2"]','4');await shot('add-job');await save();
  let j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0])));assert.deepEqual(j.items.map(i=>[i.lid,i.type,i.qty,i.steps.length]),[['L1','Production',6,1],['L2','Production',6,1],['L3','Readymade',4,0]]);
  // Four boards are left, so the project stays in Pending Job Creation; numbers show everywhere; readymade goes to QC at once.
@@ -43,7 +43,7 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  // Before work starts numbers close up. After it starts they stay and a removed number isn't used again.
  const edit=async()=>{await page.evaluate(id=>U.P.acts['j-edit'](id),j.id);await page.waitForTimeout(400);};
  await edit();await page.locator('[data-a="ji-del"][data-id="1"]').click();await page.waitForTimeout(150);await save();j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0])));assert.deepEqual(j.items.map(i=>[i.lid,i.type]),[['L1','Production'],['L2','Readymade']]);
- await page.evaluate(async id=>{await U.add('job_assign',{job_id:id,lid:'L1',stage:'Printing',qty:6,completed:2,machine_id:'m1',date:U.today()});await U.db.collection('projects').doc('p1').update({x:1});},j.id);
+ await page.evaluate(async id=>{await U.add('job_assign',{job_id:id,lid:'L1.1',stage:'Printing',qty:6,completed:2,machine_id:'m1',date:U.today()});await U.db.collection('projects').doc('p1').update({x:1});},j.id);
  await edit();await page.locator('[data-a="ji-del"][data-id="1"]').click();await page.waitForTimeout(150);await page.locator('[data-a="ji-add"]').click();await page.waitForTimeout(150);await page.selectOption('[name="ji_src_1"]',q.id+':1');await page.waitForTimeout(200);await page.selectOption('[name="ji_type_1"]','Readymade');await page.waitForTimeout(150);await page.fill('[name="ji_qty_1"]','3');await save();
  j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0])));assert.deepEqual(j.items.map(i=>i.lid),['L1','L3']);assert.equal(j.lid_seq,3);
  // Two of six printed: two are due for QC, and the rest come back later.

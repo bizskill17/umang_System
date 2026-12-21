@@ -35,13 +35,13 @@ function vfSource(array $ref): array {
     $leadId=$r['lead_id']??$p['lead_id']??'';$lead=$leadId?(document('leads',(string)$leadId)??[]):[];
     $vendor=vfVendor((string)($kind==='projects'?(($r['outsource_to']??'')?:($r['vendor_id']??'')):($kind==='dispatches'?($r['party']??''):($r['vendor_id']??''))));
     if(!$vendor||($kind==='dispatches'&&($r['mode_type']??'')!=='Outsource'))vfFail('Select a valid vendor on each outsourced task before preparing its Work Order.');
-    $item=[];foreach($job['items']??[] as $it)if(($it['lid']??'')===($r['lid']??''))$item=$it;
+    $item=[];$part='';foreach($job['items']??[] as $it){if(($it['lid']??'')===($r['lid']??''))$item=$it;foreach((array)($it['parts']??[]) as $pt)if(($pt['lid']??'')===($r['lid']??'')){$item=$it;$part=trim((string)($pt['name']??''));}}
     $itemMaster=!empty($item['item_id'])?(document('masters/items/rows',(string)$item['item_id'])??[]):[];
-    $description=$kind==='job_assign'?trim(($r['stage']??'').' - '.($itemMaster['name']??'').' '.($item['description']??'')):(($r['outsource_job']??'')?:($r['remarks']??''));
+    $description=$kind==='job_assign'?trim(($r['stage']??'').' - '.($part!==''?$part.', ':'').($itemMaster['name']??'').' '.($item['description']??'')):(($r['outsource_job']??'')?:($r['remarks']??''));
     $qty=$kind==='recce'?($r['units']??1):($kind==='designs'?($r['count']??1):($kind==='job_assign'?($r['qty']??1):1));
     if(!is_numeric($qty)||!is_finite((float)$qty)||(float)$qty<=0||(float)$qty>1000000000)vfFail('The task quantity is invalid. Correct the assignment first.');
     $source=['kind'=>$kind,'source_id'=>$id,'vendor_id'=>$vendor,'assignment_key'=>$kind.':'.$id.':'.$vendor,'department'=>['recce'=>'Recce','designs'=>'Design','job_assign'=>$r['stage']??'Production','projects'=>'Project','dispatches'=>'Delivery'][$kind],
-      'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')':''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
+      'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)(?:\.(\d+))?$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')'.(isset($ln[2])?'-'.$ln[2]:''):''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
       'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>$item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job')),
       'description'=>$description?:['recce'=>'Recce','designs'=>'Design','job_assign'=>'Production','projects'=>'Project','dispatches'=>'Delivery'][$kind].' task','assigned_date'=>$r['date']??'','target'=>$r['target']??$r['due']??$job['target']??'','status'=>$r['status']??(!empty($r['closed'])?'Completed':'In Progress'),'photo'=>$item['photo']??$itemMaster['photo']??$r['doc']??null];
     $signature=$source;unset($signature['status']);$source['fingerprint']=hash('sha256',json_encode($signature));return $source;
