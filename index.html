@@ -491,6 +491,10 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .ji-type-readymade { background: #ffedd5; color: #9a3412; }
 .ji-table .qc-type { min-width: 130px; }
 .ji-table .ji-stg[hidden] { display: none; }
+.pf-pct { display: inline-flex; gap: 6px; align-items: center; }
+.pf-pct input { width: 70px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; }
+.pf-table td input[type=number] { width: 118px; }
+.pf-pick { width: 18px; height: 18px; }
 .q-chk-h { margin: 14px 0 8px; font-size: 16px; color: #fff; }
 .q-versions { margin-top: 16px; }
 .q-versions details { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
@@ -1264,10 +1268,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["m-vehicles", "Vehicles", "Vehicles used for delivery.", 1],
       ["m-delivery-modes", "Delivery Modes", "Ways goods are delivered.", 1]
     ]},
-    invoices: { name: "Invoices", add: ["add", "Add Invoice", "Raise an invoice for a project, Part or Full, with the invoice PDF and whether payment follow-up is needed."], start: "pending-billing", items: [
+    invoices: { name: "Invoices", add: ["add-proforma", "Add Proforma", "Bill goods and charges of an approved quotation, or ask for an advance."], start: "pending-billing", items: [
       ["dashboard", "Invoice Dashboard", "Billing, receivables, ageing and collections at a glance."],
-      ["label:Invoice"],
-      ["pending-billing", "Pending Billing", "Projects fully delivered that don't have a Full invoice yet."],
+      ["label:Proforma"],
+      ["pending-billing", "Pending Billing", "Goods delivered but not yet on a proforma."],
+      ["pending-charges", "Pending Charges", "Design, installation, transport and other charges not yet on a proforma."],
+      ["proforma-not-sent", "Proforma Not Sent", "Proformas made but not yet sent to the client."],
+      ["pending-tally", "Pending Tally Posting", "Sent proformas waiting for their tax invoice in Tally. Fill in its number, date and amount."],
+      ["proforma-master", "Proforma Master", "Every proforma with its status and Tally invoice."],
+      ["label:Tax Invoice"],
       ["pending-e-way-bill", "Pending E-Way Bill", "Invoices above \u20b950,000 before GST waiting for the e-way bill number and date."],
       ["not-sent", "Invoice Made But Not Sent", "Invoices made but not yet sent, with no sent date or proof photo."],
       ["invoice-master", "Invoice Master", "Every invoice with its amount, e-way bill and payment status."],
@@ -1314,12 +1323,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var make = ["make-department", "make-vendor", "pending-work-orders", "create-work-order"], track = ["track-department", "track-vendor", "work-orders"], pay = ["pay-vendors", "vendor-payments", "pending-payments", "vendor-ledger", "advances"], tasks = ["all", "pending", "completed", "pending-department", "pending-vendor"];
     return { "fill-rate": make.concat(track), "invoice-department": make.concat(track), "invoice-vendor": make.concat(track), "make-department": make.concat(["pending", "pending-department"]), "make-vendor": make.concat(["pending", "pending-vendor"]), "track-department": track.concat(["pending-work-orders", "all"]), "track-vendor": track.concat(["pending-work-orders", "all"]), "pay-vendors": pay, "material-issue": pay, "issue-material": pay, "m-materials": pay.concat(["issue-material", "material-issue"]), "m-stores": pay.concat(["issue-material", "material-issue"]), "create-work-order": make.concat(["work-orders"]), "pending-work-orders": make, all: tasks.concat(make, track), pending: tasks.concat(make), completed: tasks.concat(track), "pending-department": tasks.concat(make), "pending-vendor": tasks.concat(make), advances: pay, "pending-payments": pay, "vendor-ledger": pay };
   })();
+  /* The proforma pages follow the invoice pages a user already had. */
+  var IN_ALIAS = { "add-proforma": ["add"], "pending-tally": ["add"], "pending-charges": ["pending-billing", "add"], "proforma-not-sent": ["add", "not-sent"], "proforma-master": ["invoice-master", "add"] };
   window.UmangMenus = MENUS;
   /* ---------- View permissions (same rules as the plugin) ---------- */
   function pkey(slug, key) { return key.indexOf("m-") === 0 ? "master:" + key : slug + "." + key; }
   var AUTH = { ready: false, full: false, denied: false, allowed: null, row: null, me: null, email: "", ver: 0, why: "" };
   window.UmangAuth = AUTH;
-  function allow(slug, key) { if (slug === "quotations" && key === "create-project") key = "pending-create"; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
+  function allow(slug, key) { if (slug === "quotations" && key === "create-project") key = "pending-create"; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
   AUTH.allow = allow; AUTH.pkey = pkey;
   function realItems(slug) { return MENUS[slug].items.filter(function (it) { return it[0].indexOf("label:") !== 0 && it[0].indexOf("group:") !== 0; }); }
   function modAllowed(slug) { var m = MENUS[slug]; if (m.add && allow(slug, m.add[0])) return true; return realItems(slug).some(function (it) { return allow(slug, it[0]); }); }
@@ -4751,7 +4762,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 (function () {
   var U = window.U, esc = U.esc, P = U.P;
   var STAGES = ["Printing", "Laser", "Fabrication", "Cutting"];
-  var PB = ["quotations", "jobs", "job_assign", "qc", "dispatches", U.m("firm"), U.m("lead-category"), U.m("lead-subcategory"), U.m("lead-sources"), U.m("items"), U.m("uom"), U.m("machines")];
+  var PB = ["proformas", "quotations", "jobs", "job_assign", "qc", "dispatches", U.m("firm"), U.m("lead-category"), U.m("lead-subcategory"), U.m("lead-sources"), U.m("items"), U.m("uom"), U.m("machines")];
   function base(more) { return U.base(PB.concat(more || [])); }
   function n(x) { return Number(x) || 0; }
   function q3(x) { return Math.round(n(x) * 1000) / 1000; }
@@ -4932,9 +4943,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("p-job", function (id) { P.forms["projects.add-job"] = { v: { date: U.today(), target: addDays(U.today(), 7), project_id: id }, err: "", saving: false }; P.keepForm = true; location.hash = "projects.add-job"; });
   U.act("p-complete", function (id) {
     var p = U.get("projects", id); if (!p) return; var s = projState(p), need = yes(p.cert_applicable);
-    var gl = goodsLeft(p), block = gl.length ? "This project can’t be completed while quotation items are still to be put in a job: " + gl.map(function (l) { return (U.nm("items", l.item_id) || "Item") + " " + U.num(l.max); }).join(", ") + "." : !s.jobs && !onlyCharges(p) ? "This project has no jobs yet." : s.active ? "This project can’t be completed while " + s.active + " job" + (s.active === 1 ? " is" : "s are") + " still Pending or In Progress." : s.pending_delivery > 0 ? "This project can’t be completed while " + U.num(s.pending_delivery) + " qty is still to be delivered." : "";
+    var gl = goodsLeft(p), block = gl.length ? "This project can’t be completed while quotation items are still to be put in a job: " + gl.map(function (l) { return (U.nm("items", l.item_id) || "Item") + " " + U.num(l.max); }).join(", ") + "." : !s.jobs && !onlyCharges(p) ? "This project has no jobs yet." : s.active ? "This project can’t be completed while " + s.active + " job" + (s.active === 1 ? " is" : "s are") + " still Pending or In Progress." : s.pending_delivery > 0 ? "This project can’t be completed while " + U.num(s.pending_delivery) + " qty is still to be delivered." : U.BILL && U.BILL.unposted(p.id) > 0 ? U.money(U.BILL.unposted(p.id)) + " before GST is still to be billed and posted in Tally. If it isn’t needed, edit the quotation." : "";
     U.modal({ mod: "projects", title: "Complete Project " + p.no, sub: esc(cust(p)) + " · Completion Certification Applicable: <b>" + (p.cert_applicable || "No") + "</b>", v: { date: U.today() }, submit: "Complete project",
-      intro: function () { return block ? '<p class="mv-note warn">' + esc(block) + "</p>" : '<p class="mv-note ok">All jobs are complete and everything is delivered.</p>'; },
+      intro: function () { return block ? '<p class="mv-note warn">' + esc(block) + "</p>" : '<p class="mv-note ok">All jobs are complete, and everything is delivered and billed.</p>'; },
       fields: [{ k: "date", label: "Completion Date", type: "date", req: 1 }, BY, { k: "cert", label: "Completion Certification", type: "file", req: need ? 1 : 0, hint: need ? "Required for this project." : "Optional." }, { k: "remarks", label: "Remarks", type: "textarea" }],
       validate: function () { return block || null; },
       save: async function (v) { await U.upd("projects", id, { status: "Completed", completion: { date: v.date, by: v.by, cert: v.cert || null, remarks: v.remarks || "" } }); return "Project " + p.no + " completed."; } });
@@ -5087,7 +5098,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       intro: function () {
         p = U.get("projects", id) || p; var q = pQuote(p) || {};
         var modalEl = document.getElementById("u-modal"); if (modalEl) modalEl.dataset.projectId = id;
-        var h = '<div class="pd-acts">' + U.pill(p.status, p.status === "Completed" ? "on" : p.status === "Canceled" ? "off" : "warn") + pActs(p, "ip") + (q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">Quotation PDF</button>' : "") + (p.status === "In Progress" && canQuote() ? U.btn("p-quote", p.id, "＋ Add Quotation") : "") + (p.status === "In Progress" && U.canCharge(p.id) ? U.btn("p-charge", p.id, "＋ Add Charge") : "") + "</div>";
+        var h = '<div class="pd-acts">' + U.pill(p.status, p.status === "Completed" ? "on" : p.status === "Canceled" ? "off" : "warn") + pActs(p, "ip") + (q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">Quotation PDF</button>' : "") + (p.status === "In Progress" && canQuote() ? U.btn("p-quote", p.id, "＋ Add Quotation") : "") + (p.status === "In Progress" && U.canCharge(p.id) ? U.btn("p-charge", p.id, "＋ Add Charge") : "") + (p.status !== "Canceled" && U.BILL && U.BILL.canMake() && U.BILL.lines(p.id).length ? U.btn("p-proforma", p.id, "＋ Proforma") : "") + "</div>";
         h += '<section class="ld-card"><div class="ld-card-title"><span>Project</span></div><div class="ld-grid">' + pField("Project No.", p.no) + pField("Date", U.dmy(p.date)) + pField("Target Date", U.dmy(p.due)) +
           pField("Category", U.nm("lead-category", p.lead_category_id)) + pField("Sub Category", U.nm("lead-subcategory", p.lead_subcategory_id)) + pField("Source", U.nm("lead-sources", p.lead_source_id)) + pField("Customer", cust(p)) +
           pField("Lead No.", U.leadNo(p.lead_id) || q.lead_no) + pField("Quotation Date", U.dmy(q.date)) + pField("Quotation Amount", q.total ? U.num(q.total) : "") + pField("Quotation No.", q.no) +
@@ -5109,6 +5120,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           var src = q.id + ":" + U.qKey(it, i), jq = 0; jobsOf.forEach(function (j) { (j.items || []).forEach(function (x) { if (x.src === src) jq += n(x.qty); }); });
           return [esc(U.nm("items", it.item_id)), esc(it.description), esc(it.width), esc(it.height), U.isLump(it) ? "Lumpsum" : U.num(it.qty), esc(it.uom), U.isCharge(it) ? (it.chk === "pending" ? "Charge, to be checked" : "Charge") : jq ? U.num(jq) : ""]; }));
         });
+        if (U.projBilling) h += U.projBilling(p);
         h += relJobItems(p);
         var drows = []; U.by("dispatches", "project_id", p.id).filter(function (d) { return d.project_id === p.id; }).forEach(function (d) { (d.items || []).forEach(function (x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (y) { return y.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "" }; drows.push(["<b>" + esc(d.no) + "</b>", U.dmy(d.date), esc(jno(j, it)), esc(itemName(it)), U.num(x.qty) + " " + esc(it.uom || ""), esc(U.nm("delivery-modes", d.mode)), esc(U.user(d.delivered_by)), esc(d.remarks)]); }); });
         h += pTable("Dispatch History", ["Dispatch No.", "Delivery Date", "Job No.", "Item", "Dispatch Qty", "Mode", "Delivered By", "Remarks"], drows);
@@ -5659,7 +5671,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 (function () {
   var U = window.U, esc = U.esc, P = U.P;
   var EWAY_LIMIT = 50000;
-  var IB = ["invoices", "payments", "jobs", "dispatches", "job_assign", "qc", "quotations"];
+  var IB = ["proformas", "invoices", "payments", "jobs", "dispatches", "job_assign", "qc", "quotations"];
   function n(x) { return Number(x) || 0; }
   function proj(id) { return U.get("projects", id) || {}; }
   function cust(r) { return U.nm("customers", r.customer_id); }
@@ -5670,7 +5682,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function needsEway(i) { return n(i.before) > EWAY_LIMIT; }  // as AppSheet: amount before GST above ₹50,000
   function hasFull(pid) { return U.by("invoices", "project_id", pid).some(function (i) { return i.project_id === pid && i.bill_type === "Full" && i.status !== "Canceled"; }); }
   U.INV = { billable: function () { return billable(); }, bal: function (i) { return bal(i); }, needsEway: function (i) { return needsEway(i); } };
-  function billable() { return U.rows("projects").filter(function (p) { if (p.status === "Canceled" || hasFull(p.id)) return false; var s = U.projState(p), J = U.PJ; return (s.jobs > 0 || (J && J.onlyCharges(p))) && s.pending_delivery <= 0 && !(J && J.pendJob(p)); }); }
+  function billable() { return U.BILL ? U.BILL.billable() : []; }
 
   /* ================= Invoice form ================= */
   function afterHtml(v) { var a = U.round2(n(v.before) + n(v.gst)); return "<b>" + money(a) + "</b>" + (a > EWAY_LIMIT ? ' <span class="dim">\u00b7 needs an e-way bill</span>' : ""); }
@@ -5693,6 +5705,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   U.page("invoices.add", function () {
     if (!U.base(IB)) return U.loading;
+    if (!(P.forms["invoices.add"] && P.forms["invoices.add"].v._id)) return '<p class="mv-note">A tax invoice is made from <a href="#invoices.pending-tally">Pending Tally Posting</a>. Make the proforma first from <a href="#invoices.pending-billing">Pending Billing</a> or <a href="#invoices.pending-charges">Pending Charges</a>.</p>';
     return U.formPage("invoices.add", {
       init: function () { return { date: U.today(), bill_type: "Full", follow_required: "Yes" }; },
       title: function (v) { return v._id ? "Edit Invoice " + (U.get("invoices", v._id) || {}).no : "Add Invoice"; },
@@ -5761,7 +5774,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     date: ["Date", function (i) { return '<span class="nowrap">' + U.dmy(i.date) + "</span>"; }],
     proj: ["Project", function (i) { return esc(proj(i.project_id).no); }],
     cust: ["Customer", function (i) { return esc(cust(i)); }, "strong"],
-    type: ["Type", function (i) { return esc(i.bill_type); }],
+    type: ["Type", function (i) { return esc(i.bill_type); }], pf: ["Proforma", function (i) { return (i.proforma_nos || []).map(function (x) { return '<div class="nowrap">' + esc(x) + "</div>"; }).join(""); }],
     amt: ["Amount", function (i) { return '<span class="nowrap">' + money(i.after) + "</span>"; }, "numcell"],
     paid: ["Paid", function (i) { return '<span class="nowrap">' + money(i.paid) + "</span>"; }, "numcell"],
     bal: ["Balance", function (i) { return '<b class="nowrap">' + money(bal(i)) + "</b>"; }, "numcell"],
@@ -5780,16 +5793,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var tot = rows.reduce(function (s, i) { return s + n(i.after); }, 0), b = rows.reduce(function (s, i) { return s + bal(i); }, 0);
     return U.bar(st, [], true) + U.table(c, rows, rowCls, U.rows("invoices").length ? "No invoices match." : "No invoices yet.") + '<p class="mv-count">' + rows.length + " invoice" + (rows.length === 1 ? "" : "s") + (rows.length ? " · Amount " + money(tot) + " · Balance " + money(b) : "") + "</p>";
   }
-  U.page("invoices.pending-billing", function () {
-    if (!U.base(IB)) return U.loading;
-    var rows = billable().sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); });
-    return U.table([["Project No.", function (p) { return '<b class="nowrap">' + esc(p.no) + "</b>"; }], ["Customer", function (p) { return esc(cust(p)); }, "strong"], ["Quotation", function (p) { var q = U.get("quotations", p.quotation_id); return q ? esc(q.no) + " · " + money(q.total) : ""; }],
-      ["Billing Name", function (p) { return esc(p.billing_name); }], ["Part invoices", function (p) { var l = U.by("invoices", "project_id", p.id).filter(function (i) { return i.project_id === p.id && i.status !== "Canceled"; }); return l.length ? l.length + " · " + money(l.reduce(function (s, i) { return s + n(i.after); }, 0)) : ""; }],
-      ["Status", function (p) { return esc(p.status); }], ['<span class="sr-only">Actions</span>', function (p) { return U.btn("i-bill", p.id, "Add Invoice", true); }, "act"]], rows, null, "No fully delivered projects waiting for a Full invoice.") + U.count(rows.length, "project");
-  });
+  function lockBtn(i) { return i.payment_updated ? "" : (i.proforma_ids || []).length ? (U.isAdmin && U.isAdmin() ? U.btn("pf-unlock", i.id, "Unlock") : "") : U.btn("i-edit", i.id, "Edit"); }
   U.page("invoices.pending-e-way-bill", function () { return ilist(function (i) { return i.status !== "Canceled" && needsEway(i) && !i.eway_no; }, ["no", "date", "proj", "cust", "amt", "pdf"], function (i) { return U.btn("i-eway", i.id, "Add e-way bill", true); }); });
-  U.page("invoices.not-sent", function () { return ilist(function (i) { return !i.sent; }, ["no", "date", "proj", "cust", "type", "amt", "eway", "pdf"], function (i) { return '<span class="row-acts">' + U.btn("i-sent", i.id, "Mark sent", true) + (i.payment_updated ? "" : U.btn("i-edit", i.id, "Edit")) + "</span>"; }); });
-  U.page("invoices.invoice-master", function () { return ilist(function () { return true; }, ["no", "date", "proj", "cust", "type", "amt", "paid", "bal", "eway", "sent", "pay", "pdf"], function (i) { return '<span class="row-acts">' + (i.payment !== "Fully Paid" ? U.btn("i-pay", i.id, "Payment", true) : "") + (i.payment_updated ? "" : U.btn("i-edit", i.id, "Edit")) + "</span>"; }); });
+  U.page("invoices.not-sent", function () { return ilist(function (i) { return !i.sent; }, ["no", "date", "proj", "cust", "type", "amt", "eway", "pdf"], function (i) { return '<span class="row-acts">' + U.btn("i-sent", i.id, "Mark sent", true) + lockBtn(i) + "</span>"; }); });
+  U.page("invoices.invoice-master", function () { return ilist(function () { return true; }, ["no", "date", "pf", "proj", "cust", "type", "amt", "paid", "bal", "eway", "sent", "pay", "pdf"], function (i) { return '<span class="row-acts">' + (i.payment !== "Fully Paid" ? U.btn("i-pay", i.id, "Payment", true) : "") + lockBtn(i) + "</span>"; }); });
   U.page("invoices.not-yet-paid", function () { return ilist(function (i) { return i.payment === "Not Yet Paid"; }, ["no", "date", "proj", "cust", "amt", "sent", "next", "pdf"], function (i) { return U.btn("i-pay", i.id, "Update payment", true); }); });
   U.page("invoices.partly-paid", function () { return ilist(function (i) { return i.payment === "Partly Paid"; }, ["no", "date", "proj", "cust", "amt", "paid", "bal", "next", "pdf"], function (i) { return U.btn("i-pay", i.id, "Update payment", true); }); });
   U.page("invoices.fully-paid", function () { return ilist(function (i) { return i.payment === "Fully Paid"; }, ["no", "date", "proj", "cust", "amt", "paid", "pdf"]); });
@@ -6010,7 +6017,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var WATCH = {
     leads: ["leads", "quotations", "projects"], recce: ["recce", "recce_updates", "leads", "projects"], design: ["designs", "design_updates", "leads", "projects"],
     quotations: ["quotations", "quote_followups", "projects", "leads"], projects: ["projects", "quotations", "jobs", "job_assign", "qc", "dispatches", "wastage"],
-    invoices: ["invoices", "projects", "jobs", "dispatches", "qc", "job_assign"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
+    invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
   };
   function qn(st) { return cnt("quotations", function (q) { return q.status === st; }); }
   function rPend(r) { var d = r.done || {}; return n(r.units) - n(d.completed) - n(d.denied) - n(d.cancel); }
@@ -6053,7 +6060,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       "wastage-master": function () { return cnt("wastage"); }, master: function () { return cnt("projects"); }, canceled: function () { return cnt("projects", function (p) { return p.status === "Canceled"; }); }
     },
     invoices: {
-      "pending-billing": function () { return U.INV ? U.INV.billable().length : 0; },
+      "pending-billing": function () { return U.BILL ? U.BILL.billable().length : 0; }, "pending-charges": function () { return U.BILL ? U.BILL.charges().length : 0; },
+      "proforma-not-sent": function () { return cnt("proformas", function (p) { return p.status === "Not Sent"; }); }, "pending-tally": function () { return cnt("proformas", function (p) { return p.status === "Pending Tally"; }); }, "proforma-master": function () { return cnt("proformas"); },
       "pending-e-way-bill": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && U.INV && U.INV.needsEway(i) && !i.eway_no; }); },
       "not-sent": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && !i.sent; }); }, "invoice-master": function () { return cnt("invoices", function (i) { return i.status !== "Canceled"; }); },
       "not-yet-paid": function () { return cnt("invoices", function (i) { return i.status !== "Canceled" && i.payment === "Not Yet Paid"; }); },
@@ -6337,6 +6345,7 @@ document.addEventListener("keydown", function (e) {
 <link rel="stylesheet" href="assets/work-orders.css?v=20261111unit">
 <script src="assets/work-orders.js?v=20261114x1"></script>
 <script src="assets/requisition.js?v=20261111imsname"></script>
+<script src="assets/proforma.js?v=20261221a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">
 

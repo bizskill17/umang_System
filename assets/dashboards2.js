@@ -21,7 +21,7 @@ var IBY=by(IS);
 function creditDays(cid){var c=U.get(U.m('customers'),cid)||{};var d=Number(c.credit_days);return d>0?d:30;}
 function lastDispatch(pid){return U.by('dispatches','project_id',pid).filter(function(d){return d.project_id===pid;}).map(function(d){return d.date;}).sort().pop()||'';}
 DK.define('invoices',{title:'Invoice Dashboard',eyebrow:'Invoices · billing → e-way bill → send → payment',subline:'payment due date = invoice date + the customer’s credit days (30 if not set)',
- need:['invoices','payments','projects','jobs','dispatches','job_assign','qc','quotations',U.m('firm')],
+ need:['proformas','invoices','payments','projects','jobs','dispatches','job_assign','qc','quotations',U.m('firm')],
  targets:IS.filter(function(s){return s.def;}).map(function(s){return{k:s.k,name:s.name,note:s.note,def:s.def};}),
  sections:[['kpis','Headline numbers','Pending billing, invoiced, received, outstanding, overdue, e-way pending, not sent'],['board','Where invoices are waiting','Projects to bill and invoices at each step, on time or overdue'],['collections','Invoiced and received','Invoiced value against money received, per day, week or month'],['ageing','Receivables ageing','Outstanding by days since the invoice date'],['customers','Top customers by outstanding','Who owes the most'],['followups','Payment follow-ups','Follow-ups due and overdue per person'],['delay','Billing delay','Days from last delivery to the Full invoice'],['actions','Invoices that need action','Overdue billing, e-way bills, sending and payments']],
  filters:function(st){return[{k:'firm',label:'Firm',first:'All firms',opts:U.mact('firm')},{k:'cust',label:'Customer',first:'All customers',opts:U.mact('customers')},{k:'fu',label:'Follow Up By',first:'All people',opts:userOpts()}];},
@@ -29,7 +29,7 @@ DK.define('invoices',{title:'Invoice Dashboard',eyebrow:'Invoices · billing →
   var ok=function(firm,cid){return(!st.firm||firm===st.firm)&&(!st.cust||cid===st.cust);};
   var INV=U.rows('invoices').filter(function(i){var p=proj(i.project_id);return i.status!=='Canceled'&&ok(p.firm_id||i.firm_id,i.customer_id||p.customer_id)&&(!st.fu||i.fu_by===st.fu)&&U.match({q:st.q},[i.no,p.no,cust(i.customer_id||p.customer_id)].join(' '),'');});
   var items=[];
-  U.INV.billable().filter(function(p){return ok(p.firm_id,p.customer_id);}).forEach(function(p){var q=U.get('quotations',p.quotation_id),since=lastDispatch(p.id)||p.date;items.push(wait({kind:'p',p:p,id:p.id,stage:'billing',value:q?n(q.total):0,cust:p.customer_id,ref:p.no},since,IBY.billing.target,'',t));});
+  U.INV.billable().filter(function(p){return ok(p.firm_id,p.customer_id);}).forEach(function(p){var q=U.get('quotations',p.quotation_id),since=lastDispatch(p.id)||p.date;items.push(wait({kind:'p',p:p,id:p.id,stage:'billing',value:U.BILL?U.BILL.toBill(p.id):q?n(q.total):0,cust:p.customer_id,ref:p.no},since,IBY.billing.target,'',t));});
   INV.forEach(function(i){var b=U.INV.bal(i),cid=i.customer_id||proj(i.project_id).customer_id,due=DK.addDays(i.date,creditDays(cid)),base={kind:'i',i:i,id:i.id,value:b>0?b:n(i.after),cust:cid,ref:i.no,due:due,bal:b};
    if(U.INV.needsEway(i)&&!i.eway_no)items.push(wait(Object.assign({stage:'eway'},base),i.date,IBY.eway.target,'',t));
    else if(!i.sent)items.push(wait(Object.assign({stage:'notsent'},base),i.date,IBY.notsent.target,'',t));
@@ -37,7 +37,7 @@ DK.define('invoices',{title:'Invoice Dashboard',eyebrow:'Invoices · billing →
   var OPEN=INV.filter(function(i){return U.INV.bal(i)>0;}),PAY=U.rows('payments').filter(function(p){var i=U.get('invoices',p.invoice_id);return i&&INV.indexOf(i)>=0;});
   var inv=INV.filter(function(i){return ctx.inP(i.date);}),invPrev=INV.filter(function(i){return ctx.inPrev(i.date);}),rec=PAY.filter(function(p){return ctx.inP(p.date);}),od=items.filter(function(x){return x.kind==='i'&&(x.stage==='unpaid'||x.stage==='partly')&&x.late;});
   var ids=function(a){return a.map(function(x){return x.id;});},of=function(k){return items.filter(function(x){return x.stage===k;});},bal=function(a){return DK.sum(a,function(i){return U.INV.bal(i);});};
-  if(on('kpis'))h+=DK.tiles([DK.tile('invoices','Pending billing',of('billing').length,S(DK.sum(of('billing'),function(x){return x.value;}))+' quoted','pending-billing'),
+  if(on('kpis'))h+=DK.tiles([DK.tile('invoices','Pending billing',of('billing').length,S(DK.sum(of('billing'),function(x){return x.value;}))+' to bill','pending-billing'),
    DK.tile('invoices','Invoiced',S(DK.sum(inv,function(i){return i.after;})),DK.delta(DK.sum(inv,function(i){return i.after;}),DK.sum(invPrev,function(i){return i.after;}),ctx.R,PL(inv.length,'invoice')),'invoice-master',ids(inv)),
    DK.tile('invoices','Received',S(DK.sum(rec,function(p){return p.amount;})),PL(rec.length,'payment')+' recorded','invoice-master'),
    DK.tile('invoices','Outstanding',S(bal(OPEN)),PL(OPEN.length,'invoice')+' with a balance','invoice-master',ids(OPEN)),

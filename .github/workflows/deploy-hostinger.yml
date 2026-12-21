@@ -59,6 +59,7 @@ jobs:
           php -l api/index.php
           php -l api/vendor-finance.php
           php -l api/messaging.php
+          php -l api/proforma.php
           php -l config/database.example.php
           node tests/check-js.cjs
           node tests/adapter_test.cjs
@@ -72,7 +73,7 @@ jobs:
           python3 -m pip install --quiet cryptography
           python3 tests/automigrate_backend_test.py
       - name: Test application workflows in Chromium
-        timeout-minutes: 3
+        timeout-minutes: 5
         env:
           UMANG_NODE_MODULES: ${{ runner.temp }}/umang-ui/node_modules
         run: |
@@ -88,6 +89,7 @@ jobs:
           node tests/quotation_mode_test.cjs
           node tests/quotation_revise_test.cjs
           node tests/job_types_test.cjs
+          node tests/proforma_test.cjs
           node tests/migration_ui_test.cjs
           node tests/pager_test.cjs
           node tests/datefmt_test.cjs
