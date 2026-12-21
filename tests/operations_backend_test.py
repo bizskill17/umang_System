@@ -87,6 +87,13 @@ def main():
                 update('quotations','qr',{'items':items+[dict(chg,rate='1',chk='ok')]},400)
                 update('quotations','qr',{'items':items+[dict(chg,chk='ok',chk_by='u1')]})
                 update('quotations','qr',{'total':100,'items':items},400)
+                # The steps nobody asked for go away once: unused ones are removed, a used one stays inactive.
+                steps=lambda:{r['id']:r['data'].get('status') for r in c.call('list&path=masters/job-steps/rows')['docs']}
+                assert set(steps())=={'step-printing','step-laser','step-fabrication','step-cutting'}
+                for n in ['Lamination','Painting','LED Wiring']:put('masters/job-steps/rows','step-'+n.lower().replace(' ','-'),{'name':n,'status':'Active'})
+                put('job_assign','ap',{'job_id':'jr','stage':'Painting'})
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='job-steps-v2'");db.commit();db.close()
+                left=steps();assert len(left)==5 and left['step-painting']=='Inactive' and left['step-printing']=='Active',left
                 # The quotations team creates projects without Projects department access.
                 import hashlib
                 salt='0123456789abcdef0123456789abcdef';password='EmployeePassword123'

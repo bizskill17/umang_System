@@ -430,12 +430,24 @@ function seedJobSteps(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='job-steps-v1'")->fetchColumn()) return;
     $t = gmdate('Y-m-d\TH:i:s\Z');
     txBegin();
-    if (!query("SELECT 1 FROM umang_documents WHERE collection_path='masters/job-steps/rows' LIMIT 1")->fetchColumn()) foreach (['Printing','Laser','Fabrication','Cutting','Lamination','Painting','LED Wiring'] as $i => $name)
+    if (!query("SELECT 1 FROM umang_documents WHERE collection_path='masters/job-steps/rows' LIMIT 1")->fetchColumn()) foreach (['Printing','Laser','Fabrication','Cutting'] as $i => $name)
         query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['masters/job-steps/rows', 'step-' . stepSlug($name), json_encode(['name' => $name, 'order' => ($i + 1) * 10, 'status' => 'Active', 'createdAt' => $t, 'updatedAt' => $t], JSON_UNESCAPED_UNICODE)]);
     query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','job-steps-v1','{}')");
     txCommit();
 }
-if ($user) { try { seedJobSteps(); } catch (Throwable $e) { if (function_exists('txRollback')) { try { txRollback(); } catch (Throwable $e2) {} } } }
+// Once only: three steps that were added with the Steps master but not asked for. One that is already used stays, inactive.
+function dropExtraSteps(): void {
+    if (document('_migrations', 'job-steps-v2')) return;
+    txBegin();
+    foreach (['Lamination', 'Painting', 'LED Wiring'] as $name) {
+        $id = 'step-' . stepSlug($name); $s = document('masters/job-steps/rows', $id, true); if (!$s) continue;
+        if (query("SELECT 1 FROM umang_documents WHERE collection_path IN ('jobs','job_templates','job_assign') AND body LIKE ? LIMIT 1", ['%"' . $name . '"%'])->fetchColumn()) { $s['status'] = 'Inactive'; query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['masters/job-steps/rows', $id, json_encode($s, JSON_UNESCAPED_UNICODE)]); }
+        else query("DELETE FROM umang_documents WHERE collection_path='masters/job-steps/rows' AND id=?", [$id]);
+    }
+    query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','job-steps-v2','{}')");
+    txCommit();
+}
+if ($user) { try { seedJobSteps(); dropExtraSteps(); } catch (Throwable $e) { if (function_exists('txRollback')) { try { txRollback(); } catch (Throwable $e2) {} } } }
 function seedComplaintTypes(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='complaint-types-v1'")->fetchColumn()) return;
     $have = [];

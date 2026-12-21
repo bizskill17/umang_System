@@ -496,7 +496,7 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .qi-tag { background: #ede9fe; color: #5b21b6; }
 .ji-type-production { background: #dbeafe; color: #1e40af; }
 .ji-type-readymade { background: #ffedd5; color: #9a3412; }
-.ji-table .qc-type { min-width: 130px; }
+.qi-table .qc-type { min-width: 130px; }
 .ji-table .ji-stg[hidden] { display: none; }
 .pf-pct { display: inline-flex; gap: 6px; align-items: center; }
 .pf-pct input { width: 70px; min-height: 34px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 8px; }
@@ -1302,7 +1302,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["m-items", "Items", "Items and particulars used in quotations and jobs.", 1],
       ["m-uom", "UOM", "Units of measure. Foot, Inch, cm and Metre are fixed for area.", 1],
       ["m-gst", "GST %", "GST rates used on quotation items.", 1],
-      ["m-job-steps", "Job Steps", "Production steps such as Printing, Painting or LED Wiring. A new step gets its own Assign, Pending and Master pages.", 1],
+      ["m-job-steps", "Job Steps", "Production steps such as Printing, Laser, Fabrication and Cutting. A new step gets its own Assign, Pending and Master pages.", 1],
       ["m-machines", "Machines", "Machines, each linked to the step it does.", 1],
       ["m-vendors", "Vendors", "Outside vendors for recce, design, production and delivery.", 1],
       ["m-materials", "Materials", "Materials issued to vendors, with unit and default rate.", 1],
@@ -4247,24 +4247,35 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return '<td class="qc-act"><button type="button" class="qi-del" data-a="q-del-row" data-id="' + i + '" title="Remove item" aria-label="Remove item ' + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-2 6h10l-1 11H8L7 9Zm3 2v7h2v-7h-2Zm4 0v7h2v-7h-2Z"/></svg></button></td>';
   }
   U.act("q-basis", function () { U.render(); });
-  U.act("q-add-charge", function () { U.render(); var st = P.forms["quotations.add"]; st.v.items = (st.v.items || []).concat([{ kind: "charge", basis: "lump", qty: "1" }]); U.paint(); });
+  /* Type of a line: Production or Readymade is carried into the job (kept as "make"); a Charge is only billed. */
+  var QTYPES = ["Production", "Readymade", "Charge"];
+  function lineType(it) { return isCharge(it) ? "Charge" : it.make === "Readymade" ? "Readymade" : "Production"; }
+  function setLineType(it, t) {
+    if ((t === "Charge") !== isCharge(it)) { // products and charges have their own item lists, so the item is chosen again
+      it.item_id = ""; it.width = it.height = ""; it.uom = ""; it.photo = null; delete it.__photo; delete it.kind; delete it.basis;
+      if (t === "Charge") { it.kind = "charge"; it.basis = "lump"; it.qty = "1"; } else it.qty = "";
+    }
+    if (t === "Charge") delete it.make; else it.make = t;
+    return it;
+  }
+  function typeCell(it, i) { var t = lineType(it); return '<td class="qc-type"><select name="qi_type_' + i + '" aria-label="Type for item ' + (i + 1) + '" data-onchange="q-basis">' + QTYPES.map(function (x) { return "<option" + (x === t ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></td>"; }
   function itemsHtml(v) {
     if (v.mode === "upload") return '<p class="mf-hint">Uploaded quotation: no item lines. Jobs for this quotation pick their items from the Items master.</p>';
     var items = v.items && v.items.length ? v.items : [{}];
     var opts = {}; ["uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
-    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><button type="button" class="mv-btn ghost sm" data-a="q-add-charge">＋ Add Charge</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
-    h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
+    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
+    h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Type <span class="req">*</span></th><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
       var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], k === "item_id" ? selOpts(k, it) : opts[k] || []) + "</td>"; };
       if (isCharge(it)) {
         var L = lump(it);
-        h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + cell("item_id") + '<td><span class="qi-tag">Charge</span></td>' + cell("description") +
+        h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + '<td class="qc-out">—</td>' + cell("description") +
           '<td colspan="2"><select name="qi_basis_' + i + '" aria-label="Charged by for item ' + (i + 1) + '" data-onchange="q-basis"><option value="lump"' + (L ? " selected" : "") + '>Lumpsum</option><option value="qty"' + (L ? "" : " selected") + ">By quantity</option></select></td>" +
           (L ? '<td class="qc-out" colspan="2">Lumpsum</td>' : cell("qty") + cell("uom")) + '<td class="qc-out">—</td>' + cell("rate") +
           '<td class="qc-out"><output id="qo_base_' + i + '">' + U.num(c.base) + "</output></td>" + cell("gst_pct") + '<td class="qc-out"><output id="qo_gst_' + i + '">' + U.num(c.gst) + '</output></td><td class="qc-out"><output id="qo_amt_' + i + '"><b>' + U.num(c.amount) + "</b></output></td>" + delCell(i, items.length) + "</tr>"; return;
       }
-      h += '<tr class="qi-tr" data-i="' + i + '">' + cell("item_id") + quotePhotoHtml(it, i) + cell("description") + cell("width") + cell("height") + cell("qty") + cell("uom") +
+      h += '<tr class="qi-tr" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + quotePhotoHtml(it, i) + cell("description") + cell("width") + cell("height") + cell("qty") + cell("uom") +
         '<td class="qc-out"><output id="qo_area_' + i + '">' + (c.area === "" ? "—" : U.num(c.area)) + "</output></td>" + cell("rate") +
         '<td class="qc-out"><output id="qo_base_' + i + '">' + U.num(c.base) + "</output></td>" + cell("gst_pct") +
         '<td class="qc-out"><output id="qo_gst_' + i + '">' + U.num(c.gst) + '</output></td><td class="qc-out"><output id="qo_amt_' + i + '"><b>' + U.num(c.amount) + "</b></output></td>" +
@@ -4279,7 +4290,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function readItems(fm, v) {
     if (v.mode === "upload" || !fm.querySelector("#qi-wrap")) return;
     var rows = fm.querySelectorAll(".qi-tr"), items = [];
-    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) it.__photo = ph.files[0]; items.push(it); });
+    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) it.__photo = ph.files[0]; var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
     v.items = items; var ro = fm.elements.qt_round_off; v.round_off = ro ? String(ro.value).trim() : "";
     var tm = fm.elements.qt_terms; if (tm) v.terms = String(tm.value);
   }
@@ -4319,7 +4330,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if (!qty || isNaN(Number(qty)) || Number(qty) <= 0) { errors.push("Row " + (i + 2) + ": invalid Quantity."); continue; }
           var found = U.mact("items").find(function (x) { return String(x.name).toLowerCase() === name.toLowerCase(); });
           if (!found) found = await U.add(U.m("items"), {name: name, status: "Active"});
-          items.push({item_id: found.id, width: row[1] || "", height: row[2] || "", qty: qty, uom: unit});
+          items.push(Object.assign({item_id: found.id, width: row[1] || "", height: row[2] || "", qty: qty, uom: unit}, chargeItem(found) ? {kind: "charge", basis: "qty", width: "", height: ""} : {make: "Production"}));
           added++;
         }
         st.v.items = items; U.paint(); U.flash(added + " quotation item(s) imported." + (errors.length ? " " + errors.join(" ") : ""));
@@ -4471,7 +4482,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     h += '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>#</th><th>Item</th><th>Location</th><th>Size</th><th class="numcell">Qty</th><th class="numcell">Area</th><th class="numcell">Rate</th><th class="numcell">Disc %</th><th class="numcell">GST %</th><th class="numcell">Amount</th></tr></thead><tbody>';
     (q.items || []).forEach(function (it, i) {
-      h += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? "<br>" + esc(it.description) : "") + "</td><td>" + esc(it.location) + "</td><td class='nowrap'>" + (it.width ? esc(it.width + " × " + it.height) : "") + "</td><td class='numcell'>" + esc(U.qtyText(it)) + (it.chk === "pending" ? '<br><span class="late">To be checked</span>' : "") + "</td><td class='numcell'>" + (it.area === "" || it.area == null ? "" : U.num(it.area)) + "</td><td class='numcell'>" + U.num(it.rate) + "</td><td class='numcell'>" + esc(it.disc_pct) + "</td><td class='numcell'>" + esc(it.gst_pct) + "</td><td class='numcell'>" + money(it.amount) + "</td></tr>";
+      h += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? "<br>" + esc(it.description) : "") + (isCharge(it) || it.make ? '<br><span class="dim">' + lineType(it) + "</span>" : "") + "</td><td>" + esc(it.location) + "</td><td class='nowrap'>" + (it.width ? esc(it.width + " × " + it.height) : "") + "</td><td class='numcell'>" + esc(U.qtyText(it)) + (it.chk === "pending" ? '<br><span class="late">To be checked</span>' : "") + "</td><td class='numcell'>" + (it.area === "" || it.area == null ? "" : U.num(it.area)) + "</td><td class='numcell'>" + U.num(it.rate) + "</td><td class='numcell'>" + esc(it.disc_pct) + "</td><td class='numcell'>" + esc(it.gst_pct) + "</td><td class='numcell'>" + money(it.amount) + "</td></tr>";
     });
     h += "</tbody></table></div>";
     h += '<div class="qi-totals view"><div><span>Amount</span><b>' + money(q.subtotal) + "</b></div><div><span>Discount</span><b>" + money(q.discount) + "</b></div><div><span>GST</span><b>" + money(q.gst) + "</b></div><div><span>Round Off</span><b>" + money(q.round_off) + '</b></div><div class="grand"><span>Total after GST</span><b>' + money(q.total) + "</b></div></div>";
@@ -5270,7 +5281,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (U.isCharge(it)) return; // charges are billed, not made
       var src = q.id + ":" + U.qKey(it, i), done = 0;
       liveJobs().forEach(function (j) { if (j.id === exclJ) return; (j.items || []).forEach(function (x) { if (x.src === src) done += n(x.qty); }); });
-      out2.push({ src: src, qno: q.no, item_id: it.item_id, description: it.description || "", location: it.location || "", width: it.width || "", height: it.height || "", uom: it.uom || "", qq: n(it.qty), done: q3(done), max: q3(n(it.qty) - done), qty: q3(Math.max(0, n(it.qty) - done)), on: n(it.qty) - done > 0, steps: {} });
+      out2.push({ make: it.make || "", src: src, qno: q.no, item_id: it.item_id, description: it.description || "", location: it.location || "", width: it.width || "", height: it.height || "", uom: it.uom || "", qq: n(it.qty), done: q3(done), max: q3(n(it.qty) - done), qty: q3(Math.max(0, n(it.qty) - done)), on: n(it.qty) - done > 0, steps: {} });
     }); });
     return out2;
   }
@@ -5285,11 +5296,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function partBlank() { return { name: "", per: "1", note: "", steps: {} }; }
   /* A Production row always has its parts: from the item's template when there is one, else one empty part. */
   function fillParts(it) { if (it.type !== "Production" || (it.parts && it.parts.length)) return; var t = tplOf(it.item_id); it.parts = t ? tplParts(t) : [partBlank()]; it._tpl = !!t; }
-  function jiLines(v) { var key = v.project_id + "|" + (v.quotation_id || ""); if (v._jp !== key) { v._lines = v.quotation_id || !projQuotes(v.project_id).length ? quoteLines(v.project_id, v.quotation_id, v._id) : []; v._jp = key; v.jitems = v._lines.filter(function (l) { return l.max > 0; }).map(function (l) { return Object.assign({}, l, { qty: "", type: tplOf(l.item_id) ? "Production" : "" }); }); if (!v.jitems.length) v.jitems = [jiBlank()]; } return v._lines; }
+  function jiLines(v) { var key = v.project_id + "|" + (v.quotation_id || ""); if (v._jp !== key) { v._lines = v.quotation_id || !projQuotes(v.project_id).length ? quoteLines(v.project_id, v.quotation_id, v._id) : []; v._jp = key; v.jitems = v._lines.filter(function (l) { return l.max > 0; }).map(function (l) { return Object.assign({}, l, { qty: "", type: l.make || (tplOf(l.item_id) ? "Production" : "") }); }); if (!v.jitems.length) v.jitems = [jiBlank()]; } return v._lines; }
   function jiApplySrc(it, val, lines) {
     if (val === it._sel) return it;
     var l = lines.find(function (x) { return x.src === val; }), item = l ? l.item_id : val.indexOf("I:") === 0 ? val.slice(2) : "", tp = tplOf(item);
-    var keep = { type: it.type || (tp ? "Production" : ""), parts: tp || it._tpl ? null : it.parts, lid: it.lid, _sel: val };
+    var keep = { type: (l && l.make) || it.type || (tp ? "Production" : ""), parts: tp || it._tpl ? null : it.parts, lid: it.lid, _sel: val };
     if (l) return Object.assign({}, l, { on: true, qty: "", location: l.location || it.location }, keep);
     return Object.assign(jiBlank(), item ? { item_id: item, location: it.location, uom: it.uom } : {}, keep);
   }
