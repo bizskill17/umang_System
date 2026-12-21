@@ -51,6 +51,18 @@ def main():
                 update('quotations','q1',{'status':'Approved'})
                 put('projects','p1',{'quotation_id':'q1','status':'In Progress'})
                 put('projects','p2',{'quotation_id':'q1','status':'In Progress'},400)
+                # The project number is written on the locked quotation in the same save; client and lead stay locked.
+                put('quotations','qk',{'status':'Approved','lead_id':'l1','customer_id':'c1','source_locked':True})
+                update('quotations','qk',{'project_id':'zz'},400)
+                put('projects','pk',{'quotation_id':'qk','status':'In Progress'})
+                qk=c.call('get&path=quotations&id=qk')['data'];assert qk['project_id']=='pk' and qk['source_locked'] and qk['customer_id']=='c1'
+                update('quotations','qk',{'project_id':'pk','remarks':'ok'});update('quotations','qk',{'project_id':'p1'},400);update('quotations','qk',{'lead_id':'other'},400)
+                put('projects','pk2',{'quotation_id':'qk','status':'In Progress'},400)
+                # A project saved before this fix gets its number on the quotation once, by itself.
+                import sqlite3
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);old=json.loads(db.execute("SELECT body FROM umang_documents WHERE collection_path='quotations' AND id='qk'").fetchone()[0]);old['project_id']=''
+                db.execute("UPDATE umang_documents SET body=? WHERE collection_path='quotations' AND id='qk'",[json.dumps(old)]);db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='quotation-link-v1'");db.commit();db.close()
+                qk=c.call('get&path=quotations&id=qk')['data'];assert qk['project_id']=='pk' and qk['remarks']=='ok'
                 # An approved quotation changes only by going back to checking; lines in jobs are protected; new jobs wait.
                 line=lambda i,q,**k:dict({'item_id':i,'qty':q,'uom':'Nos','width':'','height':''},**k)
                 put('quotations','qr',{'status':'Approved','customer_id':'c1','total':100,'items':[line('a','5'),line('b','10')]})

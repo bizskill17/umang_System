@@ -96,6 +96,7 @@ jobs:
           node tests/parts_test.cjs
           node tests/vendors_test.cjs
           node tests/returns_test.cjs
+          node tests/live_fixes_test.cjs
           node tests/migration_ui_test.cjs
           node tests/pager_test.cjs
           node tests/datefmt_test.cjs

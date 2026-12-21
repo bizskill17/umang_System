@@ -399,6 +399,14 @@ function seedStores(): void {
     query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','stores-v1','{}')");
     txCommit();
 }
+// Once only: projects made before the server wrote the link get their number on the quotation.
+if ($user && !document('_migrations', 'quotation-link-v1')) {
+    txBegin();
+    try {
+        foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='projects'")->fetchAll(PDO::FETCH_ASSOC) as $r) { $p = json_decode($r['body'], true); if (!empty($p['quotation_id']) && ($p['status'] ?? '') !== 'Canceled') linkQuotation($r['id'], $p); }
+        query('INSERT IGNORE INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['_migrations', 'quotation-link-v1', '{}']); txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang quotation link: ' . get_class($e)); }
+}
 require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
@@ -546,6 +554,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'quotations' && ($body['status'] ?? '') === 'Pending Approval' && ($old['status'] ?? '') !== 'Pending Approval') requireScreenshot($body['sent']['proof'] ?? null);
     if (in_array($path, ['recce','designs','quotations'], true)) {
         if (!empty($old['source_locked'])) {
+            if ($path === 'quotations' && empty($old['project_id']) && !empty($body['project_id']) && ((document('projects', (string)$body['project_id']) ?? [])['quotation_id'] ?? '') === $id) $old['project_id'] = $body['project_id']; // its own project, made from this quotation
             foreach (['lead_id','project_id','customer_id'] as $key) if (($body[$key] ?? '') !== ($old[$key] ?? '')) businessError('The inherited source and customer cannot be changed.');
             if ($path === 'quotations') foreach (['firm_id','sales_person'] as $key) if (!empty($old[$key]) && ($body[$key] ?? '') !== $old[$key]) businessError('Inherited firm and sales person cannot be changed.');
             $body['source_locked'] = true;
@@ -647,6 +656,13 @@ function quotationInJobs(string $id, array $body, array $old): void {
         if ((float)($now[$key]['qty'] ?? 0) < $qty - 1e-6) businessError('The quantity can\'t be less than what is already in jobs.');
     }
 }
+// The project number is written on its quotation together with the project: both are saved, or neither.
+function linkQuotation(string $id, array $p): void {
+    $qid = (string)($p['quotation_id'] ?? ''); $q = $qid === '' ? null : document('quotations', $qid, true);
+    if (!$q || !empty($q['project_id'])) return;
+    $q['project_id'] = $id;
+    query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['quotations', $qid, json_encode($q, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+}
 function requireScreenshot(mixed $file): void {
     if (!is_array($file) || empty($file['id'])) businessError('Upload the sending screenshot.');
     $stored = query('SELECT mime FROM umang_files WHERE id=?', [(string)$file['id']])->fetchColumn();
@@ -693,6 +709,7 @@ if ($action === 'delete') {
     }
     if ($path === 'counters' && (!isset($body['next']) || !is_int($body['next']) || $body['next'] < (int)($old['next'] ?? 1))) { txRollback(); reject('Invalid counter value.'); }
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$path, $id, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+    if ($path === 'projects') linkQuotation($id, $body);
     if ($path === 'counters') query('UPDATE umang_leases SET expires_at=0 WHERE lease_key=?', [$path . '/' . $id]);
 }
 txCommit();

@@ -95,8 +95,8 @@
     U.need(['customer-category','customer-subcategory','city','state'].map(U.m));
     U.modal({title:'Add Customer', fields:[
       {k:'name',label:'Customer Name',type:'text',req:1},
-      {k:'category_id',label:'Category',type:'select',req:1,opts:function () {return U.mact('customer-category');}},
-      {k:'subcategory_id',label:'Subcategory',type:'select',req:1,opts:function () {return U.mact('customer-subcategory');}},
+      {k:'category_id',label:'Category',type:'select',req:1,live:1,opts:function () {return U.mact('customer-category');}},
+      {k:'subcategory_id',label:'Subcategory',type:'select',req:1,opts:function (v) {return U.mact('customer-subcategory').filter(function(x){return !(x.category_ids||[]).length||x.category_ids.indexOf(v.category_id)!==-1;});}},
       {k:'state_id',label:'State',type:'select',req:1,live:1,opts:function () {return U.mact('state');}},
       {k:'city_id',label:'City',type:'select',req:1,opts:function(v) {return U.mact('city').filter(function(c){return c.state_id === v.state_id;});}},
       {k:'mobile',label:'Mobile',type:'text',req:1},{k:'address',label:'Address',type:'textarea'}

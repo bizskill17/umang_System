@@ -243,7 +243,13 @@ main.wrap { padding-block: 28px 48px; }
 .mv-table td.num { color: var(--muted); font-variant-numeric: tabular-nums; width: 1%; }
 .mv-table td.strong { font-weight: 600; }
 .mv-table td.act { text-align: right; width: 1%; }
+@media (min-width: 900px) { /* the buttons stay in view while a wide list scrolls sideways */
+  .mv-table .act { position: sticky; right: 0; z-index: 1; box-shadow: -8px 0 10px -8px rgba(15, 23, 42, .28); }
+  :where(.mv-table) .act { background: var(--act-bg, var(--surface)); }
+}
 .mv-table .dim { color: var(--muted); }
+.mv-nomatch > span { display: inline-block; position: sticky; left: 24px; }
+.mv-table:has(.mv-nomatch) .mv-nomatch { text-align: left; }
 .mv-nomatch { text-align: center; color: var(--muted); padding: 24px !important; }
 .pill { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; }
 .pill.on { background: var(--t); color: var(--c); }
@@ -323,6 +329,7 @@ main.wrap { padding-block: 28px 48px; }
 .sticky-act { position: sticky; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 10px; align-items: center; box-shadow: 0 6px 18px var(--shadow); }
 tr.fu-overdue td { background: var(--row-red); }
 tr.fu-due td { background: var(--row-amber); }
+tr.fu-fresh td, .fu-key .k.fresh { background: color-mix(in srgb, #3b82f6 16%, var(--surface)); }
 tr.fu-done td { background: var(--row-green); }
 .fu-key { margin: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; font-size: 12px; color: var(--muted); }
 .fu-key .k { display: inline-block; width: 14px; height: 14px; border-radius: 4px; border: 1px solid var(--border); margin-right: -8px; vertical-align: -2px; }
@@ -860,6 +867,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 /* ---------- Lead row actions + details ---------- */
 .click-row { cursor: pointer; }
 .click-row:hover td { background: color-mix(in srgb, var(--c) 7%, transparent); }
+.click-row:hover td.act { background: color-mix(in srgb, var(--c) 7%, var(--surface)); }
 .link-no { all: unset; cursor: pointer; font-weight: 700; white-space: nowrap; color: var(--c); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: color-mix(in srgb, var(--c) 40%, transparent); }
 .link-no:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; border-radius: 4px; }
 .ico-acts { display: inline-flex; gap: 6px; flex-wrap: nowrap; }
@@ -1690,7 +1698,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     ], cols: ["logo", "name", "short_name", "gst"], noStatus: 1 },
     "m-customers": { coll: "customers", one: "Customer", many: "Customers", fields: [
       ["name", "Customer Name", "text", 1], ["category_id", "Category Name", "select", 1, { of: "customer-category", quickAdd: true }],
-      ["subcategory_ids", "Sub-Category Name", "multi", 1, { of: "customer-subcategory" }], ["address", "Address", "textarea"],
+      ["subcategory_ids", "Sub-Category Name", "multi", 1, { of: "customer-subcategory", inCat: "category_id" }], ["address", "Address", "textarea"],
       ["state_id", "State Name", "select", 0, { of: "state" }], ["city_id", "City Name", "cityselect", 1],
       ["gstin_uin", "GSTIN/UIN", "gstin"], ["pan_no", "PAN No.", "pan"], ["mobile", "Mobile", "mobile", 1], ["email_id", "Email ID", "email"],
       ["contacts", "Contact Persons", "contacts"], ["credit_days", "Credit Days", "number", 0, { hint: "Days the customer gets to pay an invoice. Leave blank for 30." }]
@@ -1698,7 +1706,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     "m-state": { coll: "state", one: "State", many: "States", fields: [["name", "State Name", "text", 1]], cols: ["name"] },
     "m-city": { coll: "city", one: "City", many: "Cities", fields: [["state_id", "State Name", "select", 1, { of: "state" }], ["name", "City Name", "text", 1, { uniqueWith: "state_id" }]], cols: ["name", "state_id"] },
     "m-customer-category": { coll: "customer-category", one: "Customer Category", many: "Customer Categories", fields: [["name", "Category Name", "text", 1]], cols: ["name"] },
-    "m-customer-subcategory": { coll: "customer-subcategory", one: "Customer Sub-Category", many: "Customer Sub-Categories", fields: [["name", "Sub-Category Name", "text", 1]], cols: ["name"] },
+    "m-customer-subcategory": { coll: "customer-subcategory", one: "Customer Sub-Category", many: "Customer Sub-Categories", fields: [["name", "Sub-Category Name", "text", 1], ["category_ids", "Customer Categories", "multi", 0, { of: "customer-category", hint: "It is offered only for these customer categories. Leave blank to offer it for every category." }]], cols: ["name"] },
     "m-lead-category": { coll: "lead-category", one: "Lead Category", many: "Lead Categories", fields: [["name", "Lead Category", "text", 1]], cols: ["name"] },
     "m-lead-subcategory": { coll: "lead-subcategory", one: "Lead Sub-Category", many: "Lead Sub-Categories", fields: [["lead_category_id", "Lead Category", "select", 1, { of: "lead-category" }], ["name", "Lead Sub-Category Name", "text", 1, { uniqueWith: "lead_category_id" }]], cols: ["name", "lead_category_id"] },
     "m-lead-sources": { coll: "lead-sources", one: "Lead Source", many: "Lead Sources", fields: [["name", "Lead Source", "text", 1]], cols: ["name"] },
@@ -1871,6 +1879,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     if (t === "multi") {
       var sel = Array.isArray(val) ? val : [], list = active(o.of);
+      if (o.inCat) list = list.filter(function (x) { return sel.indexOf(x.id) !== -1 || subcatFits(x, vals && vals[o.inCat]); });
       var names = list.filter(function (x) { return sel.indexOf(x.id) !== -1; }).map(function (x) { return x.name; });
       h = '<div class="field wide"><span class="mf-legend" id="' + id + '-l">' + esc(f[1]) + (f[3] ? ' <span class="req" aria-hidden="true">*</span>' : '') + '</span><div class="ms' + (msOpen === f[0] ? " open" : "") + '" data-ms="' + f[0] + '">';
       h += '<button type="button" class="ms-btn" id="' + id + '" aria-haspopup="true" aria-expanded="' + (msOpen === f[0]) + '" aria-labelledby="' + id + '-l ' + id + '-v"><span class="ms-val' + (names.length ? "" : " ph") + '" id="' + id + '-v">' + esc(names.length ? names.join(", ") : "Select " + f[1].toLowerCase()) + '</span><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>';
@@ -1878,7 +1887,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (list.length > 0) h += '<input type="search" class="ms-search" placeholder="Search\u2026" aria-label="Search ' + esc(f[1].toLowerCase()) + '" autocomplete="off">';
       if (!list.length) h += '<span class="mf-empty">No ' + esc(MASTERS[COLL_TO_KEY[o.of]].many.toLowerCase()) + " yet. Add them in Master Data first.</span>";
       list.forEach(function (x) { h += '<label class="ms-opt"><input type="checkbox" name="' + f[0] + '" value="' + esc(x.id) + '"' + (sel.indexOf(x.id) !== -1 ? " checked" : "") + "><span>" + esc(x.name) + "</span></label>"; });
-      return h + "</div></div>" + err + "</div>";
+      return h + "</div></div>" + (o.inCat ? "" : hint) + err + "</div>";
     }
     if (t === "contacts") {
       var cs = Array.isArray(val) && val.length ? val : [];
@@ -1998,6 +2007,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return h;
   }
 
+  // A customer sub-category fits a category when it is linked to it, or linked to none.
+  function subcatFits(x, cat) { return !(x.category_ids || []).length || x.category_ids.indexOf(cat) !== -1; }
   function readForm(def) {
     var form = document.getElementById("mv-form"), vals = Object.assign({}, editing.vals);
     def.fields.forEach(function (f) {
@@ -2189,6 +2200,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   box.addEventListener("change", function (e) {
     if (e.target.id === "mv-status") { statusF = e.target.value; rerender(); return; }
     if (e.target.hasAttribute("data-cf")) { colF[e.target.getAttribute("data-cf")] = e.target.value; rerender(); var x = document.getElementById(e.target.id + "-ss"); if (x) x.focus(); return; }
+    if (e.target.id === "mf-category_id" && cur === "m-customers" && editing) { var cv = readForm(MASTERS[cur]); cv.subcategory_ids = (cv.subcategory_ids || []).filter(function (id) { var x = rows("customer-subcategory").find(function (y) { return y.id === id; }); return x && subcatFits(x, cv.category_id); }); editing.vals = cv; render(); var ce = document.getElementById("mf-category_id-ss") || document.getElementById("mf-category_id"); if (ce) ce.focus(); return; }
     if (e.target.id === "mf-state_id" && cur && editing) { var v = readForm(MASTERS[cur]); v.city_id = ""; editing.vals = v; render(); var s = document.getElementById("mf-state_id"); if (s) s.focus(); }
   });
 
@@ -2278,6 +2290,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function fuState(l) {
     var f = l.last_fu || {}, t = today();
     if (f.date === t && !f.auto) return "done";
+    if (f.auto && !f.next_date) return "fresh";
     if (!f.next_date || f.next_date < t) return "overdue";
     return f.next_date === t ? "due" : "upcoming";
   }
@@ -2362,12 +2375,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       return [l.lead_no, nm("customers", l.customer_id), nm("firm", l.firm_id), l.remarks, nm("lead-category", l.lead_category_id), (l.last_fu || {}).remarks].join(" ").toLowerCase().indexOf(q) !== -1;
     });
   }
-  function fuMatch(l) { var s = fuState(l); return s === "upcoming" ? "Upcoming" : s === "due" ? "Due" : s === "overdue" ? "Over Due" : "Done Today"; }
+  function fuMatch(l) { var s = fuState(l); return s === "upcoming" ? "Upcoming" : s === "due" ? "Due" : s === "fresh" ? "New" : s === "overdue" ? "Over Due" : "Done Today"; }
   function table(cols, list, rowCls, noPage) {
     var h = '<div class="mv-table-wrap"><table class="mv-table lead-table"><thead><tr>';
     cols.forEach(function (c) { h += '<th scope="col"' + (c[2] ? ' class="' + c[2] + '"' : "") + ">" + c[0] + "</th>"; });
     h += "</tr></thead><tbody>";
-    if (!list.length) h += '<tr><td colspan="' + cols.length + '" class="mv-nomatch">No leads match.</td></tr>';
+    if (!list.length) h += '<tr><td colspan="' + cols.length + '" class="mv-nomatch"><span>No leads match.</span></td></tr>';
     var PG = window.UmangPager, pg = null, off = 0, all = list;
     if (!noPage && PG && PG.slice && list.length <= PG.min) PG.slice("lead:" + (page || ""), (ui._tblIdx = (ui._tblIdx || 0) + 1), list.length, JSON.stringify(ui.f));
     if (!noPage && PG && PG.slice && list.length > PG.min) { var fk = "lead:" + (page || "") + ":" + ((ui._tblIdx || 0) + 1); pg = PG.slice("lead:" + (page || ""), (ui._tblIdx = (ui._tblIdx || 0) + 1), list.length, JSON.stringify(ui.f), function () { render(); }); off = pg.a; PG.full[fk] = function () { return table(cols, all, rowCls, true); }; list = list.slice(pg.a, pg.b); h = h.replace('<table class="mv-table lead-table">', '<table class="mv-table lead-table" data-pgd="1" data-pgfull="' + fk + '">'); }
@@ -2854,7 +2867,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var h = '<div class="mv-table-wrap"><table class="mv-table lead-table grp-table" data-pgd="1" data-pgfull="lgrp:' + kind + '"><thead><tr>';
     cols.forEach(function (c) { h += '<th scope="col"' + (c[2] ? ' class="' + c[2] + '"' : "") + ">" + c[0] + "</th>"; });
     h += "</tr></thead><tbody>";
-    if (!groups.length) h += '<tr><td colspan="' + n + '" class="mv-nomatch">No leads match.</td></tr>';
+    if (!groups.length) h += '<tr><td colspan="' + n + '" class="mv-nomatch"><span>No leads match.</span></td></tr>';
     var i = 0;
     groups.forEach(function (gr, gi) {
       var open = ui.gopen[gr.k] != null ? ui.gopen[gr.k] : gi < 3, show = ui.gshow[gr.k] || 25;
@@ -2958,10 +2971,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   function pFollowUps() {
     var base = (leads || []).filter(function (l) { return isActive(l) && l.assigned_to && l.last_fu && (l.last_fu.status === "Pending Follow Up" || l.last_fu.status === "Follow Up Again"); });
-    var extra = sel("lf-cat", "Lead category", act("lead-category"), ui.f["lf-cat"], "All categories") + sel("lf-fu", "Follow-up status", ["Over Due", "Due", "Upcoming"].map(function (s) { return { id: s, name: s }; }), ui.f["lf-fu"], "All follow-ups");
-    var list = applyFilters(base).sort(function (a, b) { var r = { overdue: 0, due: 1, done: 3, upcoming: 2 }; return r[fuState(a)] - r[fuState(b)] || ((a.last_fu.next_date || "") < (b.last_fu.next_date || "") ? -1 : 1); });
+    var extra = sel("lf-cat", "Lead category", act("lead-category"), ui.f["lf-cat"], "All categories") + sel("lf-fu", "Follow-up status", ["New", "Over Due", "Due", "Upcoming"].map(function (s) { return { id: s, name: s }; }), ui.f["lf-fu"], "All follow-ups");
+    var list = applyFilters(base).sort(function (a, b) { var r = { overdue: 0, fresh: 1, due: 2, upcoming: 3, done: 4 }; return r[fuState(a)] - r[fuState(b)] || ((a.last_fu.next_date || "") < (b.last_fu.next_date || "") ? -1 : 1); });
     var h = filterBar(false, extra);
-    h += '<p class="fu-key"><span class="k overdue"></span>Overdue or not followed up <span class="k due"></span>Due today or later <span class="k done"></span>Followed up today</p>';
+    h += '<p class="fu-key"><span class="k overdue"></span>Overdue <span class="k fresh"></span>New, not followed up yet <span class="k due"></span>Due today or later <span class="k done"></span>Followed up today</p>';
     if (!base.length) return h + '<div class="mv-empty"><p><b>No follow-ups pending.</b></p><p>Leads appear here once they have someone assigned.</p></div>';
     var cols = [C_NO, C_CUST, C_CAT, C_SUB, C_OWN, C_ASG,
       ["Last Follow Up", function (l) { return l.last_fu.auto ? "" : '<span class="nowrap">' + dmy(l.last_fu.date) + "</span>"; }],
@@ -2999,7 +3012,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += '<form id="fu-form" class="fu-form" novalidate><div class="mv-grid two">';
     h += '<div class="field"><label for="fu_date">Follow Up Date <span class="req">*</span></label><input type="date" id="fu_date" name="date" value="' + esc(v.date) + '"><p class="field-err" id="fu_date-err" hidden></p></div>';
     h += '<div class="field"><label for="fu_by">Follow Up By <span class="req">*</span></label><select id="fu_by" name="by">' + opts(users, v.by, "Choose a person") + '</select><p class="field-err" id="fu_by-err" hidden></p></div>';
-    if (v.status === "Assign Quotation") h += '<div class="fu-assign-row"><div class="field"><label for="fu_status">Status <span class="req">*</span></label><select id="fu_status" name="status">' + opts(fuOptions(l).map(function (s) { return { id: s, name: s }; }), v.status, "Choose a status") + '</select><p class="field-err" id="fu_status-err" hidden></p></div><div class="field"><label for="fu_assign">Prepare quotation by</label><select id="fu_assign" name="assign">' + opts(users, v.assign, "Choose a person") + '</select><p class="field-err" id="fu_assign-err" hidden></p></div><div class="field"><label for="fu_minutes">Time (Min) <span class="req">*</span></label><input type="number" id="fu_minutes" name="minutes" min="1" max="525600" step="1" inputmode="numeric" value="' + esc(v.minutes || "") + '"><p class="field-err" id="fu_minutes-err" hidden></p></div></div>';
+    if (v.status === "Assign Quotation") h += '<div class="fu-assign-row"><div class="field"><label for="fu_status">Status <span class="req">*</span></label><select id="fu_status" name="status">' + opts(fuOptions(l).map(function (s) { return { id: s, name: s }; }), v.status, "Choose a status") + '</select><p class="field-err" id="fu_status-err" hidden></p></div><div class="field"><label for="fu_assign">Prepare quotation by</label><select id="fu_assign" name="assign">' + opts(users, v.assign, "Choose a person") + '</select><p class="field-err" id="fu_assign-err" hidden></p></div><div class="field"><label for="fu_minutes">Time allowed to prepare (minutes) <span class="req">*</span></label><input type="number" id="fu_minutes" name="minutes" min="1" max="525600" step="1" inputmode="numeric" value="' + esc(v.minutes || "") + '"><p class="field-err" id="fu_minutes-err" hidden></p></div></div>';
     else h += '<div class="field"><label for="fu_status">Status <span class="req">*</span></label><select id="fu_status" name="status">' + opts(fuOptions(l).map(function (s) { return { id: s, name: s }; }), v.status, "Choose a status") + '</select><p class="field-err" id="fu_status-err" hidden></p></div>';
     if (v.status === "Follow Up Again") h += '<div class="field"><label for="fu_next">Next Follow Up Date <span class="req">*</span></label><input type="date" id="fu_next" name="next" min="' + today() + '" value="' + esc(v.next) + '"><p class="field-err" id="fu_next-err" hidden></p></div>';
     if (v.status === "Lead Cancel" || v.status === "Quotation Rejected") { var LR = window.U ? (window.U.watch(window.U.m("lost-reasons")), window.U.mact("lost-reasons")) : []; h += '<div class="field"><label for="fu_reason">Lost Reason <span class="req">*</span></label><select id="fu_reason" name="reason">' + opts(LR, v.reason, "Choose a reason") + '</select><p class="field-err" id="fu_reason-err" hidden></p></div>'; }
@@ -3343,6 +3356,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     return h + "</div>";
   };
+  // A redraw makes new file boxes, so the chosen files are put back and their names stay visible.
+  U.keepFiles = function (root, v) {
+    if (!root || !v) return;
+    root.querySelectorAll('input[type="file"][name]').forEach(function (e) {
+      var fl = v["__fs_" + e.name] || (v["__f_" + e.name] ? [v["__f_" + e.name]] : null); if (!fl || !fl.length || e.files.length) return;
+      try { var dt = new DataTransfer(); fl.forEach(function (x) { dt.items.add(x); }); e.files = dt.files; } catch (x) {}
+    });
+  };
   U.read = function (form, fs, v) {
     var out = Object.assign({}, v);
     fs.forEach(function (f) {
@@ -3421,7 +3442,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (M.after) h += M.after(M.v);
     h += "</div>";
     var focusId = document.activeElement && el.contains(document.activeElement) ? document.activeElement.id : null;
-    el.innerHTML = h;
+    el.innerHTML = h; U.keepFiles(el, M.v);
     var f = focusId && document.getElementById(focusId);
     if (f) f.focus(); else { var ff = el.querySelector("#u-mform input:not([type=hidden]), #u-mform select, #u-mform textarea"); if (ff) ff.focus(); }
   }
@@ -3468,7 +3489,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var h = '<div class="mv-table-wrap"><table class="mv-table lead-table"><thead><tr>';
     cols.forEach(function (c) { h += '<th scope="col"' + (c[2] ? ' class="' + c[2] + '"' : "") + ">" + c[0] + "</th>"; });
     h += "</tr></thead><tbody>";
-    if (!rows.length) h += '<tr><td colspan="' + cols.length + '" class="mv-nomatch">' + U.esc(empty || "Nothing to show.") + "</td></tr>";
+    if (!rows.length) h += '<tr><td colspan="' + cols.length + '" class="mv-nomatch"><span>' + U.esc(empty || "Nothing to show.") + "</span></td></tr>";
     // Long lists build only the rows of the page on screen (the Excel download still takes every row).
     var PG = window.UmangPager, pg = null, off = 0, list = rows;
     if (PG && PG.slice && rows.length <= PG.min) PG.slice((location.hash || "#").split("?")[0], (U._tblIdx = (U._tblIdx || 0) + 1), rows.length, cst ? JSON.stringify(cst) : "");
@@ -3582,7 +3603,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (U.state === "ready") { try { h += P.pages[P.cur](); } catch (e) { console.error(e); h += '<p class="mv-note warn">Something went wrong showing this screen.</p>'; } }
     var focusId = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : null;
     var caret = focusId === "uf-q" ? document.activeElement.selectionStart : null;
-    box.innerHTML = h;
+    box.innerHTML = h; if (P.forms[P.formKey] && document.getElementById("u-pform")) U.keepFiles(box, P.forms[P.formKey].v);
     if (focusId) { var el = document.getElementById(focusId); if (el) { el.focus(); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); } }
     U.speedMark(P.cur, t0);
   }
@@ -3620,7 +3641,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     has: function (slug, key) { return !!P.pages[slug + "." + key]; },
     open: function (slug, key) {
       var k = slug + "." + key;
-      if (P.cur !== k) { if (!P.keepForm) delete P.forms[k]; if (!P.keepFlash && P.cur) U.clearFlash(); }
+      if (P.cur !== k) { if (!P.keepForm) delete P.forms[k]; if (!P.keepFlash) U.clearFlash(); }
       P.keepForm = false; P.keepFlash = false;
       if (U.kpiNext && U.kpiNext.key === k) { var s0 = P.st[k] = {}; s0.only = U.kpiNext.only; s0.onlyLabel = U.kpiNext.label; U.kpiNext = null; }
       else if (P.cur !== k && P.st[k] && P.st[k].only) { delete P.st[k].only; delete P.st[k].onlyLabel; }
@@ -4322,7 +4343,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "firm_id", label: "Firm", type: "select", req: 1, live: 1, opts: function () { return U.mact("firm"); }, first: "Choose a firm", hint: "The firm’s short name starts the quotation number." },
       { k: "sales_person", label: "Sales Person", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
       { k: "made_by", label: "Prepared By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
-      { k: "expiry", label: "Expiry Date", type: "date", req: 1 }
+      { k: "expiry", label: "Expiry Date", type: "date", req: 1 },
+      { k: "remarks", label: "Remarks", type: "textarea", wide: 1, hint: "For your team only. Not printed on the quotation." }
     ]).concat(up ? [
       { k: "amt_before", label: "Amount Before GST", type: "number", req: 1, min: 0, step: "any", oninput: "q-up-calc" },
       { k: "amt_gst", label: "GST Amount", type: "number", min: 0, step: "any", oninput: "q-up-calc" },
@@ -4394,7 +4416,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.title("quotations.add", function () { var st = P.forms["quotations.add"]; if (!st || !st.v._id) return "Add Quotation"; var q = U.get("quotations", st.v._id); return q && q.no ? (q.status === "Rejected" ? "Revise Quotation" : "Edit Quotation") : "Prepare Quotation"; });
   /* ---------- editing after it was sent, approved or rejected: the old version is kept and it goes back to Pending Checking ---------- */
   var REV = ["Approved", "Pending Approval", "Rejected"];
-  var VKEEP = ["date", "expiry", "items", "terms", "mode", "file", "subtotal", "discount", "gst", "round_off", "total", "sales_person", "made_by", "sent", "checked", "approved_at", "approved_time", "approved_by", "status"];
+  var VKEEP = ["remarks", "date", "expiry", "items", "terms", "mode", "file", "subtotal", "discount", "gst", "round_off", "total", "sales_person", "made_by", "sent", "checked", "approved_at", "approved_time", "approved_by", "status"];
   function snapshot(q) { var o = { rev: q.revision || 0 }; VKEEP.forEach(function (k) { if (q[k] !== undefined) o[k] = q[k]; }); return JSON.parse(JSON.stringify(o)); }
   function revise(q, r) {
     var ver = Object.assign(snapshot(q), { replaced_at: new Date().toISOString(), replaced_by: r.by, reason: r.reason });
@@ -4441,6 +4463,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function viewHtml(q) {
     var firm = U.mrows("firm").find(function (f) { return f.id === q.firm_id; }) || {};
     var h = '<dl class="q-meta"><div><dt>Firm</dt><dd>' + esc(firm.name) + "</dd></div><div><dt>Customer</dt><dd>" + esc(qCust(q)) + "</dd></div><div><dt>Date</dt><dd>" + U.dmy(q.date) + "</dd></div><div><dt>Expiry</dt><dd>" + U.dmy(q.expiry) + "</dd></div><div><dt>Lead</dt><dd>" + esc(U.leadNo(q.lead_id)) + "</dd></div><div><dt>Sales Person</dt><dd>" + esc(U.user(q.sales_person)) + "</dd></div><div><dt>Made By</dt><dd>" + esc(U.user(q.made_by)) + "</dd></div><div><dt>Status</dt><dd>" + esc(q.status) + "</dd></div></dl>";
+    if (q.remarks) h += '<div class="q-terms"><span class="mf-legend">Remarks (for your team)</span><p>' + esc(q.remarks).replace(/\n/g, "<br>") + "</p></div>";
     if (q.mode === "upload") {
       h += '<p class="mv-note">Uploaded quotation: no item lines. ' + (q.file && (q.file.id || q.file.url || q.file.legacy_path) ? "Open the file to see the items. " + U.fileLink(q.file, "Open quotation file") : "No file attached.") + "</p>";
       h += '<div class="qi-totals view"><div><span>Before GST</span><b>' + money(q.subtotal) + "</b></div><div><span>GST</span><b>" + money(q.gst) + '</b></div><div class="grand"><span>Total after GST</span><b>' + money(q.total) + "</b></div></div>";
@@ -4745,7 +4768,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     firm: ["Firm", function (q) { var f = U.mrows("firm").find(function (x) { return x.id === q.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
     asg: ["Assigned To", function (q) { return esc(U.user(q.assigned_to)); }],
     asgd: ["Assigned On", function (q) { var time = quoteTime(q.assigned_at || q.createdAt); return '<span class="nowrap">' + U.dmy(q.assigned_date || (q.assigned_at || "").slice(0, 10)) + (time ? " " + time : "") + "</span>"; }],
-    prepmin: ["Time (Min)", function (q) { return q.prepare_time_min == null ? "" : esc(q.prepare_time_min); }, "numcell"],
+    prepmin: ["Time Allowed (Min)", function (q) { return q.prepare_time_min == null ? "" : esc(q.prepare_time_min); }, "numcell"],
     now: ["Time Now", function () { return '<span class="nowrap" data-qclock="now">' + quoteNow() + "</span>"; }],
     difference: ["Difference (Min)", function (q) { var at = q.assigned_at || q.createdAt; return at ? '<span class="nowrap" data-qclock="elapsed" data-at="' + esc(at) + '">' + quoteElapsed(at) + "</span>" : ""; }, "numcell"],
     made: ["Made By", function (q) { return esc(U.user(q.made_by)); }],
@@ -4923,7 +4946,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "owner", label: "Project Owner", type: "select", req: 1, opts: USERS, first: "Select Project Owner" },
       { k: "controller", label: "Project Controller", type: "select", req: 1, opts: USERS, first: "Select Project Controller" },
       { k: "cert_applicable", label: "Completion Certification Applicable", type: "yesno", req: 1, first: "Select" },
-      { k: "po_no", label: "Client PO No.", type: "text", hint: "Printed on the challan and proforma." }, { k: "po_date", label: "Client PO Date", type: "date" }, { k: "po_file", label: "Client PO Copy", type: "file" }];
+      { k: "po_no", label: "Client PO No.", type: "text", hint: "Printed on the challan and proforma." }, { k: "po_date", label: "Client PO Date", type: "date" }, { k: "po_file", label: "Client PO Copy", type: "file" },
+      { k: "remarks", label: "Remarks", type: "textarea", wide: 1 }];
     if (v.quotation_id) fs.push({ k: "qv", label: "Quotation", type: "static", value: function (v) { var q = U.get("quotations", v.quotation_id) || {}; return "<b>" + esc(q.no) + "</b> \u00b7 " + U.money(q.total); } });
     return fs;
   }
@@ -4959,7 +4983,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var fy = U.fy(v.date), s = await U.seq("project-" + fy, U.maxSeq("projects", "seq", function (r) { return r.fy === fy; }));
         body.fy = fy; body.seq = s; body.no = fy + "/" + s; body.assignedAt = U.now(); body.status = "In Progress"; body.sheet_status = "Pending";
         var ref = await U.add("projects", body);
-        if (v.quotation_id) await U.upd("quotations", v.quotation_id, { project_id: ref.id });
+        if (window.UmangServer && window.UmangServer.pollNow) await window.UmangServer.pollNow(); // the server wrote the project on the quotation
+        else if (v.quotation_id) await U.upd("quotations", v.quotation_id, { project_id: ref.id });
         return { go: P.projectCreateReturn || "projects.pending-jobs", msg: "Project " + body.no + " created. It is pending job creation." };
       }
     });
@@ -5131,7 +5156,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var rows = U.rows("projects").filter(filter).filter(function (p) { if (st.who && p.owner !== st.who && p.controller !== st.who) return false; return U.match(st, [p.no, cust(p), (pQuote(p) || {}).no, U.leadNo(p.lead_id)].join(" "), p.date); })
       .sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
     return U.bar(st, [{ k: "who", label: "Owner or controller", first: "All people", opts: U.mact("users") }], true) +
-      U.table(pCols(view), rows, function () { return "click-row p-row"; }, U.rows("projects").length ? "No projects match." : "No projects yet.").replace(/<tr class="click-row p-row">/g, function () { return '<tr class="click-row p-row">'; }) + U.count(rows.length, "project");
+      U.table(pCols(view), rows, function () { return "click-row p-row"; }, U.rows("projects").some(filter) ? "No projects match." : ({ ip: "No projects in progress.", pj: "No projects waiting for a job.", canceled: "No canceled projects." })[view] || "No projects yet.").replace(/<tr class="click-row p-row">/g, function () { return '<tr class="click-row p-row">'; }) + U.count(rows.length, "project");
   }
   U.page("projects.in-progress", function () { return plist2(working, "ip"); });
   U.page("projects.pending-jobs", function () { return plist2(pendJob, "pj"); });
@@ -5194,7 +5219,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           pField("Category", U.nm("lead-category", p.lead_category_id)) + pField("Sub Category", U.nm("lead-subcategory", p.lead_subcategory_id)) + pField("Source", U.nm("lead-sources", p.lead_source_id)) + pField("Customer", cust(p)) +
           pField("Lead No.", U.leadNo(p.lead_id) || q.lead_no) + pField("Quotation Date", U.dmy(q.date)) + pField("Quotation Amount", q.total ? U.num(q.total) : "") + pField("Quotation No.", q.no) + pField("Client PO No.", p.po_no) + pField("Client PO Date", U.dmy(p.po_date)) + (p.po_file ? '<div class="ld-field"><span>Client PO Copy</span><b>' + U.fileLink(p.po_file, "View") + "</b></div>" : "") +
           pField("Recce", pRecce(p)) + pField("Design", pDesign(p)) + pField("Project Owner", U.user(p.owner)) + pField("Project Controller", U.user(p.controller)) +
-          pField("Completion Certification Applicable", p.cert_applicable) + pField("Status", p.status) + (p.completion && p.completion.cert ? '<div class="ld-field"><span>Completion Certification</span><b>' + U.fileLink(p.completion.cert, "View Document") + "</b></div>" : "") + "</div></section>";
+          pField("Completion Certification Applicable", p.cert_applicable) + pField("Status", p.status) + pField("Remarks", p.remarks) + (p.completion && p.completion.cert ? '<div class="ld-field"><span>Completion Certification</span><b>' + U.fileLink(p.completion.cert, "View Document") + "</b></div>" : "") + "</div></section>";
         var sheet = pField("Billing Name", p.billing_name) + pField("Outsource Applicable", p.outsource) + pField("Outsource To", U.nm("vendors", p.outsource_to) || p.outsource_to) + pField("Outsourced Job Type", p.outsource_job) + pField("Recce", p.recce) + pField("Job Type", p.job_type) +
           pField("Delivery Head", U.user(p.delivery_head) || p.delivery_head) + pField("Installation", p.installation) + pField("Installation Certificate Required or Not", p.install_cert) + pField("Billing Type", p.billing_type) +
           pField("Material Details (If Any Special or Specific Client Requirement)", p.material) + pField("Vendor Name", U.nm("vendors", p.vendor_id) || p.vendor_id) + pField("Additional Notes", p.notes);
