@@ -76,7 +76,14 @@ function migImport(array $pkg, bool $doClear, string $me): array {
 const MIG_DATA_PATH = '/^(leads|quotations|quote_followups|projects|recce|recce_updates|designs|design_updates|jobs|job_assign|qc|dispatches|wastage|invoices|payments|complaints|complaint_updates|leads\/[A-Za-z0-9_-]{1,96}\/followups|masters\/customers\/rows|masters\/(?:users|state|city|customer-category|customer-subcategory|designation|lead-category|lead-sources|lead-subcategory|vendors|machines|vehicles|part-names)\/rows)$/';
 const MIG_DATA_CLEAR = ['leads','leads/%/followups','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','complaints','complaint_updates'];
 // Fresh start: a package marked "fresh" may also clear these. Masters, users and settings are never part of it.
-const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','installations','vendor_openings','vendor_materials','counters'];
+const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','installations','vendor_openings','vendor_materials','counters','counters:work-order-%'];
+// "path:id-pattern" clears only the records of that path whose id matches, e.g. the Work Order number counters.
+function migFreshWhere(string $p): array {
+    $i = strpos($p, ':'); $path = $i === false ? $p : substr($p, 0, $i); $id = $i === false ? '' : substr($p, $i + 1);
+    $w = 'collection_path ' . (strpos($path, '%') !== false ? 'LIKE' : '=') . ' ?'; $a = [$path];
+    if ($id !== '') { $w .= ' AND id LIKE ?'; $a[] = $id; }
+    return [$w, $a];
+}
 /* Writes every record that will be cleared, one JSON line each, then reads the whole file back and checks it
    against the database. Any difference stops the run before anything is cleared. */
 function migFreshBackup(array $clear, string $file): int {
@@ -84,8 +91,8 @@ function migFreshBackup(array $clear, string $file): int {
     $n = 0; $sum = hash_init('sha256'); $put = function (string $line) use ($h, $sum) { if (fwrite($h, $line . "\n") !== strlen($line) + 1) throw new RuntimeException('Could not save the backup, so nothing was changed.'); hash_update($sum, $line . "\n"); };
     $put(json_encode(['kind' => 'umang-fresh-backup', 'at' => gmdate('c'), 'collections' => $clear]));
     foreach ($clear as $p) {
-        $op = strpos($p, '%') !== false ? 'LIKE' : '=';
-        foreach (query("SELECT collection_path,id FROM umang_documents WHERE collection_path $op ? ORDER BY collection_path,id", [$p])->fetchAll(PDO::FETCH_NUM) as [$cp, $id]) {
+        [$w, $a] = migFreshWhere($p);
+        foreach (query("SELECT collection_path,id FROM umang_documents WHERE $w ORDER BY collection_path,id", $a)->fetchAll(PDO::FETCH_NUM) as [$cp, $id]) {
             $body = query('SELECT body FROM umang_documents WHERE collection_path=? AND id=?', [$cp, $id])->fetchColumn();
             $put(json_encode(['p' => $cp, 'id' => $id, 'body' => (string)$body], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)); $n++;
         }
@@ -105,9 +112,9 @@ function migFresh(array $pkg, string $file): array {
     try {
         $saved = migFreshBackup($clear, $file); $out = ['backed_up' => $saved, 'cleared' => []]; $gone = 0;
         foreach ($clear as $p) {
-            $op = strpos($p, '%') !== false ? 'LIKE' : '=';
-            $c = (int)query("SELECT COUNT(*) FROM umang_documents WHERE collection_path $op ?", [$p])->fetchColumn();
-            query("DELETE FROM umang_documents WHERE collection_path $op ?", [$p]); $out['cleared'][$p] = $c; $gone += $c;
+            [$w, $a] = migFreshWhere($p);
+            $c = (int)query("SELECT COUNT(*) FROM umang_documents WHERE $w", $a)->fetchColumn();
+            query("DELETE FROM umang_documents WHERE $w", $a); $out['cleared'][$p] = $c; $gone += $c;
         }
         if ($gone !== $saved) throw new RuntimeException('The backup has ' . $saved . ' records but ' . $gone . ' would be cleared.');
         $out['kept'] = []; foreach (MIG_MASTERS as $m) $out['kept'][$m] = migCount('masters/' . $m . '/rows');

@@ -92,6 +92,11 @@ def main():
             assert c.call('get', {'path': 'leads', 'id': 'FL'})['exists'] is False and c.call('get', {'path': 'app_settings', 'id': 's1'})['exists'] is True
             assert c.call('migrate', {'cmd': 'status'})['masters'] == masters
             assert c.call('batch&paths=leads&vers=' + vb['vers']['leads'])['lists'] == {'leads': []}  # open devices drop the old records
+            # Clearing Work Orders resets only the Work Order number counters; job numbers keep counting.
+            import sqlite3; db = sqlite3.connect(root/'config'/'umang-data.sqlite'); db.executemany('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', [('counters', 'work-order-2026', '{"next":9}'), ('counters', 'job-2026', '{"next":457}'), ('work_orders', 'W1', '{"no":"WO1"}')]); db.commit(); db.close()
+            fresh2 = {'kind': 'umang-fresh-start', 'phase': 'fresh-2', 'clear': ['work_orders', 'counters:work-order-%']}; (web/'api/migration/data-fresh-2.enc').write_text(json.dumps(seal(pem, fresh2)))
+            r2 = get('automigrate')['runs']['fresh-2']['result']; assert r2['cleared'] == {'work_orders': 1, 'counters:work-order-%': 1}, r2
+            db = sqlite3.connect(root/'config'/'umang-data.sqlite'); left = sorted(r[0] for r in db.execute("SELECT id FROM umang_documents WHERE collection_path='counters'")); db.close(); assert 'job-2026' in left and 'work-order-2026' not in left, left
             print('Automatic migration checks passed: key kept private, sealed file, backup saved, runs once, changed-only sync.')
         finally: proc.terminate(); proc.wait(5)
 main()
