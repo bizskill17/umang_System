@@ -5772,17 +5772,19 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* ================= Stages ================= */
   /* Work goes to a machine or a vendor. Choosing one hides the other. (Older assignments to a person still show.) */
   // withPerson: Installation still lets the own team be chosen.
-  function whoFields(stage, withPerson) { var alone = function (k) { return function (v) { return !!v[k] || !(v.machine_id || v.person || v.vendor_id); }; }; return [
+  // Assembly is always done by the own team, so only a person can be chosen there.
+  function whoFields(stage, withPerson) { if (stage === "Assembly") return [{ k: "person", label: "Person (own team)", type: "select", req: 1, opts: USERS, first: "Choose a person" }]; var alone = function (k) { return function (v) { return !!v[k] || !(v.machine_id || v.person || v.vendor_id); }; }; return [
     { k: "machine_id", label: "Machine", type: "select", live: 1, opts: function () { return U.mact("machines").filter(function (m) { return m.job_step === stage; }); }, first: "Choose a machine", show: alone("machine_id") },
     { k: "vendor_id", label: "Vendor", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: alone("vendor_id") }].concat(withPerson ? [{ k: "person", label: "Person (own team)", type: "select", live: 1, opts: USERS, first: "Choose a person", show: alone("person") }] : []); }
   function whoOf(v) { return { machine_id: v.machine_id || "", assignee: v.machine_id ? "" : v.person || "", vendor_id: v.machine_id || v.person ? "" : v.vendor_id || "" }; }
+  function whoMsg(stage) { return stage === "Assembly" ? "Choose a person from your team." : "Choose a machine or a vendor."; }
   function hasWho(v) { return !!(v.machine_id || v.person || v.vendor_id); }
   U.act("st-assign", function (key) {
     var p = key.split("|"), j = U.get("jobs", p[0]), stage = p[2]; if (!j) return; var it = unitOf(j, p[1], stage); var av = avail(j, it, stage);
     U.modal({ mod: "projects", title: "Assign " + stage, sub: "Job " + esc(jno(j, it)) + " · " + esc(itemName(it)) + " · Available: <b>" + U.num(av) + "</b>", v: { qty: String(av), date: U.today() },
       fields: [{ k: "qty", label: "Qty", type: "number", req: 1, min: 0, step: "any" }].concat(whoFields(stage), [
         { k: "date", label: "Assignment Date", type: "date" }, { k: "target", label: "Target Date", type: "date", req: 1 }, { k: "remarks", label: "Remarks", type: "textarea" }]),
-      validate: function (v) { if (!(n(v.qty) > 0)) return "Enter a qty above 0."; if (n(v.qty) > av + 1e-6) return "You can assign at most " + U.num(av) + "."; if (!hasWho(v)) return "Choose a machine or a vendor."; if (!v.target) return "Choose a target date."; if (v.target < (v.date || U.today())) return "The target date can’t be before the assignment date."; return null; },
+      validate: function (v) { if (!(n(v.qty) > 0)) return "Enter a qty above 0."; if (n(v.qty) > av + 1e-6) return "You can assign at most " + U.num(av) + "."; if (!hasWho(v)) return whoMsg(stage); if (!v.target) return "Choose a target date."; if (v.target < (v.date || U.today())) return "The target date can’t be before the assignment date."; return null; },
       save: async function (v) { await U.add("job_assign", Object.assign({ job_id: j.id, lid: it.lid, stage: stage, qty: q3(v.qty), date: v.date || U.today(), assignedAt: new Date().toISOString(), target: v.target || "", remarks: v.remarks || "", completed: 0, closed: false, log: [] }, whoOf(v))); await syncJob(j.id); return U.num(v.qty) + " assigned to " + stage + " for job " + j.no + "."; } });
   });
   U.act("st-bulk-assign", function (stage) {
@@ -5792,7 +5794,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!entries.length) { U.flash("Select at least one item with pending quantity."); return; }
     U.modal({mod:"projects",title:"Assign "+stage+" in Bulk",sub:entries.length+" selected item(s). Each will use its current available quantity.",v:{date:U.today()},
       fields:whoFields(stage).concat([{k:"date",label:"Assignment Date",type:"date",req:1},{k:"target",label:"Target Date",type:"date",req:1},{k:"remarks",label:"Remarks",type:"textarea"}]),
-      validate:function(v){if(!hasWho(v))return "Choose a machine or a vendor.";if(!v.target)return "Choose a target date.";if(v.target<(v.date||U.today()))return "Target date can’t be before assignment date.";return null;},
+      validate:function(v){if(!hasWho(v))return whoMsg(stage);if(!v.target)return "Choose a target date.";if(v.target<(v.date||U.today()))return "Target date can’t be before assignment date.";return null;},
       save:async function(v){var saved=0;for(var i=0;i<entries.length;i++){var e=entries[i],qty=avail(e.j,e.it,stage);if(!(qty>0))continue;await U.add("job_assign",Object.assign({job_id:e.j.id,lid:e.it.lid,stage:stage,qty:q3(qty),date:v.date||U.today(),assignedAt:new Date().toISOString(),target:v.target||"",remarks:v.remarks||"",completed:0,closed:false,log:[]},whoOf(v)));await syncJob(e.j.id);saved++;}return saved+" "+stage+" assignment(s) created.";}});
   });
   U.act("st-change", function (id) {
@@ -5803,7 +5805,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "remarks", label: "Reason / Remarks", type: "textarea" }]),
       validate: function (v) {
         var w = whoOf(v);
-        if (!hasWho(v)) return "Choose a machine or a vendor.";
+        if (!hasWho(v)) return whoMsg(a.stage);
         if ((a.machine_id || "") === w.machine_id && (a.vendor_id || "") === w.vendor_id && (a.assignee || "") === w.assignee) return "Select a different assignee.";
         if (!(left > 0)) return "No pending quantity to reassign.";
         return null;
@@ -5865,7 +5867,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         .filter(function (r) { if (st.who && r.a.assignee !== st.who) return false; return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it), whoName(r.a)].join(" "), r.a.date); })
         .sort(function (x, y) { return String(y.a.createdAt).localeCompare(String(x.a.createdAt)); });
       var c = [["Assign Date", function (r) { return '<span class="nowrap">' + U.dmyt(r.a.assignedAt || r.a.createdAt || r.a.date) + "</span>"; }], ["Job No.", function (r) { return '<b class="nowrap">' + esc(jno(r.j, r.it)) + "</b>"; }], ["Project", function (r) { return esc(r.p.no); }], ["Item", function (r) { return esc(itemName(r.it)); }, "strong"],
-        ["Machine", function (r) { return r.a.vendor_id && !r.a.machine_id ? "" : esc(whoName(r.a)); }], ["Vendor", function (r) { return esc(U.nm("vendors", r.a.vendor_id)); }],
+        [stage === "Assembly" ? "Person" : "Machine", function (r) { return r.a.vendor_id && !r.a.machine_id ? "" : esc(whoName(r.a)); }], ["Vendor", function (r) { return esc(U.nm("vendors", r.a.vendor_id)); }],
         ["Assigned", function (r) { return U.num(r.a.qty); }, "numcell"], ["Completed", function (r) { return U.num(r.a.completed); }, "numcell"], ["Pending", function (r) { return r.a.closed ? '<span class="dim">Closed</span>' : "<b>" + U.num(n(r.a.qty) - n(r.a.completed)) + "</b>"; }, "numcell"],
         ["Target", function (r) { return '<span class="nowrap' + (!r.a.closed && r.a.target && r.a.target < U.today() ? " late" : "") + '">' + U.dmy(r.a.target) + "</span>"; }]];
       if (actions) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
