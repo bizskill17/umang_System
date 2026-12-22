@@ -1326,6 +1326,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["m-items", "Items", "Items and particulars used in quotations and jobs.", 1],
       ["m-uom", "UOM", "Units of measure. Foot, Inch, cm and Metre are fixed for area.", 1],
       ["m-gst", "GST %", "GST rates used on quotation items.", 1],
+      ["m-part-names", "Part Names", "Names for the parts of a job item. They are the Part Name dropdown in Add Job and Item Templates.", 1],
       ["m-job-steps", "Job Steps", "Production steps such as Printing, Laser, Fabrication and Cutting. A new step gets its own Assign, Pending and Master pages.", 1],
       ["m-machines", "Machines", "Machines, each linked to the step it does.", 1],
       ["m-vendors", "Vendors", "Outside vendors for recce, design, production and delivery.", 1],
@@ -1752,6 +1753,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     "m-stores": { coll: "stores", one: "Store", many: "Stores", fields: [["firm_id", "Firm", "select", 1, { of: "firm" }], ["name", "Store Name", "text", 1, { unique: true }], ["location", "Location", "text"]], cols: ["firm_id", "name", "location"] },
     "m-uom": { coll: "uom", one: "UOM", many: "UOM", fields: [["name", "UOM", "text", 1]], cols: ["name"], note: "Foot, Inch, cm and Metre are fixed units used to work out area. They are locked and can't be edited." },
     "m-gst": { coll: "gst", one: "GST %", many: "GST rates", fields: [["name", "GST %", "number", 1]], cols: ["name"] },
+    "m-part-names": { coll: "part-names", one: "Part Name", many: "Part Names", fields: [["name", "Part Name", "text", 1, { unique: true }]], cols: ["name"] },
     "m-job-steps": { coll: "job-steps", one: "Job Step", many: "Job Steps", fields: [["name", "Step Name", "text", 1, { unique: true, hint: "The name can\u2019t be changed later. Make the step inactive and add a new one instead." }], ["order", "Order", "number", 0, { hint: "Steps are shown in this order, for example 10, 20, 30." }]], cols: ["name", "order"], note: "Every active step gets its own Assign, Pending and Master pages under Projects. Assembly is always there and is not in this list." },
     "m-machines": { coll: "machines", one: "Machine", many: "Machines", fields: [["name", "Machine Name", "text", 1], ["job_step", "Machine Category", "stage", 1]], cols: ["name", "job_step"] },
     "m-vendors": { coll: "vendors", one: "Vendor", many: "Vendors", fields: [
@@ -4911,7 +4913,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var SP = window.UmangSteps, ASM = SP.ASM;
   function steps() { return SP.all(); }
   function stages() { return steps().concat([ASM]); }
-  var PB = [U.m("job-steps"), "job_templates", "proformas", "quotations", "jobs", "job_assign", "qc", "dispatches", U.m("firm"), U.m("lead-category"), U.m("lead-subcategory"), U.m("lead-sources"), U.m("items"), U.m("uom"), U.m("machines")];
+  var PB = [U.m("job-steps"), U.m("part-names"), "job_templates", "proformas", "quotations", "jobs", "job_assign", "qc", "dispatches", U.m("firm"), U.m("lead-category"), U.m("lead-subcategory"), U.m("lead-sources"), U.m("items"), U.m("uom"), U.m("machines")];
   function base(more) { return U.base(PB.concat(more || [])); }
   function n(x) { return Number(x) || 0; }
   function q3(x) { return Math.round(n(x) * 1000) / 1000; }
@@ -5480,11 +5482,25 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var on = steps(), T = i === "t", h = '<div class="pt-wrap"><div class="pt-head"><b>Parts and steps</b>' + (o.tpl ? '<span class="qi-tag">Filled from template</span>' : "") + '<span class="qi-tools">' + (!T && !o.lock && tplOf(o.item) && !o.tpl ? '<button type="button" class="mv-btn ghost sm" data-a="pt-use" data-id="' + i + '">Use template</button>' : "") + (!T && o.item ? '<button type="button" class="mv-btn ghost sm" data-a="pt-save" data-id="' + i + '">Save as template</button>' : "") + (o.lock ? "" : '<button type="button" class="mv-btn ghost sm" data-a="pt-add" data-id="' + i + '">＋ Add Part</button>') + "</span></div>";
     h += '<table class="pt-table"><thead><tr><th>Part</th><th>Part Name</th><th>Qty in 1 Piece</th>' + (T ? "" : "<th>Total</th>") + '<th>Size or Details</th><th>Steps <span class="req">*</span></th><th></th></tr></thead><tbody>';
     ps.forEach(function (p, k) { var id = i + "_" + k, lk = o.lock || p._lock > 0, who = T ? "part " + (k + 1) : "job " + (i + 1) + ", part " + (k + 1), list = on.concat(Object.keys(p.steps).filter(function (s) { return p.steps[s] && on.indexOf(s) === -1; }));
-      h += '<tr><td class="pt-no">' + (k + 1) + '</td><td><input type="text" name="ji_pn_' + id + '" maxlength="80" value="' + esc(p.name) + '" placeholder="' + (ps.length > 1 ? "Like Frame or Flex Face" : "Same as item") + '" aria-label="Part name for ' + who + '"></td>' +
+      h += '<tr><td class="pt-no">' + (k + 1) + '</td><td>' + pnSelect(p, id, ps.length, who, lk) + '</td>' +
         '<td><input type="number" name="ji_pp_' + id + '" min="0" step="any" inputmode="decimal" value="' + esc(p.per) + '" aria-label="Quantity in one piece for ' + who + '"' + (lk ? " disabled" : "") + ' data-oninput="ji-calc"></td>' + (T ? "" : '<td class="qc-out"><output id="ji_pt_' + id + '">' + U.num(q3(n(p.per) * o.qty)) + "</output></td>") +
         '<td><input type="text" name="ji_pd_' + id + '" maxlength="120" value="' + esc(p.note) + '" placeholder="Optional" aria-label="Size or details for ' + who + '"></td><td><div class="ji-stg">' + list.map(function (s) { return '<label class="mf-check"><input type="checkbox" name="ji_st_' + SP.slug(s) + "_" + id + '"' + (p.steps[s] ? " checked" : "") + (lk ? " disabled" : "") + "> " + esc(s) + "</label>"; }).join("") + '</div></td><td><button type="button" class="qi-del" data-a="pt-del" data-id="' + i + "|" + k + '" title="Remove part" aria-label="Remove ' + who + '"' + (ps.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + "</button></td></tr>"; });
     return h + "</tbody></table>" + (ps.length > 1 ? '<p class="mf-hint">Assembly comes by itself after all ' + ps.length + " parts are ready. Quality Check opens after Assembly.</p>" : "") + (o.lock ? '<p class="mf-hint">Assembly or Quality Check has started, so parts can\u2019t be added or removed.</p>' : "") + "</div>";
   }
+  // Part name: a dropdown from the Part Names master, with "+" to add a new name to the master.
+  function pnSelect(p, id, count, who, lk) {
+    var names = U.mact("part-names").map(function (x) { return x.name; }), cur = p.name || "";
+    if (cur && !names.some(function (x) { return x.toLowerCase() === cur.toLowerCase(); })) names.unshift(cur);
+    var o = '<option value="">' + (count > 1 ? "Choose part name" : "Same as item") + "</option>" + names.map(function (x) { return '<option value="' + esc(x) + '"' + (x.toLowerCase() === cur.toLowerCase() ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("");
+    return '<div class="sel-add"><select name="ji_pn_' + id + '" aria-label="Part name for ' + who + '">' + o + "</select>" + (U.ro() ? "" : '<button type="button" class="sel-plus" data-a="pn-add" data-id="' + id + '" title="Add a new part name" aria-label="Add a new part name for ' + who + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>') + "</div>";
+  }
+  U.act("pn-add", function (id) {
+    var a = String(id).split("_"), k = +a.pop(), i = a.join("_");
+    U.render(); var h = ptHost(i); if (!h || !h.parts[k]) return;
+    U.modal({ small: true, mod: "projects", title: "Add Part Name", fields: [{ k: "name", label: "Part Name", type: "text", req: 1 }], submit: "Add",
+      validate: function (v) { var t = String(v.name || "").trim().replace(/\s+/g, " "); if (!t) return "Enter the part name."; if (U.mact("part-names").some(function (x) { return String(x.name).toLowerCase() === t.toLowerCase(); })) return "This name is already in the list. Choose it from the dropdown."; },
+      save: async function (v) { var t = String(v.name).trim().replace(/\s+/g, " "); await U.add(U.m("part-names"), { name: t, status: "Active" }); var hh = ptHost(i); if (hh && hh.parts[k]) hh.parts[k].name = t; P.keepForm = true; setTimeout(function () { var h2 = ptHost(i); if (h2 && h2.parts[k]) h2.parts[k].name = t; U.paint(); }, 60); return "Part name added."; } });
+  });
   function ptRead(fm, ps, i) { (ps || []).forEach(function (p, k) { var g = function (x) { var e = fm.elements["ji_" + x + "_" + i + "_" + k]; return e; }; if (!g("pn")) return; p.name = g("pn").value.trim().replace(/\s+/g, " "); if (!g("pp").disabled) p.per = g("pp").value.trim(); p.note = g("pd").value.trim(); steps().concat(Object.keys(p.steps)).forEach(function (s) { var e = g("st_" + SP.slug(s)); if (e && !e.disabled) p.steps[s] = e.checked; }); }); }
   function ptCheck(ps, nm) {
     var seen = {}; for (var k = 0; k < ps.length; k++) { var p = ps[k], w = nm + (ps.length > 1 ? ", part " + (k + 1) : ""), low = p.name.toLowerCase();
