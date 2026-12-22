@@ -123,7 +123,10 @@ function woCompact(rows){var groups={},order=[],ro=U.ro();rows.forEach(function(
   g.forEach(function(t){var proj=U.projNo(t.project_id),cl=U.nm('customers',t.customer_id);h+='<tr><td class="wo-cbox">'+(ro?'':'<input type="checkbox" class="wo-pick" data-key="'+E(t.assignment_key)+'" aria-label="Select '+E(t.no)+'">')+'</td><td class="nw"><span class="dim">'+E(t.source)+' ·</span> '+E(t.no)+'</td><td>'+(proj||cl?E(proj||'—')+(cl?' <span class="dim">· '+E(cl)+'</span>':''):'<span class="dim">—</span>')+'</td><td>'+E(t.description)+'</td><td class="num nw">'+U.num(t.quantity)+' '+E(t.uom)+'</td><td class="nw">'+U.dmy(t.target)+'</td><td class="nw">'+U.pill(t.status)+'</td></tr>';});
   h+='</tbody>';});
  return h+'</table></div>';}
-U.page('outsource.make-department',function(){return makePage(true);});U.page('outsource.make-vendor',function(){return makePage(false);});
+U.page('outsource.make-department',function(){return makePage(true);});
+// The same page under Projects > Job, so Work Orders can be made without leaving Projects.
+U.page('projects.job-work-orders',function(){return makePage(true);});
+U.WO.pendingCount=function(){return tasks().filter(function(t){return t.status!=='Canceled'&&!containing(t.assignment_key).length;}).length;};U.page('outsource.make-vendor',function(){return makePage(false);});
 function trackPage(byDept){if(!ready())return U.loading;var st=U.st(),tmap={},base=[];tasks().forEach(function(t){tmap[t.assignment_key]=t;});
  U.rows('work_orders').forEach(function(w){if(w.status!=='Issued')return;(w.lines||[]).forEach(function(l){var t=tmap[l.assignment_key];base.push({w:w,l:l,dept:l.department||'',vendor:w.vendor_id,project:l.project_id,status:t?t.status:'Reassigned',target:t?t.target:l.target});});});
  var rows=base.filter(function(r){return(byDept?(!st.vendor||r.vendor===st.vendor):(!st.department||r.dept===st.department))&&(!st.firm||r.w.firm_id===st.firm)&&(!st.project||r.project===st.project)&&(!st.tstatus||(st.tstatus==='open')===openTask(r))&&(!st.pay||paymentStatus(r.w)===st.pay)&&U.match(st,[r.w.no,r.dept,r.l.reference,r.l.description,vname(r.vendor),r.l.project_no].join(' '),r.w.date);});

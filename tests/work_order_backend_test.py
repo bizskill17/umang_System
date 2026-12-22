@@ -67,6 +67,9 @@ def main():
     c.call('delete',{'path':'work_orders','id':w2},expected=403)
     put('projects','p2',{'no':'P2','firm_id':'f1','status':'In Progress','outsource':'Yes','outsource_to':'','vendor_id':'v1'})
     command('save_order',dict(order(['d9']),lines=[dict(kind='projects',source_id='p2',rate='50',gst_pct='0')]))
+    # A project sheet keeps its vendors in a list (vendor_ids) and its jobs as a list too.
+    put('projects','p3',{'no':'P3','firm_id':'f1','status':'In Progress','outsource':'Yes','vendor_ids':['v1'],'outsource_job':['Printing','Laser']})
+    command('save_order',dict(order(['d9']),lines=[dict(kind='projects',source_id='p3',rate='50',gst_pct='0')]))
     # Document preparation permission does not grant cash/payment permission.
     import hashlib
     salt='0123456789abcdef0123456789abcdef';pw='WorkOrderEmployee123'

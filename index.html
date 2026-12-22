@@ -1297,6 +1297,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["add-job", "Add Job", "Raise a production job against a project, with items from its quotation and the stages each item needs.", 1],
       ["job-dashboard", "Job Dashboard", "Jobs by stage and status at a glance.", 1],
       ["jobs-in-progress", "Jobs In Progress", "Jobs with work still assigned or pending in any stage.", 1],
+      ["job-work-orders", "Pending Work Orders", "Outsourced tasks waiting for a Work Order. Tick tasks of one vendor and create the Work Order here.", 1, 0, "Pending Work Orders"],
       ["group:printing", "Printing", null, 1],
       ["assign-printing", "Assign Printing", "Assign printing quantities to a machine or a vendor.", 2],
       ["pending-printing", "Pending Printing", "Printing assigned and not yet completed. Record output here.", 2],
@@ -6400,6 +6401,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   var saved = false; try { saved = localStorage.getItem("umang-side-hidden") === "1"; } catch (e) {}
   set(saved);
+  // Picking a page in the menu hides the menu, so the page gets the full screen. The button brings it back.
+  var nav = document.getElementById("side-nav");
+  if (nav) nav.addEventListener("click", function (e) { var a = e.target.closest("a.nav-link[href^='#']"); if (a && a.getAttribute("href").indexOf(".") > 0 && window.matchMedia("(min-width: 1024px)").matches) set(true); });
   b.addEventListener("click", function () {
     var hidden = !document.body.classList.contains("side-hidden"); set(hidden);
     try { localStorage.setItem("umang-side-hidden", hidden ? "1" : "0"); } catch (e) {}
@@ -6451,6 +6455,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     projects: {
       "pending-sheet": function () { return U.PJ ? cnt("projects", U.PJ.sheetPending) : 0; },
       "pending-create": function () { return U.PJ ? U.PJ.approvedFree().length : 0; }, "pending-jobs": function () { return U.PJ ? (U.PJ.pendCombos ? U.PJ.pendCombos().length : cnt("projects", U.PJ.pendJob)) : 0; }, "in-progress": function () { return U.PJ ? cnt("projects", U.PJ.working) : 0; },
+      "job-work-orders": function () { return U.WO && U.WO.pendingCount ? U.WO.pendingCount() : 0; },
       "jobs-in-progress": function () { return cnt("jobs", function (j) { return j.status === "Pending" || j.status === "In Progress"; }); },
       "quality-check-due": function () { return U.PJ ? U.PJ.jobItemsFlat(function (r) { return U.PJ.qcPendingItem(r.j, r.it); }).length : 0; },
       "jobs-master": function () { return cnt("jobs"); }, "job-items-master": function () { var s = 0; U.rows("jobs").forEach(function (j) { s += (j.items || []).length; }); return s; },
