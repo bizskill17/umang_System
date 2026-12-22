@@ -118,7 +118,13 @@
   server.receipt = async function(payload) { var result = await request('receipt',payload); await pollNow(); return result; };
   server.credit = async function(payload) { var result = await request('credit',payload); await pollNow(); return result; };
   server.pollNow = pollNow;
+  server.fresh = fresh;
   function refresh() { schedule(150); }
+  /* Waits for a refresh that STARTS after this call, so a decision made next sees what was just saved. */
+  async function fresh() {
+    for (var i = 0; polling && i < 200; i++) await new Promise(function (r) { setTimeout(r, 50); });
+    await pollNow();
+  }
   function ref(path, id) {
     var holder = '';
     async function write(action, data) { var result = await request(action, { path: path, id: id, data: data, holder: holder }); refresh(path); return result; }
