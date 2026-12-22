@@ -87,6 +87,7 @@ jobs:
           fi
           node tests/operations_test.cjs
           node tests/project_sheet_test.cjs
+          node tests/add_job_form_test.cjs
           node tests/mobile_test.cjs
           node tests/work_order_ui_test.cjs
           node tests/quotation_mode_test.cjs

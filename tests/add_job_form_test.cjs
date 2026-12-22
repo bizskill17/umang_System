@@ -1,0 +1,54 @@
+// Add Job: opened from Pending Job Creation (one row per project and quotation) with project and quotation fixed,
+// date and job number given by the system, item type and size from the quotation, Copy Row to split, used items not offered again.
+const moduleRoot=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
+const {chromium}=moduleRoot?require(moduleRoot+'/playwright'):require('playwright');
+const fs=require('fs'),assert=require('assert'),path=require('path');
+const SHOTS=process.env.JOB_SHOTS||'';
+(async()=>{
+ const browser=await chromium.launch({headless:true,executablePath:process.env.UMANG_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']});
+ const page=await browser.newPage({viewport:{width:1440,height:1000},deviceScaleFactor:SHOTS?2:1});const errors=[];
+ page.on('pageerror',e=>errors.push(String(e)));page.on('console',m=>{if(m.type()==='error'&&!/ERR_|Failed to load resource/.test(m.text()))errors.push(m.text());});
+ await page.addInitScript({content:fs.readFileSync('tests/mockdb3.js','utf8')});
+ await page.goto('file://'+path.resolve('index.html'));await page.waitForTimeout(400);if(await page.locator('.owner-continue').isVisible())await page.locator('.owner-continue').click();
+ await page.evaluate(async()=>{const a=(p,id,data)=>U.db.collection(p).doc(id).set(data);
+  await a(U.m('customers'),'c1',{name:'4 Line Constructions',status:'Active'});await a(U.m('users'),'u1',{name:'Pankaj Jain',status:'Active'});await a(U.m('users'),'u2',{name:'Anindita Thakuria',status:'Active'});
+  await a(U.m('firm'),'f1',{name:'Umang',short_name:'UMANG',status:'Active'});
+  await a(U.m('items'),'i1',{name:'3MM Clear Acrylic',status:'Active'});await a(U.m('items'),'i2',{name:'Flex Banner',status:'Active'});await a(U.m('items'),'i3',{name:'Standee',status:'Active'});
+  for(const u of ['cm','Foot','Nos'])await a(U.m('uom'),'u_'+u,{name:u,status:'Active'});
+  await a('quotations','q1',{no:'UC-26/27-0002',date:'2026-12-22',status:'Approved',customer_id:'c1',firm_id:'f1',total:5000,project_id:'p1',items:[{item_id:'i1',description:'23cmx2cm',width:'23',height:'2',qty:'5',uom:'cm',make:'Readymade',lk:'0'},{item_id:'i2',description:'Shop front',width:'10',height:'3',qty:'2',uom:'Foot',make:'Production',lk:'1'}]});
+  await a('quotations','q2',{no:'UC-26/27-0003',date:'2026-12-22',status:'Approved',customer_id:'c1',firm_id:'f1',total:900,project_id:'p1',items:[{item_id:'i3',description:'Roll-up',qty:'3',uom:'Nos',make:'Readymade',lk:'0'}]});
+  await a('projects','p1',{no:'26-27/2',seq:2,fy:'26-27',date:'2026-12-22',due:'2027-01-05',customer_id:'c1',firm_id:'f1',quotation_id:'q1',owner:'u1',controller:'u1',status:'In Progress',sheet_status:'Submitted'});
+  await a('jobs','old',{no:'26/27 - 455',seq:455,fy:U.fy(U.today()),date:U.today(),project_id:'px',customer_id:'c1',status:'Canceled',items:[]});
+ });
+ const go=async(hash)=>{await page.evaluate(h=>location.hash=h,hash);await page.waitForTimeout(350);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),hash);};
+ const save=async()=>{await page.locator('#u-pform button[type=submit]').last().click();await page.waitForTimeout(450);};
+ // One row for each project + quotation.
+ await go('projects.pending-jobs');const rows=page.locator('#mod-live tbody tr');assert.equal(await rows.count(),2);
+ const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('UC-26/27-0002')&&t.includes('UC-26/27-0003'));
+ if(SHOTS)await page.locator('#mod-live').screenshot({path:SHOTS+'/pending-jobs.png'});
+ await page.locator('[data-a="p-job"][data-id="p1|q1"]').click();await page.waitForTimeout(450);
+ const body=await page.locator('#u-pform').innerText();
+ // Date, job no., project and quotation are fixed.
+ assert.equal(await page.locator('#up_date').count()+await page.locator('#up_manual_no').count()+await page.locator('#up_project_id').count()+await page.locator('#up_quotation_id').count(),0);
+ assert(body.includes(await page.evaluate(()=>U.fy2(U.today())+' - 456')),'next job number shown');assert(body.includes('26-27/2')&&body.includes('UC-26/27-0002'));
+ assert(!body.includes('Set all to Production')&&!body.includes('Add Charge')&&!body.includes('Readymade: no parts'));
+ assert.equal(await page.locator('.ji-tr').count(),2);assert(await page.locator('[name="ji_type_0"]').isDisabled()&&await page.locator('[name="ji_type_1"]').isDisabled());
+ assert(await page.locator('[data-a="ji-add"]').isDisabled(),'every item is already in a row');
+ assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.ji-table .qi-del')).backgroundColor),'rgb(220, 38, 38)');
+ // Split the acrylic: 2 now, Copy Row gives the 3 left.
+ await page.fill('[name="ji_qty_0"]','2');await page.fill('[name="ji_qty_1"]','2');
+ await page.locator('[data-a="ji-copy"][data-id="0"]').click();await page.waitForTimeout(250);
+ assert.equal(await page.inputValue('[name="ji_qty_1"]'),'3');assert.equal(await page.inputValue('[name="ji_src_1"]'),'q1:'+await page.evaluate(()=>U.qKey(U.get('quotations','q1').items[0],0)));
+ assert.equal(await page.locator('[name="ji_src_1"] option').count(),2,'only this item and the placeholder');
+ assert.equal((await page.locator('.pt-no').first().innerText()).trim(),'1');
+ await page.check('[name="ji_st_printing_2_0"]');
+ if(SHOTS){await page.locator('#u-pform').screenshot({path:SHOTS+'/add-job.png'});await page.evaluate(()=>{const w=document.querySelector('.ji-table').closest('.mv-table-wrap');w.scrollLeft=w.scrollWidth;});await page.waitForTimeout(150);await page.locator('.ji-table').screenshot({path:SHOTS+'/add-job-actions.png'});}
+ await page.fill('[name="ji_qty_1"]','4');await save();assert((await page.locator('#u-pform').innerText()).includes('in all rows together (6)'));
+ await page.fill('[name="ji_qty_1"]','3');await save();
+ const j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs').find(x=>x.id!=='old'))));
+ assert.equal(j.no,await page.evaluate(()=>U.fy2(U.today())+' - 456'));assert.equal(j.date,await page.evaluate(()=>U.today()));assert.equal(j.quotation_id,'q1');
+ assert.deepEqual(j.items.map(i=>[i.type,i.qty]),[['Readymade',2],['Readymade',3],['Production',2]]);
+ // q1 is done; q2 is still waiting.
+ await go('projects.pending-jobs');assert.equal(await page.locator('#mod-live tbody tr').count(),1);assert((await page.locator('#mod-live tbody').innerText()).includes('UC-26/27-0003'));
+ assert.deepEqual(errors,[]);console.log('Add Job checks passed: one row per project and quotation, fixed date/number/project/quotation, locked item type, Copy Row split, used items hidden, red dustbin.');await browser.close();
+})().catch(e=>{console.error(e);process.exit(1);});
