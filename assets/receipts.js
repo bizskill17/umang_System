@@ -120,6 +120,7 @@ document.addEventListener('click',function(e){var b=e.target.closest&&e.target.c
 var ONE=['','One','Two','Three','Four','Five','Six','Seven','Eight','Nine','Ten','Eleven','Twelve','Thirteen','Fourteen','Fifteen','Sixteen','Seventeen','Eighteen','Nineteen'],TEN=['','','Twenty','Thirty','Forty','Fifty','Sixty','Seventy','Eighty','Ninety'];
 function two(n){return n<20?ONE[n]:TEN[Math.floor(n/10)]+(n%10?' '+ONE[n%10]:'');}
 function words(n){var o=[];[[10000000,'Crore'],[100000,'Lakh'],[1000,'Thousand'],[100,'Hundred']].forEach(function(x){var k=Math.floor(n/x[0]);if(k){o.push((k>99?words(k):two(k))+' '+x[1]);n%=x[0];}});if(n)o.push(two(n));return o.join(' ');}
+U.inWords=function(v){return inWords(v);};
 function inWords(v){var r=Math.floor(num(v)+1e-6),p=Math.round((num(v)-r)*100);return'Rupees '+(words(r)||'Zero')+(p?' and '+two(p)+' Paise':'')+' Only';}
 function rs(v){return num(v).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2});}
 function head(x,f,title){var R=x.W-x.M;x.text(f.name||'',x.M,{bold:1,size:14});x.text(title,R,{bold:1,size:14,right:1});x.y-=16;if(f.address)x.para(f.address,x.M,300,{size:8.5});if(f.gst)x.para('GSTIN: '+f.gst,x.M,300,{size:8.5});x.y-=4;x.rule();x.y-=16;}

@@ -4576,12 +4576,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       get y() { return y; }, set y(v) { y = v; },
       need: function (h) { if (y - h < M) { page = doc.addPage([W, H]); y = H - M; return true; } return false; },
       wrap: function (t, font, size, width) { var out = []; String(ascii(t)).split(/\n/).forEach(function (para) { var words = para.split(/\s+/), cur = ""; words.forEach(function (w) { var tryS = cur ? cur + " " + w : w; if (font.widthOfTextAtSize(tryS, size) > width && cur) { out.push(cur); cur = w; } else cur = tryS; }); out.push(cur); }); return out; },
-      text: function (t, x, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9; var str = ascii(t); if (opts.right) x = x - f.widthOfTextAtSize(str, s); page.drawText(str, { x: x, y: opts.y != null ? opts.y : y, size: s, font: f, color: opts.gray ? gray : L.rgb(0.1, 0.1, 0.1) }); },
+      text: function (t, x, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9; var str = ascii(t); if (opts.right) x = x - f.widthOfTextAtSize(str, s); page.drawText(str, { x: x, y: opts.y != null ? opts.y : y, size: s, font: f, color: opts.color ? L.rgb.apply(null, opts.color) : opts.gray ? gray : L.rgb(0.1, 0.1, 0.1) }); },
       para: function (t, x, width, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9, lh = s * 1.35, self = this; this.wrap(t, f, s, width).forEach(function (ln) { self.need(lh); self.text(ln, x, opts); y -= lh; }); },
       rule: function () { page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); },
       // Bordered box (x, bottom y, width, height) and a plain line, for printed forms such as the Project Sheet.
       box: function (x, yb, w, h, thick, fill) { var o = { x: x, y: yb, width: w, height: h, borderColor: L.rgb(0.15, 0.15, 0.15), borderWidth: thick || 0.7 }; if (fill) o.color = L.rgb(fill, fill, fill); page.drawRectangle(o); },
-      hline: function (x1, x2, yy, thick) { page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: thick || 0.7, color: L.rgb(0.15, 0.15, 0.15) }); },
+      hline: function (x1, x2, yy, thick, color) { page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: thick || 0.7, color: L.rgb.apply(null, color || [0.15, 0.15, 0.15]) }); },
       table: function (cols, rows) {
         var self = this, x0 = M, head = function () { self.need(20); var x = x0; cols.forEach(function (c) { self.text(c[0], c[2] ? x + c[1] - 4 : x + 2, { bold: 1, size: 8, right: c[2] }); x += c[1]; }); y -= 6; self.rule(); y -= 11; };
         head();
