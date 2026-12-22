@@ -71,12 +71,15 @@ const SHOTS=process.env.JOB_SHOTS||'';
  await page.locator('[data-a="pt-add"][data-id="0"]').click();await page.waitForTimeout(200);await page.selectOption('select[name="ji_pn_0_1"]','Flex Face');
  await page.fill('[name="ji_pw_0_0"]','36');await page.fill('[name="ji_ph_0_0"]','72');await page.fill('[name="ji_pw_0_1"]','34');await page.fill('[name="ji_ph_0_1"]','70');
  assert.equal(await page.locator('.pt-steps-tr').count(),2);await page.check('[name="ji_st_fabrication_0_0"]');await page.check('[name="ji_st_printing_0_1"]');await page.fill('[name="ji_qty_0"]','3');
- assert.equal((await page.locator('#ji_pa_0_0').innerText()).trim(),'—','Nos has no area');
+ assert.equal(await page.locator('select[name="ji_pu_0_0"]').inputValue(),'Inch','part unit defaults to Inch for a Nos item');
+ assert.equal((await page.locator('#ji_pa_0_0').innerText()).trim(),'54','36 x 72 inch x 3 = 54 sq ft');
+ await page.selectOption('select[name="ji_pu_0_1"]','Foot');await page.waitForTimeout(100);
+ assert.equal((await page.locator('#ji_pa_0_1').innerText()).trim(),'7,140','34 x 70 ft x 3');
 
  if(SHOTS)await page.locator('#u-pform').screenshot({path:SHOTS+'/add-job-q2.png'});
  await page.locator('#u-pform button[type=submit]').last().click();await page.waitForTimeout(450);
  const j2=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs').find(x=>x.quotation_id==='q2'))));
- assert.deepEqual(j2.items[0].parts.map(p=>[p.name,p.width,p.height,p.steps]),[['Frame','36','72',['Fabrication']],['Flex Face','34','70',['Printing']]]);
+ assert.deepEqual(j2.items[0].parts.map(p=>[p.name,p.width,p.height,p.unit,p.steps]),[['Frame','36','72','Inch',['Fabrication']],['Flex Face','34','70','Foot',['Printing']]]);
 
  assert.deepEqual(errors,[]);console.log('Add Job checks passed: one row per project and quotation, fixed date/number/project/quotation, locked item type, Copy Row split, used items hidden, red dustbin.');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1);});

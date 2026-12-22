@@ -937,6 +937,8 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .jq-pencil.txt { margin-top: 6px; }
 .pt-table { width: 100%; }
 .pt-table td.pt-dim, .pt-table td.pt-per { width: 92px; max-width: 92px; }
+.pt-table td.pt-unit { width: 104px; max-width: 104px; }
+.pt-table td.pt-unit .ss-btn, .pt-table td.pt-unit select { min-width: 0 !important; width: 100%; }
 .pt-table td.pt-dim input, .pt-table td.pt-per input { width: 100% !important; min-width: 0 !important; }
 .pt-table td.pt-name { min-width: 300px; width: 36%; }
 .pt-table td.pt-name .sel-add { gap: 12px; }
@@ -4946,7 +4948,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
      is assembled before Quality Check. QC and delivery are always on the item itself. Jobs made before parts existed count as one part. */
   function partsOf(it) { if (!it) return []; if (it.parts && it.parts.length) return it.parts; return itType(it) === "Production" ? [{ lid: it.lid, name: "", per: 1, qty: n(it.qty), note: "", steps: (it.steps || []).filter(function (s) { return s !== ASM; }) }] : []; }
   function multi(it) { return partsOf(it).length > 1; }
-  function partView(it, p) { return Object.assign({}, it, { lid: p.lid, qty: n(p.qty), steps: p.steps || [], part: p.name || "", note: p.note || "", pwidth: p.width || "", pheight: p.height || "", parts: null, main: it }); }
+  function partView(it, p) { return Object.assign({}, it, { lid: p.lid, qty: n(p.qty), steps: p.steps || [], part: p.name || "", note: p.note || "", pwidth: p.width || "", pheight: p.height || "", punit: p.unit || "", parts: null, main: it }); }
   function asmView(it) { return Object.assign({}, it, { steps: [ASM], parts: null, main: it }); }
   /* What an assignment is for: a part of an item, or the whole item when it is assembled. */
   function unitOf(j, lid, stage) { var l = (j && j.items) || [], m = l.find(function (x) { return x.lid === lid; }); if (m && stage === ASM) return asmView(m); for (var i = 0; i < l.length; i++) { var p = partsOf(l[i]).find(function (x) { return x.lid === lid; }); if (p) return partView(l[i], p); } return m || {}; }
@@ -5493,18 +5495,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* Parts editor, shared by Add Job (i = row number) and the template form (i = "t"). */
   function ptHtml(ps, i, o) {
     var on = steps(), T = i === "t", h = '<div class="pt-wrap"><div class="pt-head"><b>Parts and steps</b>' + (o.tpl ? '<span class="qi-tag">Filled from template</span>' : "") + '<span class="qi-tools">' + (!T && !o.lock && tplOf(o.item) && !o.tpl ? '<button type="button" class="mv-btn ghost sm" data-a="pt-use" data-id="' + i + '">Use template</button>' : "") + (!T && o.item ? '<button type="button" class="mv-btn ghost sm" data-a="pt-save" data-id="' + i + '">Save as template</button>' : "") + (o.lock ? "" : '<button type="button" class="mv-btn ghost sm" data-a="pt-add" data-id="' + i + '">＋ Add Part</button>') + "</span></div>";
-    var u = /^(foot|inch|cm|metre)$/i.test(String(o.uom || "").trim()) ? " (" + esc(o.uom) + ")" : "", cols = T ? 6 : 9;
-    h += '<table class="pt-table"><thead><tr><th>Part</th><th>Part Name</th>' + (T ? "" : "<th>Width" + u + "</th><th>Height" + u + "</th>") + '<th>Qty in 1 Piece</th>' + (T ? "" : '<th>Total</th><th>Area (Sq. Ft)</th>') + '<th>Details</th><th></th></tr></thead><tbody>';
+    var cols = T ? 6 : 10;
+    h += '<table class="pt-table"><thead><tr><th>Part</th><th>Part Name</th>' + (T ? "" : "<th>Width</th><th>Height</th><th>Unit</th>") + '<th>Qty in 1 Piece</th>' + (T ? "" : '<th>Total</th><th>Area (Sq. Ft)</th>') + '<th>Details</th><th></th></tr></thead><tbody>';
     ps.forEach(function (p, k) { var id = i + "_" + k, lk = o.lock || p._lock > 0, who = T ? "part " + (k + 1) : "job " + (i + 1) + ", part " + (k + 1), list = on.concat(Object.keys(p.steps).filter(function (s) { return p.steps[s] && on.indexOf(s) === -1; }));
       var dimIn = function (key, lab, ph) { return '<td class="pt-dim"><input type="number" name="ji_p' + key + "_" + id + '" min="0" step="any" inputmode="decimal" value="' + esc(p[key === "w" ? "width" : "height"] || "") + '" placeholder="' + esc(ph || "") + '" aria-label="' + lab + " for " + who + '" data-oninput="ji-calc"></td>'; };
-      h += '<tr class="pt-main"><td class="pt-no" rowspan="2">' + (k + 1) + '</td><td class="pt-name">' + pnSelect(p, id, ps.length, who, lk) + '</td>' + (T ? "" : dimIn("w", "Width", ps.length === 1 ? o.width : "") + dimIn("h", "Height", ps.length === 1 ? o.height : "")) +
+      h += '<tr class="pt-main"><td class="pt-no" rowspan="2">' + (k + 1) + '</td><td class="pt-name">' + pnSelect(p, id, ps.length, who, lk) + '</td>' + (T ? "" : dimIn("w", "Width", ps.length === 1 ? o.width : "") + dimIn("h", "Height", ps.length === 1 ? o.height : "") + '<td class="pt-unit"><select name="ji_pu_' + id + '" aria-label="Size unit for ' + who + '" data-onchange="ji-calc">' + PT_UNITS.map(function (x) { return "<option" + (x === ptUnit(p, o) ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></td>") +
         '<td class="pt-per"><input type="number" name="ji_pp_' + id + '" min="0" step="any" inputmode="decimal" value="' + esc(p.per) + '" aria-label="Quantity in one piece for ' + who + '"' + (lk ? " disabled" : "") + ' data-oninput="ji-calc"></td>' + (T ? "" : '<td class="qc-out"><output id="ji_pt_' + id + '">' + U.num(q3(n(p.per) * o.qty)) + '</output></td><td class="qc-out"><output id="ji_pa_' + id + '">' + ptArea(p, o, ps.length) + "</output></td>") +
         '<td><input type="text" name="ji_pd_' + id + '" maxlength="120" value="' + esc(p.note) + '" placeholder="Optional" aria-label="Details for ' + who + '"></td><td rowspan="2" class="pt-delcell"><button type="button" class="qi-del" data-a="pt-del" data-id="' + i + "|" + k + '" title="Remove part" aria-label="Remove ' + who + '"' + (ps.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + "</button></td></tr>" +
         '<tr class="pt-steps-tr"><td colspan="' + (cols - 2) + '"><div class="pt-steps"><span class="pt-steps-l">Steps <span class="req">*</span></span><div class="ji-stg">' + list.map(function (s) { return '<label class="mf-check"><input type="checkbox" name="ji_st_' + SP.slug(s) + "_" + id + '"' + (p.steps[s] ? " checked" : "") + (lk ? " disabled" : "") + "> " + esc(s) + "</label>"; }).join("") + "</div></div></td></tr>"; });
     return h + "</tbody></table>" + (ps.length > 1 ? '<p class="mf-hint">Assembly comes by itself after all ' + ps.length + " parts are ready. Quality Check opens after Assembly.</p>" : "") + (o.lock ? '<p class="mf-hint">Assembly or Quality Check has started, so parts can\u2019t be added or removed.</p>' : "") + "</div>";
   }
   // Area of one part line: its own size (or the item's size when there is one part) x qty in one piece x job qty.
-  function ptArea(p, o, count) { var w = p.width || (count === 1 ? o.width : ""), h = p.height || (count === 1 ? o.height : ""), a = U.qCalc({ width: w, height: h, qty: q3(n(p.per) * n(o.qty)), uom: o.uom }).area; return a === "" ? "\u2014" : U.num(a); }
+  var PT_UNITS = ["Inch", "Foot", "cm", "Metre"];
+  function ptUnit(p, o) { var f = function (x) { x = String(x || "").trim().toLowerCase(); return PT_UNITS.filter(function (y) { return y.toLowerCase() === x; })[0]; }; return f(p.unit) || f(o.uom) || "Inch"; }
+  function ptArea(p, o, count) { var w = p.width || (count === 1 ? o.width : ""), h = p.height || (count === 1 ? o.height : ""), a = U.qCalc({ width: w, height: h, qty: q3(n(p.per) * n(o.qty)), uom: ptUnit(p, o) }).area; return a === "" ? "\u2014" : U.num(a); }
   // Part name: a dropdown from the Part Names master, with "+" to add a new name to the master.
   function pnSelect(p, id, count, who, lk) {
     var names = U.mact("part-names").map(function (x) { return x.name; }), cur = p.name || "";
@@ -5519,7 +5523,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       validate: function (v) { var t = String(v.name || "").trim().replace(/\s+/g, " "); if (!t) return "Enter the part name."; if (U.mact("part-names").some(function (x) { return String(x.name).toLowerCase() === t.toLowerCase(); })) return "This name is already in the list. Choose it from the dropdown."; },
       save: async function (v) { var t = String(v.name).trim().replace(/\s+/g, " "); await U.add(U.m("part-names"), { name: t, status: "Active" }); var hh = ptHost(i); if (hh && hh.parts[k]) hh.parts[k].name = t; P.keepForm = true; setTimeout(function () { var h2 = ptHost(i); if (h2 && h2.parts[k]) h2.parts[k].name = t; U.paint(); }, 60); return "Part name added."; } });
   });
-  function ptRead(fm, ps, i) { (ps || []).forEach(function (p, k) { var g = function (x) { var e = fm.elements["ji_" + x + "_" + i + "_" + k]; return e; }; if (!g("pn")) return; p.name = g("pn").value.trim().replace(/\s+/g, " "); if (g("pw")) p.width = g("pw").value.trim(); if (g("ph")) p.height = g("ph").value.trim(); if (!g("pp").disabled) p.per = g("pp").value.trim(); p.note = g("pd").value.trim(); steps().concat(Object.keys(p.steps)).forEach(function (s) { var e = g("st_" + SP.slug(s)); if (e && !e.disabled) p.steps[s] = e.checked; }); }); }
+  function ptRead(fm, ps, i) { (ps || []).forEach(function (p, k) { var g = function (x) { var e = fm.elements["ji_" + x + "_" + i + "_" + k]; return e; }; if (!g("pn")) return; p.name = g("pn").value.trim().replace(/\s+/g, " "); if (g("pw")) p.width = g("pw").value.trim(); if (g("ph")) p.height = g("ph").value.trim(); if (g("pu")) p.unit = g("pu").value; if (!g("pp").disabled) p.per = g("pp").value.trim(); p.note = g("pd").value.trim(); steps().concat(Object.keys(p.steps)).forEach(function (s) { var e = g("st_" + SP.slug(s)); if (e && !e.disabled) p.steps[s] = e.checked; }); }); }
   function ptCheck(ps, nm) {
     var seen = {}; for (var k = 0; k < ps.length; k++) { var p = ps[k], w = nm + (ps.length > 1 ? ", part " + (k + 1) : ""), low = p.name.toLowerCase();
       if (ps.length > 1 && !p.name) return w + ": enter the part name."; if (low && seen[low]) return w + ": \u201c" + p.name + "\u201d is used for two parts."; seen[low] = 1;
@@ -5584,7 +5588,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     v.jitems = (j.items || []).map(function (it) {
       var l = it.src && v._lines.find(function (x) { return x.src === it.src; });
       var row = l ? Object.assign({}, l, { _sel: it.src }) : { src: it.src || "", item_id: it.item_id, description: it.description, width: it.width, height: it.height, uom: it.uom, qq: "", done: "", max: Infinity };
-      return Object.assign(row, { lid: it.lid, qty: String(it.qty), location: it.location || "", type: itType(it), on: true, part_seq: it.part_seq || 0, _lock: workDone(id, it), _made: itemMade(id, it), parts: partsOf(it).map(function (p) { return { lid: p.lid, name: p.name || "", width: p.width || "", height: p.height || "", per: String(p.per || 1), note: p.note || "", steps: stepMap(p.steps), _lock: partUsed(id, p) }; }) });
+      return Object.assign(row, { lid: it.lid, qty: String(it.qty), location: it.location || "", type: itType(it), on: true, part_seq: it.part_seq || 0, _lock: workDone(id, it), _made: itemMade(id, it), parts: partsOf(it).map(function (p) { return { lid: p.lid, name: p.name || "", width: p.width || "", height: p.height || "", unit: p.unit || "", per: String(p.per || 1), note: p.note || "", steps: stepMap(p.steps), _lock: partUsed(id, p) }; }) });
     });
     P.forms["projects.add-job"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "projects.add-job";
   });
@@ -5673,7 +5677,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var newLid = function () { return "L" + (++nx); };
         var items = v.jitems.map(function (it) {
           var lid = it.lid || newLid(), qty = q3(it.qty), ps = it.type === "Production" ? it.parts : [], px = fixed ? ps.reduce(function (m, p) { var k = /\.(\d+)$/.exec(p.lid || ""); return k ? Math.max(m, +k[1]) : m; }, it.part_seq || 0) : 0;
-          var parts = ps.map(function (p) { return { lid: (fixed && p.lid) || lid + "." + (++px), name: p.name, per: n(p.per), qty: q3(n(p.per) * qty), note: p.note, width: p.width || "", height: p.height || "", steps: ptSteps(p) }; });
+          var parts = ps.map(function (p) { return { lid: (fixed && p.lid) || lid + "." + (++px), name: p.name, per: n(p.per), qty: q3(n(p.per) * qty), note: p.note, width: p.width || "", height: p.height || "", unit: p.width || p.height ? p.unit || "" : "", steps: ptSteps(p) }; });
           return { lid: lid, type: it.type, src: it.src, item_id: it.item_id || "", description: it.description || "", location: it.location || "", width: it.width || "", height: it.height || "", uom: it.uom || "", qty: qty, parts: parts, part_seq: px, steps: usedSteps([{ type: it.type, parts: parts }]) };
         });
         if (v._id) { var oj = U.get("jobs", v._id); await U.upd("jobs", v._id, { date: v.date, designer: v.designer || "", items: items, lid_seq: nx }); await syncJob(v._id); return { go: "projects.jobs-in-progress", msg: "Job " + oj.no + " saved." }; }
@@ -5692,7 +5696,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function jobView(j) {
     var cols = usedSteps(j.items || []), h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Item No.</th><th>Item</th><th class="numcell">Qty</th>' + cols.map(function (s) { return '<th class="numcell">' + esc(s) + "</th>"; }).join("") + '<th class="numcell">QC passed</th><th class="numcell">On hold</th><th class="numcell">Delivered</th></tr></thead><tbody>';
     (j.items || []).forEach(function (m) { jobRows(m).forEach(function (w) { var it = w.it;
-      h += "<tr" + (w.sub ? ' class="pt-sub"' : "") + "><td class='nowrap'>" + esc(jno(j, it)) + "</td><td>" + (w.sub ? esc(it.part || "Part") + (it.pwidth ? '<br><span class="dim">' + esc(it.pwidth + " × " + it.pheight + " " + (it.uom || "")) + "</span>" : "") + (it.note ? '<br><span class="dim">' + esc(it.note) + "</span>" : "") : typePill(it) + " <b>" + esc(itemName(it)) + "</b>" + (it.width ? '<br><span class="dim">' + esc(it.width + " × " + it.height + " " + it.uom) + "</span>" : "")) + "</td><td class='numcell'>" + U.num(it.qty) + "</td>";
+      h += "<tr" + (w.sub ? ' class="pt-sub"' : "") + "><td class='nowrap'>" + esc(jno(j, it)) + "</td><td>" + (w.sub ? esc(it.part || "Part") + (it.pwidth ? '<br><span class="dim">' + esc(it.pwidth + " × " + it.pheight + " " + (it.punit || it.uom || "")) + "</span>" : "") + (it.note ? '<br><span class="dim">' + esc(it.note) + "</span>" : "") : typePill(it) + " <b>" + esc(itemName(it)) + "</b>" + (it.width ? '<br><span class="dim">' + esc(it.width + " × " + it.height + " " + it.uom) + "</span>" : "")) + "</td><td class='numcell'>" + U.num(it.qty) + "</td>";
       cols.forEach(function (s) { var u = w.step(s); h += "<td class='numcell'>" + (!u ? '<span class="dim">—</span>' : U.num(out(j.id, u.lid, s)) + '<span class="dim"> / ' + U.num(u.qty) + "</span>") + "</td>"; });
       h += w.sub ? "<td></td><td></td><td></td></tr>" : "<td class='numcell'>" + U.num(passed(j.id, it.lid)) + "</td><td class='numcell'>" + U.num(onHold(j.id, it.lid)) + "</td><td class='numcell'>" + U.num(dispatched(j.id, it.lid)) + "</td></tr>";
     }); });
