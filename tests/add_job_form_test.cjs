@@ -69,7 +69,8 @@ const SHOTS=process.env.JOB_SHOTS||'';
  await page.selectOption('select[name="ji_pn_0_0"]','Frame');assert.equal(await page.inputValue('select[name="ji_pn_0_0"]'),'Frame');
  // Each part has its own width and height; its steps sit on a line below.
  await page.locator('[data-a="pt-add"][data-id="0"]').click();await page.waitForTimeout(200);await page.selectOption('select[name="ji_pn_0_1"]','Flex Face');
- assert.equal(await page.locator('select[name="ji_pu_0_0"]').inputValue(),'Nos','part unit starts as the item unit');assert.ok(await page.locator('[name="ji_pw_0_0"]').isDisabled(),'Nos part has no size');
+ assert.equal(await page.locator('select[name="ji_pu_0_0"]').inputValue(),'Inch','part unit starts as Inch');
+ await page.selectOption('select[name="ji_pu_0_0"]','Nos');await page.waitForTimeout(100);assert.ok(await page.locator('[name="ji_pw_0_0"]').isDisabled(),'Nos part has no size');
  await page.selectOption('select[name="ji_pu_0_0"]','Inch');await page.selectOption('select[name="ji_pu_0_1"]','Foot');await page.waitForTimeout(100);assert.ok(!(await page.locator('[name="ji_pw_0_0"]').isDisabled()));
  await page.fill('[name="ji_pw_0_0"]','36');await page.fill('[name="ji_ph_0_0"]','72');await page.fill('[name="ji_pw_0_1"]','34');await page.fill('[name="ji_ph_0_1"]','70');
  assert.equal(await page.locator('.pt-steps-tr').count(),2);await page.check('[name="ji_st_fabrication_0_0"]');await page.check('[name="ji_st_printing_0_1"]');await page.fill('[name="ji_qty_0"]','3');

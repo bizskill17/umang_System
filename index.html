@@ -5507,7 +5507,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   // Area of one part line: its own size (or the item's size when there is one part) x qty in one piece x job qty.
   var PT_UNITS = ["Nos", "Inch", "Foot", "cm", "Metre"];
-  function ptUnit(p, o) { var f = function (x) { x = String(x || "").trim().toLowerCase(); return PT_UNITS.filter(function (y) { return y.toLowerCase() === x; })[0]; }; return f(p.unit) || f(o.uom) || "Nos"; }
+  function ptUnit(p, o) { var f = function (x) { x = String(x || "").trim().toLowerCase(); return PT_UNITS.filter(function (y) { return y.toLowerCase() === x; })[0]; }; return f(p.unit) || "Inch"; }
   function ptArea(p, o, count) { if (ptUnit(p, o) === "Nos") return "\u2014"; var w = p.width || (count === 1 ? o.width : ""), h = p.height || (count === 1 ? o.height : ""), a = U.qCalc({ width: w, height: h, qty: q3(n(p.per) * n(o.qty)), uom: ptUnit(p, o) }).area; return a === "" ? "\u2014" : U.num(a); }
   // Part name: a dropdown from the Part Names master, with "+" to add a new name to the master.
   function pnSelect(p, id, count, who, lk) {
