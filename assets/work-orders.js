@@ -27,7 +27,30 @@ function rowTask(row){if(row.ins)return row.ins.vendor_id?'installations:'+row.i
  var key=P.cur||'',kind=key.indexOf('recce.')===0?'recce':key.indexOf('design.')===0?'designs':key.indexOf('projects.')===0?(r.items&&r.mode_type?'dispatches':r.controller!==undefined||r.sheet_status!==undefined?'projects':''):'';
  if(!kind||!r.id)return '';var v=kind==='projects'?vendorId(r.outsource_to||r.vendor_id):kind==='dispatches'?(r.mode_type==='Outsource'?r.party:''):r.vendor_id;return v?kind+':'+r.id+':'+v:'';
 }
-var table=U.table;U.table=function(cols,rows,cls,empty,all){if(rows.length&&!/^outsource\.make-/.test(P.cur||'')&&!cols.some(function(c){return /work order/i.test(String(c[0]));})&&rows.some(function(r){return rowTask(r);})){cols=cols.slice();var at=cols.findIndex(function(c){return c[2]==='act';});cols.splice(at<0?cols.length:at,0,['Work Order',function(r){var k=rowTask(r);return k?(woLinks(k)||'<span class="dim">Pending Work Order</span>'):'';}]);}return table(cols,rows,cls,empty,all);};
+/* ---------- Action column in Outsource: icons only. The button's name shows on hover and is read out by screen readers. ---------- */
+var ICON={
+ pdf:['#475569','<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 11v7M9 15l3 3 3-3"/>'],
+ edit:['#1e40af','<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>'],
+ cancel:['#b91c1c','<circle cx="12" cy="12" r="9"/><path d="M8.5 8.5l7 7M15.5 8.5l-7 7"/>'],
+ pay:['#15803d','<path d="M6 4h12M6 9h12M6 4h4a5 5 0 0 1 0 10H6l8 7"/>'],
+ bill:['#b45309','<path d="M5 2v20l2.5-1.5L10 22l2-1.5 2 1.5 2.5-1.5L19 22V2l-2.5 1.5L14 2l-2 1.5L10 2 7.5 3.5z"/><path d="M9 9h6M9 13h6"/>'],
+ book:['#0f766e','<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>'],
+ adjust:['#0369a1','<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.700 1.700"/><path d="M14 11a5 5 0 0 0-7.500-.5l-3 3a5 5 0 0 0 7 7l1.700-1.700"/>'],
+ refund:['#6b21a8','<path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-4"/>'],
+ reverse:['#9f1239','<path d="M3 4v6h6"/><path d="M3.500 14a9 9 0 1 0 2.100-9.400L3 10"/>'],
+ box:['#b45309','<path d="M21 8l-9-5-9 5v8l9 5 9-5z"/><path d="M3 8l9 5 9-5M12 13v8"/>'],
+ view:['#0369a1','<path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/>'],
+ done:['#15803d','<path d="M5 12l5 5 9-10"/>'],
+ open:['#0f766e','<path d="M5 12h14M13 6l6 6-6 6"/>'],
+ unlock:['#b45309','<rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 7.500-2"/>'],
+ send:['#0f766e','<path d="M12 16V4M7 9l5-5 5 5"/><path d="M4 16v4h16v-4"/>']};
+var ACT_ICON={'wo-pdf':'pdf','wo-edit':'edit','fr-revise':'edit','wo-cancel':'cancel','vm-cancel':'cancel','wo-pay':'pay','vf-pay-vendor':'pay','wo-bill':'bill','pv-open':'book','vf-allocate':'adjust','vf-refund':'refund','vf-reverse':'reverse','vf-refund-reverse':'reverse','vf-unallocate':'reverse','vo-cancel':'reverse','vt-undo':'reverse','mi-issue-wo':'box','vm-update':'done','mi-post':'send','mi-unlock':'unlock','wo-view':'view','p-view':'view','recce-history':'view','design-history':'view'};
+function iconize(html){return String(html==null?'':html).replace(/<button type="button" class="mv-btn[^"]*" data-a="([^"]+)" data-id="([^"]*)">([^<]*)<\/button>/g,function(all,act,id,label){var k=ICON[ACT_ICON[act]];return k?'<button type="button" class="ico-act" style="background:'+k[0]+'" data-a="'+act+'" data-id="'+id+'" title="'+label+'" aria-label="'+label+'">'+svgIcon(k)+'</button>':all;});}
+function svgIcon(k){return '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+k[1]+'</svg>';}
+// The dashboard list also has an Open link beside View.
+U.actIcons=function(html){return '<span class="ico-acts">'+iconize(html).replace(/<a class="mv-btn[^"]*" href="([^"]+)">([^<]*)<\/a>/g,function(all,href,label){return '<a class="ico-act" style="background:'+ICON.open[0]+'" href="'+href+'" title="'+label+'" aria-label="'+label+'">'+svgIcon(ICON.open)+'</a>';})+'</span>';};
+function iconCols(cols){return cols.map(function(c){if(c[2]!=='act')return c;var d=c.slice();d[1]=function(r,i){var h=iconize(c[1](r,i));return h&&h.indexOf('ico-act')>=0?'<span class="ico-acts">'+h+'</span>':h;};return d;});}
+var table=U.table;U.table=function(cols,rows,cls,empty,all){if(/^outsource\./.test(P.cur||''))cols=iconCols(cols);if(rows.length&&!/^outsource\.make-/.test(P.cur||'')&&!cols.some(function(c){return /work order/i.test(String(c[0]));})&&rows.some(function(r){return rowTask(r);})){cols=cols.slice();var at=cols.findIndex(function(c){return c[2]==='act';});cols.splice(at<0?cols.length:at,0,['Work Order',function(r){var k=rowTask(r);return k?(woLinks(k)||'<span class="dim">Pending Work Order</span>'):'';}]);}return table(cols,rows,cls,empty,all);};
 U.onBoot(function(){U.watch('work_orders');});
 async function send(command,body,state){if(!window.UmangServer||!window.UmangServer.vendorFinance)throw U.fail('Work Orders and payments require the connected database service.');
  var payload=Object.assign({command:command},body),signature=JSON.stringify(payload);state=state||{};if(state.__vfSignature!==signature){state.__vfSignature=signature;state.__vfRequest=crypto.randomUUID().replace(/-/g,'');}payload.request_id=state.__vfRequest;U.busy(true,'Saving vendor records…');try{var result=await window.UmangServer.vendorFinance(payload);if(window.UmangServer.pollNow)await window.UmangServer.pollNow();return result;}finally{U.busy(false);}}
