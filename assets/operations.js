@@ -165,7 +165,7 @@
   U.related = function (coll,p) {return U.rows(coll).filter(function(r){return r.project_id===p.id||(p.lead_id&&r.lead_id===p.lead_id)||(coll==='quotations'&&r.id===p.quotation_id);});};
   /* Project Sheet, printed like the paper form: project no. and "<Category> Work of <Customer>" on top, then one bordered table. */
   function sheetTable(c,p){
-    var q=p.quotation_id?U.get('quotations',p.quotation_id)||{}:{},cu=U.get(U.m('customers'),p.customer_id)||{},ct=(cu.contacts||[]).find(function(x){return x&&(x.name||x.mobile||x.email);})||{};
+    var q=p.quotation_id?U.get('quotations',p.quotation_id)||{}:{},cu=U.get(U.m('customers'),p.customer_id)||{},ct=U.sheetContact(p);
     var mv=function(x){return U.multiVal(x).join(', ');},amt=q.total?'Rs. '+Number(q.total).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
     var X=c.M,TW=c.W-2*c.M,PAD=5,S=9,LH=S*1.35,cw=[TW*0.255,TW*0.245,TW*0.255,TW*0.245];
     function lines(t,bold,w){return c.wrap(t==null?'':String(t),bold?c.B:c.F,S,w-2*PAD);}
@@ -177,7 +177,7 @@
     function wide(label,val,minH,below){var lb=label+' :',lw=below?0:c.B.widthOfTextAtSize(c.wrap(lb,c.B,S,1e4)[0],S)+5,vw=TW-2*PAD-lw,vl=String(val==null?'':val).trim()?c.wrap(String(val).trim(),c.F,S,vw):[],h=Math.max(minH||0,(Math.max(1,vl.length)+(below?1:0))*LH+2*PAD);
       c.need(h);var top=c.y;c.box(X,top-h,TW,h);c.text(lb,X+PAD,{y:top-PAD-S,bold:1});var yy=top-PAD-S-(below?LH:0);vl.forEach(function(ln){c.text(ln,X+PAD+lw,{y:yy});yy-=LH;});c.y=top-h;}
     row([{t:U.nm('customers',p.customer_id),w:TW,size:13,center:1}],26);
-    [['GST',cu.gstin_uin,'QUOTATION NUMBER',q.no],['CONTACT PERSON',ct.name,'QUOTATION DATE',q.date?U.dmy(q.date):''],['CONTACT NUMBER',ct.mobile||cu.mobile,'QUOTATION / PO AMOUNT',amt+(p.po_no?(amt?'\n':'')+'PO: '+p.po_no:'')],
+    [['GST',cu.gstin_uin,'QUOTATION NUMBER',q.no],['CONTACT PERSON',ct.name,'QUOTATION DATE',q.date?U.dmy(q.date):''],['CONTACT NUMBER',ct.mobile,'QUOTATION / PO AMOUNT',amt+(p.po_no?(amt?'\n':'')+'PO: '+p.po_no:'')],
      ['CATEGORY',U.nm('lead-category',p.lead_category_id),'START DATE',U.dmy(p.date)],['SUB-CATEGORY',U.nm('lead-subcategory',p.lead_subcategory_id),'COMPLETION TARGET DATE',U.dmy(p.due)],['PROJECT OWNER',U.user(p.owner),'PROJECT CONTROLLER',U.user(p.controller)]]
      .forEach(function(r){row([{t:r[0],w:cw[0],bold:1},{t:r[1]||'',w:cw[1]},{t:r[2],w:cw[2],bold:1},{t:r[3]||'',w:cw[3]}],24);});
     row([{t:'PROJECT REMARKS',w:cw[0],bold:1},{t:p.remarks||'',w:TW-cw[0]}],32);
@@ -195,8 +195,6 @@
     wide('INSTALLATION RELATED NOTES',p.note_installation);
     wide('INSTALLATION CERTIFICATE REQUIRED OR NOT',p.install_cert);
     wide('BILLING TYPE',p.billing_type);
-    if(p.delivery_head)wide('DELIVERY HEAD',U.user(p.delivery_head)||p.delivery_head);
-    if(p.installation)wide('INSTALLATION',p.installation);
     wide('MATERIAL DETAILS (IF ANY SPECIAL OR SPECIFIC CLIENT REQUIREMENT)',p.material,44,1);
     wide('ADDITIONAL REMARKS',p.notes,56,1);
     (p.sheet_documents||[]).forEach(function(f,i){if(!i)c.y-=4;c.para('Attachment: '+f.name,X,TW,{size:8,gray:1});});

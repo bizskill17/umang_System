@@ -25,7 +25,7 @@ const SHOTS=process.env.SHEET_SHOTS||'';
  await page.evaluate(()=>U.P.acts['p-sheet']('p1'));await page.waitForTimeout(350);
  const form=page.locator('#u-pform');
  // Older typed values are brought into the new choices; billing name starts as the quotation's customer.
- assert.equal(await page.inputValue('[name="billing_name"]'),'Jericho Foods and Beverages LLP');
+ assert.equal(await page.inputValue('[name="billing_name"]'),'Jericho Foods and Beverages LLP');assert.equal(await page.inputValue('[name="sheet_contact_person"]'),'Rahul Das');assert.equal(await page.inputValue('[name="sheet_contact_number"]'),'9864012345');assert.equal(await page.locator('[name="delivery_head"]').count(),0);assert.equal(await page.locator('[name="installation"]').count(),0);await page.fill('[name="sheet_contact_person"]','Anil Bora');await page.fill('[name="sheet_contact_number"]','9435011111');
  assert(await form.locator('input[name="vendor_ids"][value="v1"]').isChecked(),'old vendor kept');
  assert(await form.locator('input[name="outsource_job"][value="Printing"]').isChecked());assert(await form.locator('input[name="outsource_job"][value="Installation"]').isChecked());
  assert(await form.locator('input[name="job_type"][value="Printing"]').isChecked());
@@ -60,7 +60,7 @@ const SHOTS=process.env.SHEET_SHOTS||'';
  await page.locator('#u-pform button[type=submit]').last().click();await page.waitForTimeout(500);
  const p=await page.evaluate(()=>U.get('projects','p1'));
  assert.deepEqual(p.vendor_ids,['v1','v2']);assert.deepEqual(p.outsource_job,['Printing','Fabrication','Installation']);assert.deepEqual(p.job_type,['Printing','Cutting']);
- assert.equal(p.note_printing,'Use eco-solvent ink, matte finish');assert.equal(p.note_delivery,'Deliver after 10 AM');assert.equal(p.material_date,later);assert.equal(p.recce_ppt_by,'u2');assert.equal(p.sheet_status,'Submitted');
+ assert.equal(p.note_printing,'Use eco-solvent ink, matte finish');assert.equal(p.note_delivery,'Deliver after 10 AM');assert.equal(p.material_date,later);assert.equal(p.recce_ppt_by,'u2');assert.equal(p.sheet_status,'Submitted');assert.equal(p.sheet_contact_person,'Anil Bora');assert.equal(p.sheet_contact_number,'9435011111');assert.equal((await page.evaluate(()=>U.get(U.m('customers'),'c1'))).contacts[0].name,'Rahul Das','customer master unchanged');
  // Saved notes come back in the list for the next project.
  assert.deepEqual(await page.evaluate(()=>U.noteList('printing')),['Use eco-solvent ink, matte finish']);
  // PDF

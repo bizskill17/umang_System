@@ -5011,6 +5011,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function optList(a) { return a.map(function (x) { return { id: x, name: x }; }); }
   function sheetFields() {
     return [
+      { k: "sheet_contact_person", label: "Contact Person", type: "text", hint: "For this sheet. Starts with the customer's contact." },
+      { k: "sheet_contact_number", label: "Contact Number", type: "text" },
       { k: "billing_name", label: "Billing Name & Details", type: "textarea" },
       { k: "outsource", label: "Outsource Applicable", type: "yesno", first: "Select Yes or No" },
       { k: "vendor_ids", label: "Vendor Name", type: "multi", drop: 1, first: "Select vendors", opts: function () { return U.mact("vendors"); }, hint: "Tick one or more vendors." },
@@ -5027,8 +5029,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "billing_type", label: "Billing Type", type: "select", opts: function () { return optList(["Cash", "GST"]); }, first: "Select Cash or GST" },
       { k: "material", label: "Material Details (If Any Special or Specific Client Requirement)", type: "textarea" },
       { k: "notes", label: "Additional Remarks", type: "textarea" },
-      { k: "delivery_head", label: "Delivery Head", type: "text" },
-      { k: "installation", label: "Installation", type: "text" },
       { k: "sheet_documents", label: "Upload Documents", type: "files", wide: 1, hint: "Optional. PDF, JPG, PNG or WebP; maximum 20 MB per file." }
     ];
   }
@@ -5042,8 +5042,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (p.install_cert && typeof p.install_cert === "string") v.install_cert = /^y/i.test(p.install_cert) ? "Yes" : /^n/i.test(p.install_cert) ? "No" : p.install_cert;
     if (p.billing_type) v.billing_type = /gst/i.test(p.billing_type) ? "GST" : /cash/i.test(p.billing_type) ? "Cash" : p.billing_type;
     if (!String(p.billing_name || "").trim()) { var q = p.quotation_id ? U.get("quotations", p.quotation_id) : null; v.billing_name = U.nm("customers", (q && q.customer_id) || p.customer_id) || ""; }
+    if (p.sheet_contact_person == null && p.sheet_contact_number == null) { var ct = U.sheetContact(p); v.sheet_contact_person = ct.name; v.sheet_contact_number = ct.mobile; }
     return v;
   }
+  // The sheet's own contact if it was set, otherwise the customer's first contact person (and the customer's mobile).
+  U.sheetContact = function (p) { var cu = U.get(U.m("customers"), p.customer_id) || {}, ct = (cu.contacts || []).find(function (x) { return x && (x.name || x.mobile || x.email); }) || {};
+    if (p.sheet_contact_person != null || p.sheet_contact_number != null) return { name: p.sheet_contact_person || "", mobile: p.sheet_contact_number || "" };
+    return { name: ct.name || "", mobile: ct.mobile || cu.mobile || "" }; };
   U.sheetVendors = function (p) { var ids = Array.isArray(p.vendor_ids) ? p.vendor_ids : []; if (ids.length) return ids.map(function (id) { return U.nm("vendors", id) || id; }).join(", "); return U.nm("vendors", p.outsource_to) || p.outsource_to || U.nm("vendors", p.vendor_id) || p.vendor_id || ""; };
   U.page("projects.add", function () {
     if (!base([U.m("vendors")])) return U.loading;
@@ -5315,13 +5320,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           pField("Recce", pRecce(p)) + pField("Design", pDesign(p)) + pField("Project Owner", U.user(p.owner)) + pField("Project Controller", U.user(p.controller)) +
           pField("Completion Certification Applicable", p.cert_applicable) + pField("Status", p.status) + pField("Remarks", p.remarks) + (p.completion && p.completion.cert ? '<div class="ld-field"><span>Completion Certification</span><b>' + U.fileLink(p.completion.cert, "View Document") + "</b></div>" : "") + "</div></section>";
         var mv = function (x) { return U.multiVal(x).join(", "); };
-        var sheet = pField("Billing Name & Details", p.billing_name) + pField("Outsource Applicable", p.outsource) + pField("Vendor Name", U.sheetVendors(p)) + pField("Vendor Job Type", mv(p.outsource_job)) +
+        var sct = U.sheetContact(p);
+        var sheet = pField("Contact Person", sct.name) + pField("Contact Number", sct.mobile) + pField("Billing Name & Details", p.billing_name) + pField("Outsource Applicable", p.outsource) + pField("Vendor Name", U.sheetVendors(p)) + pField("Vendor Job Type", mv(p.outsource_job)) +
           pField("Installation Location", p.install_location) + pField("Recce PPT Assigned To", U.user(p.recce_ppt_by) || p.recce) + pField("Job Type", mv(p.job_type)) +
           pField("Printing Related Notes", p.note_printing) + pField("Fabrication Related Notes", p.note_fabrication) + pField("Delivery Related Notes", p.note_delivery) +
           pField("Tentative Delivery Date of Material", U.dmy(p.material_date)) + pField("Installation Related Notes", p.note_installation) +
           pField("Installation Certificate Required or Not", p.install_cert) + pField("Billing Type", p.billing_type) +
-          pField("Material Details (If Any Special or Specific Client Requirement)", p.material) + pField("Additional Remarks", p.notes) +
-          pField("Delivery Head", U.user(p.delivery_head) || p.delivery_head) + pField("Installation", p.installation);
+          pField("Material Details (If Any Special or Specific Client Requirement)", p.material) + pField("Additional Remarks", p.notes) ;
         sheet += pField("Sheet Status", sheetStatus(p));
         if (p.sheet_updated_at) sheet += pField("Sheet Updated By", p.sheet_updated_by) + pField("Sheet Updated At (IST)", new Date(p.sheet_updated_at).toLocaleString("en-GB", {timeZone:"Asia/Kolkata", hour12:false}));
         if ((p.sheet_documents || []).length) sheet += '<div class="ld-field"><span>Documents (' + p.sheet_documents.length + ')</span><b>' + U.fileLinks(p.sheet_documents) + '</b></div>';
