@@ -163,16 +163,56 @@
   function pair(c,label,value) {if(value!==''&&value!=null)c.para(label+': '+value,c.M,c.W-2*c.M,{size:9});}
   function heading(c,text){c.need(35);c.y-=10;c.para(text,c.M,c.W-2*c.M,{bold:true,size:12});c.y-=4;}
   U.related = function (coll,p) {return U.rows(coll).filter(function(r){return r.project_id===p.id||(p.lead_id&&r.lead_id===p.lead_id)||(coll==='quotations'&&r.id===p.quotation_id);});};
+  /* Project Sheet, printed like the paper form: project no. and "<Category> Work of <Customer>" on top, then one bordered table. */
+  function sheetTable(c,p){
+    var q=p.quotation_id?U.get('quotations',p.quotation_id)||{}:{},cu=U.get(U.m('customers'),p.customer_id)||{},ct=(cu.contacts||[]).find(function(x){return x&&(x.name||x.mobile||x.email);})||{};
+    var mv=function(x){return U.multiVal(x).join(', ');},amt=q.total?'Rs. '+Number(q.total).toLocaleString('en-IN',{minimumFractionDigits:2,maximumFractionDigits:2}):'';
+    var X=c.M,TW=c.W-2*c.M,PAD=5,S=9,LH=S*1.35,cw=[TW*0.255,TW*0.245,TW*0.255,TW*0.245];
+    function lines(t,bold,w){return c.wrap(t==null?'':String(t),bold?c.B:c.F,S,w-2*PAD);}
+    // One row of cells: [{t, w, bold, size, center}]
+    function row(cells,minH){var hs=cells.map(function(k){return lines(k.t,k.bold,k.w).length*(k.size||S)*1.35;}),h=Math.max(minH||0,Math.max.apply(null,hs)+2*PAD);
+      c.need(h);var top=c.y,x=X;cells.forEach(function(k){c.box(x,top-h,k.w,h);var sz=k.size||S,yy=top-PAD-sz;lines(k.t,k.bold,k.w).forEach(function(ln){var f=k.bold?c.B:c.F,tx=k.center?x+(k.w-f.widthOfTextAtSize(ln,sz))/2:x+PAD;c.text(ln,tx,{y:yy,size:sz,bold:k.bold});yy-=sz*1.35;});x+=k.w;});c.y=top-h;}
+    // A full-width row: "LABEL : value", the value wrapping under itself.
+    // below: the value starts on the next line, across the full width (for long text such as Material Details).
+    function wide(label,val,minH,below){var lb=label+' :',lw=below?0:c.B.widthOfTextAtSize(c.wrap(lb,c.B,S,1e4)[0],S)+5,vw=TW-2*PAD-lw,vl=String(val==null?'':val).trim()?c.wrap(String(val).trim(),c.F,S,vw):[],h=Math.max(minH||0,(Math.max(1,vl.length)+(below?1:0))*LH+2*PAD);
+      c.need(h);var top=c.y;c.box(X,top-h,TW,h);c.text(lb,X+PAD,{y:top-PAD-S,bold:1});var yy=top-PAD-S-(below?LH:0);vl.forEach(function(ln){c.text(ln,X+PAD+lw,{y:yy});yy-=LH;});c.y=top-h;}
+    row([{t:U.nm('customers',p.customer_id),w:TW,size:13,center:1}],26);
+    [['GST',cu.gstin_uin,'QUOTATION NUMBER',q.no],['CONTACT PERSON',ct.name,'QUOTATION DATE',q.date?U.dmy(q.date):''],['CONTACT NUMBER',ct.mobile||cu.mobile,'QUOTATION / PO AMOUNT',amt+(p.po_no?(amt?'\n':'')+'PO: '+p.po_no:'')],
+     ['CATEGORY',U.nm('lead-category',p.lead_category_id),'START DATE',U.dmy(p.date)],['SUB-CATEGORY',U.nm('lead-subcategory',p.lead_subcategory_id),'COMPLETION TARGET DATE',U.dmy(p.due)],['PROJECT OWNER',U.user(p.owner),'PROJECT CONTROLLER',U.user(p.controller)]]
+     .forEach(function(r){row([{t:r[0],w:cw[0],bold:1},{t:r[1]||'',w:cw[1]},{t:r[2],w:cw[2],bold:1},{t:r[3]||'',w:cw[3]}],24);});
+    row([{t:'PROJECT REMARKS',w:cw[0],bold:1},{t:p.remarks||'',w:TW-cw[0]}],32);
+    wide('BILLING NAME & DETAILS',p.billing_name);
+    wide('OUTSOURCE APPLICABLE (YES/NO)',p.outsource);
+    wide('VENDOR NAME',U.sheetVendors(p));
+    wide('VENDOR JOB TYPE',mv(p.outsource_job));
+    wide('INSTALLATION LOCATION',p.install_location);
+    wide('RECCE PPT ASSIGNED TO',U.user(p.recce_ppt_by)||p.recce);
+    wide('JOB TYPE',mv(p.job_type));
+    wide('PRINTING RELATED NOTES',p.note_printing);
+    wide('FABRICATION RELATED NOTES',p.note_fabrication);
+    wide('DELIVERY RELATED NOTES',p.note_delivery);
+    wide('TENTATIVE DELIVERY DATE OF MATERIAL',p.material_date?U.dmy(p.material_date):'');
+    wide('INSTALLATION RELATED NOTES',p.note_installation);
+    wide('INSTALLATION CERTIFICATE REQUIRED OR NOT',p.install_cert);
+    wide('BILLING TYPE',p.billing_type);
+    if(p.delivery_head)wide('DELIVERY HEAD',U.user(p.delivery_head)||p.delivery_head);
+    if(p.installation)wide('INSTALLATION',p.installation);
+    wide('MATERIAL DETAILS (IF ANY SPECIAL OR SPECIFIC CLIENT REQUIREMENT)',p.material,44,1);
+    wide('ADDITIONAL REMARKS',p.notes,56,1);
+    (p.sheet_documents||[]).forEach(function(f,i){if(!i)c.y-=4;c.para('Attachment: '+f.name,X,TW,{size:8,gray:1});});
+    // Signature box at the bottom right.
+    c.need(70);c.y-=26;var sw=TW*0.47,sx=X+TW-sw,top=c.y;c.box(sx,top-48,sw,48);c.text('SIGNATURE:',sx+PAD,{y:top-PAD-S-2,bold:1,size:10});c.hline(sx+PAD,sx+PAD+c.B.widthOfTextAtSize('SIGNATURE:',10),top-PAD-S-4,0.6);c.y=top-48;
+  }
+  function sheetHead(c,p){var cat=U.nm('lead-category',p.lead_category_id),cus=U.nm('customers',p.customer_id),title=(cat?cat+(/work$/i.test(cat.trim())?' ':' Work ')+'of ':'Work of ')+cus;
+    var cx=function(t,f,s){return (c.W-f.widthOfTextAtSize(c.wrap(t,f,s,1e4)[0],s))/2;};
+    c.need(70);var t1='Project No : '+(p.no||'');c.text(t1,cx(t1,c.F,17),{size:17});c.y-=26;
+    c.wrap('('+title+')',c.F,14,c.W-2*c.M).forEach(function(ln){c.text(ln,cx(ln,c.F,14),{size:14});c.y-=19;});c.y-=10;}
   async function projectPdf(id,sheetOnly) {
     var p=U.get('projects',id);if(!p)return;
     var bytes=await U.makePdf(function(c){
-      heading(c,sheetOnly?'Project Sheet':'Project Details');
-      [['Project',p.no],['Customer',U.nm('customers',p.customer_id)],['Firm',U.nm('firm',p.firm_id)],['Date',U.dmy(p.date)],['Target',U.dmy(p.due)],['Status',p.status],['Lead',U.leadNo(p.lead_id)],['Owner',U.user(p.owner)],['Controller',U.user(p.controller)]].forEach(function(x){pair(c,x[0],x[1]);});
-      heading(c,'Project Sheet');
-      var labels={billing_name:'Billing Name',outsource:'Outsource Applicable',outsource_to:'Outsource To',outsource_job:'Outsourced Job Type',recce:'Recce',job_type:'Job Type',delivery_head:'Delivery Head',installation:'Installation',install_cert:'Installation Certificate',billing_type:'Billing Type',material:'Material Details',vendor_id:'Vendor',notes:'Additional Notes',sheet_status:'Sheet Status'};
-      Object.keys(labels).forEach(function(k){pair(c,labels[k],p[k]);});
-      (p.sheet_documents||[]).forEach(function(f){pair(c,'Attachment',f.name);});
+      sheetHead(c,p);sheetTable(c,p);
       if(sheetOnly)return;
+      heading(c,'Project Details');[['Firm',U.nm('firm',p.firm_id)],['Status',p.status],['Lead',U.leadNo(p.lead_id)],['Sheet Status',p.sheet_status]].forEach(function(x){pair(c,x[0],x[1]);});
       ['designs','recce','quotations'].forEach(function(coll){var rs=U.related(coll,p);if(!rs.length)return;heading(c,'Related '+coll);c.table([['No.',120],['Date',85],['Status',170],['Value / Units',140]],rs.map(function(r){return[r.no||'',U.dmy(r.date),r.status||'',coll==='quotations'?U.num(r.total):U.num(r.count||r.units)];}));});
       var jobs=U.by('jobs','project_id',id).filter(function(j){return j.project_id===id;});
       if(jobs.length){heading(c,'Jobs');c.table([['Job',110],['Date',85],['Target',85],['Status',120],['Items',115]],jobs.map(function(j){return[j.no,U.dmy(j.date),U.dmy(j.target),j.status,(j.items||[]).length];}));}
@@ -197,7 +237,7 @@
     var list=[];
     ['recce','designs'].forEach(function(coll){U.rows(coll).filter(function(r){return r.vendor_id;}).forEach(function(r){list.push({id:coll+':'+r.id,source:coll==='recce'?'Recce':'Design',no:r.no,customer_id:r.customer_id,project_id:r.project_id,vendor:r.vendor_id,date:r.date,due:r.target||r.due,status:r.status,owner:r.assigned_to||r.designer,remarks:r.remarks,route:coll==='recce'?'recce.master':'design.master'});});});
     U.rows('job_assign').filter(function(a){return a.vendor_id;}).forEach(function(a){var j=U.get('jobs',a.job_id)||{},p=U.get('projects',j.project_id)||{};list.push({id:'assignment:'+a.id,source:a.stage,no:U.jobItemNo(j,U.jobPart(j,a.lid,a.stage)),customer_id:p.customer_id,project_id:p.id,vendor:a.vendor_id,date:a.date,due:a.target||j.target,status:a.closed||n(a.completed)>=n(a.qty)?'Completed':'In Progress',owner:a.assignee,remarks:U.num(a.completed)+' / '+U.num(a.qty),route:'projects.'+U.PJ.slug(a.stage)+'-master'});});
-    U.rows('projects').filter(function(p){return /^yes$/i.test(p.outsource||'')||p.outsource_to;}).forEach(function(p){list.push({id:'project:'+p.id,source:'Project',no:p.no,customer_id:p.customer_id,project_id:p.id,vendor:p.outsource_to||p.vendor_id,date:p.date,due:p.due,status:p.status,owner:p.controller,remarks:p.outsource_job,route:'projects.master'});});
+    U.rows('projects').filter(function(p){return /^yes$/i.test(p.outsource||'')||p.outsource_to;}).forEach(function(p){list.push({id:'project:'+p.id,source:'Project',no:p.no,customer_id:p.customer_id,project_id:p.id,vendor:p.outsource_to||p.vendor_id||(Array.isArray(p.vendor_ids)?p.vendor_ids[0]:''),date:p.date,due:p.due,status:p.status,owner:p.controller,remarks:U.multiVal(p.outsource_job).join(', '),route:'projects.master'});});
     U.rows('installations').filter(function(a){return a.vendor_id;}).forEach(function(a){var j=U.get('jobs',a.job_id)||{},p=U.get('projects',a.project_id)||{};list.push({id:'installation:'+a.id,source:'Installation',no:U.jobItemNo(j,U.jobPart(j,a.lid)),customer_id:p.customer_id,project_id:p.id,vendor:a.vendor_id,date:a.date,due:a.target,status:a.closed||n(a.done)>=n(a.qty)?'Completed':'In Progress',owner:'',remarks:U.num(a.done)+' / '+U.num(a.qty),route:'projects.installation-master'});});
     U.rows('dispatches').filter(function(d){return d.mode_type==='Outsource';}).forEach(function(d){list.push({id:'delivery:'+d.id,source:'Delivery',no:d.no,customer_id:d.customer_id,project_id:d.project_id,vendor:d.party,date:d.date,due:d.date,status:'Completed',owner:d.delivered_by,remarks:d.remarks,route:'projects.delivered'});});return list;
   }

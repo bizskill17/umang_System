@@ -563,6 +563,20 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .w-del { color: #b42318 !important; border-color: color-mix(in srgb, #b42318 45%, transparent) !important; }
 .auth-msg { text-align: center; padding: 8px 4px; }
 .sel-add { display: flex; gap: 8px; align-items: stretch; }
+.multi-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.multi-pick legend { padding: 0; margin-bottom: 6px; font-size: 13px; font-weight: 600; color: var(--ink, #0f172a); }
+.multi-opts { display: flex; flex-wrap: wrap; gap: 8px; }
+.multi-opt { display: inline-flex; align-items: center; gap: 8px; min-height: 40px; padding: 6px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; cursor: pointer; font-size: 14px; }
+.multi-opt:has(input:checked) { border-color: #0f766e; background: #f0fdfa; font-weight: 600; }
+.multi-opt input { width: 18px; height: 18px; margin: 0; accent-color: #0f766e; }
+.multi-drop { position: relative; }
+.multi-drop > summary { list-style: none; display: flex; align-items: center; min-height: 42px; padding: 8px 36px 8px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #fff; cursor: pointer; font-size: 14px; position: relative; }
+.multi-drop > summary::-webkit-details-marker { display: none; }
+.multi-drop > summary::after { content: ""; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; border-right: 2px solid #64748b; border-bottom: 2px solid #64748b; transform: translateY(-70%) rotate(45deg); }
+.multi-drop[open] > summary { border-color: #0f766e; }
+.multi-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: 280px; overflow: auto; padding: 6px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, .14); display: flex; flex-direction: column; gap: 2px; }
+.multi-list .multi-opt { border: 0; border-radius: 8px; min-height: 38px; }
+.multi-find { min-height: 38px; margin-bottom: 4px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
 .sel-add > select, .sel-add > .ss-wrap, .sel-add > .ss-btn { flex: 1; min-width: 0; }
 .sel-add .ss-btn { flex: 1; min-width: 0; }
 .sel-plus { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 44px; min-height: 42px; border-radius: 10px; display: grid; place-items: center; background: var(--c, #0f766e); color: #fff; }
@@ -3350,6 +3364,19 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         opts.forEach(function (x) { o += '<option value="' + U.esc(x.id) + '"' + (x.id === val ? " selected" : "") + (x.bold ? ' data-bold="' + U.esc(x.bold) + '"' : "") + ">" + U.esc(x.name) + "</option>"; });
         h += '<div class="' + cls + '">' + lab + '<select id="' + id + '" name="' + f.k + '"' + (f.live ? ' data-live="1"' : "") + dis + ">" + o + "</select>" + hint + err + "</div>"; return;
       }
+      if (f.type === "multi") {
+        var cur2 = U.multiVal(val), mo = f.opts(v), mk = {}; mo.forEach(function (x) { mk[x.id] = 1; });
+        cur2.forEach(function (x) { if (!mk[x]) mo.push({ id: x, name: x }); });
+        var boxes = mo.map(function (x) { return '<label class="multi-opt"><input type="checkbox" name="' + f.k + '" value="' + U.esc(x.id) + '"' + (cur2.indexOf(x.id) >= 0 ? " checked" : "") + dis + "> <span>" + U.esc(x.name) + "</span></label>"; }).join("");
+        if (f.drop) { var picked = mo.filter(function (x) { return cur2.indexOf(x.id) >= 0; }).map(function (x) { return x.name; });
+          h += '<div class="' + cls + '"><span class="mf-legend" id="' + id + '-lab">' + U.esc(f.label) + req + '</span><details class="multi-drop" id="' + id + '"><summary aria-labelledby="' + id + '-lab ' + id + '-sum"><span id="' + id + '-sum" data-first="' + U.esc(f.first || "Select") + '">' + U.esc(picked.length ? picked.join(", ") : (f.first || "Select")) + '</span></summary><div class="multi-list">' + (mo.length > 8 ? '<input type="search" class="multi-find" placeholder="Search" aria-label="Search ' + U.esc(f.label.toLowerCase()) + '">' : "") + boxes + (mo.length ? "" : '<span class="dim">Nothing to choose yet.</span>') + "</div></details>" + hint + err + "</div>"; return; }
+        h += '<fieldset class="' + cls + ' multi-pick" id="' + id + '"' + (f.live ? ' data-live="1"' : "") + '><legend>' + U.esc(f.label) + req + '</legend><div class="multi-opts">' + mo.map(function (x) { return '<label class="multi-opt"><input type="checkbox" name="' + f.k + '" value="' + U.esc(x.id) + '"' + (cur2.indexOf(x.id) >= 0 ? " checked" : "") + dis + "> <span>" + U.esc(x.name) + "</span></label>"; }).join("") + (mo.length ? "" : '<span class="dim">Nothing to choose yet.</span>') + "</div>" + hint + err + "</fieldset>"; return;
+      }
+      if (f.type === "notes") {
+        var nl = U.noteList(f.list).slice(); if (val && nl.indexOf(val) < 0) nl.unshift(val);
+        var no = '<option value="">' + U.esc(f.first || "Select a note") + "</option>" + nl.map(function (x) { return '<option value="' + U.esc(x) + '"' + (x === val ? " selected" : "") + ">" + U.esc(x) + "</option>"; }).join("");
+        h += '<div class="' + cls + '">' + lab + '<div class="sel-add"><select id="' + id + '" name="' + f.k + '"' + dis + ">" + no + '</select>' + (f.readonly || U.ro() ? "" : '<button type="button" class="sel-plus" data-a="note-add" data-id="' + U.esc(f.list + "|" + f.k) + '" title="Add a new note" aria-label="Add a new ' + U.esc(f.label.toLowerCase()) + '">+</button>') + "</div>" + hint + err + "</div>"; return;
+      }
       if (f.type === "check") { h += '<div class="' + cls + '"><label class="chk"><input type="checkbox" id="' + id + '" name="' + f.k + '"' + (val ? " checked" : "") + (f.live ? ' data-live="1"' : "") + dis + "> " + U.esc(f.label) + "</label>" + hint + "</div>"; return; }
       if (f.type === "files") {
         var curs = (v[f.k] || []).filter(function (x) { return x && x.id; });
@@ -3376,11 +3403,21 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       try { var dt = new DataTransfer(); fl.forEach(function (x) { dt.items.add(x); }); e.files = dt.files; } catch (x) {}
     });
   };
+  // A multi-choice value is a list; older records kept it as text ("Printing, Laser").
+  // Dropdown multi-choice: keep the closed box showing what is ticked, and filter the list as you type.
+  document.addEventListener("change", function (e) { var d = e.target.closest && e.target.closest(".multi-drop"); if (!d || e.target.type !== "checkbox") return; var sum = d.querySelector("summary span"), names = Array.prototype.filter.call(d.querySelectorAll('input[type="checkbox"]'), function (c) { return c.checked; }).map(function (c) { return c.parentNode.textContent.trim(); }); sum.textContent = names.length ? names.join(", ") : sum.getAttribute("data-first"); });
+  document.addEventListener("input", function (e) { if (!e.target.classList || !e.target.classList.contains("multi-find")) return; var q = e.target.value.trim().toLowerCase(); e.target.parentNode.querySelectorAll(".multi-opt").forEach(function (l) { l.hidden = q && l.textContent.toLowerCase().indexOf(q) < 0; }); });
+  document.addEventListener("click", function (e) { document.querySelectorAll(".multi-drop[open]").forEach(function (d) { if (!d.contains(e.target)) d.open = false; }); });
+  U.multiVal = function (val) { if (Array.isArray(val)) return val.map(String).filter(Boolean); return String(val == null ? "" : val).split(/\s*[,\/]\s*/).map(function (x) { return x.trim(); }).filter(Boolean); };
+  // Saved notes (Project Sheet): one list per kind, kept in app_settings as "sheet-notes".
+  U.noteDoc = function () { return U.rows("app_settings").find(function (r) { return r.key === "sheet-notes"; }) || null; };
+  U.noteList = function (kind) { var d = U.noteDoc(); return d && d.lists && Array.isArray(d.lists[kind]) ? d.lists[kind].slice() : []; };
   U.read = function (form, fs, v) {
     var out = Object.assign({}, v);
     fs.forEach(function (f) {
       var e = form.elements[f.k]; if (!e || f.type === "static" || f.readonly) return;
       if (f.type === "check") out[f.k] = e.checked;
+      else if (f.type === "multi") out[f.k] = Array.prototype.slice.call(form.querySelectorAll('input[type="checkbox"][name="' + f.k + '"]')).filter(function (c) { return c.checked; }).map(function (c) { return c.value; });
       else if (f.type === "file") { if (e.files && e.files[0]) out["__f_" + f.k] = e.files[0]; }
       else if (f.type === "files") { if (e.files && e.files.length) out["__fs_" + f.k] = Array.prototype.slice.call(e.files); }
       else out[f.k] = String(e.value).trim();
@@ -3395,6 +3432,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (f.req) {
         if (f.type === "file") { if (!(val && val.id) && !v["__f_" + f.k]) errs[f.k] = "Choose a file."; }
         else if (f.type === "files") { if (!(val && val.length) && !v["__fs_" + f.k]) errs[f.k] = "Choose at least one file."; }
+        else if (f.type === "multi") { if (!U.multiVal(val).length) errs[f.k] = "Choose at least one."; }
         else if (val === "" || val == null || val === false) errs[f.k] = (f.type === "select" || f.type === "yesno" ? "Choose " : "Enter ") + f.label.toLowerCase() + ".";
       }
       if (f.type === "number" && val !== "" && val != null && isNaN(Number(val))) errs[f.k] = "Enter a number.";
@@ -4510,6 +4548,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       text: function (t, x, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9; var str = ascii(t); if (opts.right) x = x - f.widthOfTextAtSize(str, s); page.drawText(str, { x: x, y: opts.y != null ? opts.y : y, size: s, font: f, color: opts.gray ? gray : L.rgb(0.1, 0.1, 0.1) }); },
       para: function (t, x, width, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9, lh = s * 1.35, self = this; this.wrap(t, f, s, width).forEach(function (ln) { self.need(lh); self.text(ln, x, opts); y -= lh; }); },
       rule: function () { page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); },
+      // Bordered box (x, bottom y, width, height) and a plain line, for printed forms such as the Project Sheet.
+      box: function (x, yb, w, h, thick) { page.drawRectangle({ x: x, y: yb, width: w, height: h, borderColor: L.rgb(0.15, 0.15, 0.15), borderWidth: thick || 0.7 }); },
+      hline: function (x1, x2, yy, thick) { page.drawLine({ start: { x: x1, y: yy }, end: { x: x2, y: yy }, thickness: thick || 0.7, color: L.rgb(0.15, 0.15, 0.15) }); },
       table: function (cols, rows) {
         var self = this, x0 = M, head = function () { self.need(20); var x = x0; cols.forEach(function (c) { self.text(c[0], c[2] ? x + c[1] - 4 : x + 2, { bold: 1, size: 8, right: c[2] }); x += c[1]; }); y -= 6; self.rule(); y -= 11; };
         head();
@@ -4966,24 +5007,44 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (v.quotation_id) fs.push({ k: "qv", label: "Quotation", type: "static", value: function (v) { var q = U.get("quotations", v.quotation_id) || {}; return "<b>" + esc(q.no) + "</b> \u00b7 " + U.money(q.total); } });
     return fs;
   }
+  var SHEET_VJOB = ["Printing", "Laser", "Fabrication", "Cutting", "Installation"], SHEET_JOB = ["Printing", "Cutting", "Laser", "Fabrication"];
+  function optList(a) { return a.map(function (x) { return { id: x, name: x }; }); }
   function sheetFields() {
     return [
-      { k: "billing_name", label: "Billing Name", type: "text" },
-      { k: "outsource", label: "Outsource Applicable", type: "text" },
-      { k: "outsource_to", label: "Outsource To", type: "text" },
-      { k: "outsource_job", label: "Outsourced Job Type", type: "text" },
-      { k: "recce", label: "Recce", type: "text" },
-      { k: "job_type", label: "Job Type", type: "text" },
+      { k: "billing_name", label: "Billing Name & Details", type: "textarea" },
+      { k: "outsource", label: "Outsource Applicable", type: "yesno", first: "Select Yes or No" },
+      { k: "vendor_ids", label: "Vendor Name", type: "multi", drop: 1, first: "Select vendors", opts: function () { return U.mact("vendors"); }, hint: "Tick one or more vendors." },
+      { k: "outsource_job", label: "Vendor Job Type", type: "multi", wide: 1, opts: function () { return optList(SHEET_VJOB); } },
+      { k: "install_location", label: "Installation Location (Address)", type: "textarea" },
+      { k: "recce_ppt_by", label: "Recce PPT Assigned To", type: "select", opts: USERS, first: "Select User" },
+      { k: "job_type", label: "Job Type", type: "multi", wide: 1, opts: function () { return optList(SHEET_JOB); } },
+      { k: "note_printing", label: "Printing Related Notes", type: "notes", list: "printing" },
+      { k: "note_fabrication", label: "Fabrication Related Notes", type: "notes", list: "fabrication" },
+      { k: "note_delivery", label: "Delivery Related Notes", type: "notes", list: "delivery" },
+      { k: "material_date", label: "Tentative Delivery Date of Material", type: "date", min: addDays(U.today(), 1), hint: "Must be after today." },
+      { k: "note_installation", label: "Installation Related Notes", type: "notes", list: "installation" },
+      { k: "install_cert", label: "Installation Certificate Required or Not", type: "yesno", first: "Select Yes or No" },
+      { k: "billing_type", label: "Billing Type", type: "select", opts: function () { return optList(["Cash", "GST"]); }, first: "Select Cash or GST" },
+      { k: "material", label: "Material Details (If Any Special or Specific Client Requirement)", type: "textarea" },
+      { k: "notes", label: "Additional Remarks", type: "textarea" },
       { k: "delivery_head", label: "Delivery Head", type: "text" },
       { k: "installation", label: "Installation", type: "text" },
-      { k: "install_cert", label: "Installation Certificate Required or Not", type: "text" },
-      { k: "billing_type", label: "Billing Type", type: "text" },
-      { k: "material", label: "Material Details (If Any Special or Specific Client Requirement)", type: "textarea" },
-      { k: "vendor_id", label: "Vendor Name", type: "text" },
-      { k: "notes", label: "Additional Notes", type: "textarea" },
       { k: "sheet_documents", label: "Upload Documents", type: "files", wide: 1, hint: "Optional. PDF, JPG, PNG or WebP; maximum 20 MB per file." }
     ];
   }
+  /* Older sheets kept these as typed text: bring them into the new choices when the sheet is opened. */
+  function sheetPrefill(p) {
+    var v = {}, vend = U.mact("vendors"), byName = function (t) { t = String(t || "").trim().toLowerCase(); var r = vend.find(function (x) { return x.id === t || String(x.name).trim().toLowerCase() === t; }); return r ? r.id : ""; };
+    if (!Array.isArray(p.vendor_ids)) { var ids = []; [p.outsource_to, p.vendor_id].forEach(function (x) { U.multiVal(x).forEach(function (t) { var id = byName(t) || (vend.some(function (r) { return r.id === x; }) ? x : ""); if (id && ids.indexOf(id) < 0) ids.push(id); }); }); v.vendor_ids = ids; }
+    if (!Array.isArray(p.outsource_job)) v.outsource_job = U.multiVal(p.outsource_job).map(function (x) { return SHEET_VJOB.find(function (o) { return o.toLowerCase() === x.toLowerCase(); }) || x; });
+    if (!Array.isArray(p.job_type)) v.job_type = U.multiVal(p.job_type).map(function (x) { return SHEET_JOB.find(function (o) { return o.toLowerCase() === x.toLowerCase(); }) || x; });
+    if (p.outsource && !/^(yes|no)$/i.test(p.outsource)) v.outsource = /^y/i.test(p.outsource) ? "Yes" : /^n/i.test(p.outsource) ? "No" : p.outsource; else if (p.outsource) v.outsource = /^y/i.test(p.outsource) ? "Yes" : "No";
+    if (p.install_cert && typeof p.install_cert === "string") v.install_cert = /^y/i.test(p.install_cert) ? "Yes" : /^n/i.test(p.install_cert) ? "No" : p.install_cert;
+    if (p.billing_type) v.billing_type = /gst/i.test(p.billing_type) ? "GST" : /cash/i.test(p.billing_type) ? "Cash" : p.billing_type;
+    if (!String(p.billing_name || "").trim()) { var q = p.quotation_id ? U.get("quotations", p.quotation_id) : null; v.billing_name = U.nm("customers", (q && q.customer_id) || p.customer_id) || ""; }
+    return v;
+  }
+  U.sheetVendors = function (p) { var ids = Array.isArray(p.vendor_ids) ? p.vendor_ids : []; if (ids.length) return ids.map(function (id) { return U.nm("vendors", id) || id; }).join(", "); return U.nm("vendors", p.outsource_to) || p.outsource_to || U.nm("vendors", p.vendor_id) || p.vendor_id || ""; };
   U.page("projects.add", function () {
     if (!base([U.m("vendors")])) return U.loading;
     return U.formPage("projects.add", {
@@ -5014,7 +5075,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.sheetFirst = sheetFirst;
   U.act("p-sheet", function (id) {
     var p = U.get("projects", id); if (!p || p.status === "Canceled") return;
-    P.forms["projects.pending-sheet"] = { v: Object.assign({}, p, { _id: id, sheet_documents: (p.sheet_documents || []).slice() }), err: "", saving: false };
+    P.forms["projects.pending-sheet"] = { v: Object.assign({}, p, sheetPrefill(p), { _id: id, sheet_documents: (p.sheet_documents || []).slice() }), err: "", saving: false };
     P.keepForm = true; U.go("projects.pending-sheet");
   });
   U.act("sheet-remove", function (idx) {
@@ -5024,15 +5085,30 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     st.v.sheet_documents.splice(Number(idx), 1); U.go("projects.pending-sheet");
   });
   U.act("sheet-page", function (page) { U.st().sheetPage = Number(page); U.go("projects.pending-sheet"); });
+  // "+" beside a notes list: add a new note to that list, keep it for next time, and choose it on this sheet.
+  U.act("note-add", function (key) {
+    var kind = String(key).split("|")[0], fk = String(key).split("|")[1], st = P.forms["projects.pending-sheet"], fm = document.getElementById("u-pform");
+    if (!st || st.saving || U.ro()) return; if (fm) st.v = U.read(fm, sheetFields(), st.v);
+    var lab = (sheetFields().find(function (f) { return f.k === fk; }) || {}).label || "Note";
+    U.modal({ small: true, mod: "projects", title: "Add " + lab.replace(/s$/, ""), fields: [{ k: "text", label: "Note", type: "textarea", req: 1 }], submit: "Add Note",
+      validate: function (v) { var t = String(v.text || "").trim(); if (!t) return "Write the note."; if (U.noteList(kind).some(function (x) { return x.toLowerCase() === t.toLowerCase(); })) return "This note is already in the list. Choose it from the dropdown."; },
+      save: async function (v) {
+        var t = String(v.text).trim(), d = U.noteDoc(), lists = Object.assign({}, d && d.lists || {}); lists[kind] = (lists[kind] || []).concat([t]);
+        if (d) await U.upd("app_settings", d.id, { lists: lists }); else await U.add("app_settings", { key: "sheet-notes", lists: lists });
+        var f = P.forms["projects.pending-sheet"]; if (f) f.v[fk] = t; P.keepForm = true;
+        var sel = document.querySelector('#u-pform select[name="' + fk + '"]'); if (sel) { if (!Array.prototype.some.call(sel.options, function (o) { return o.value === t; })) { var op = document.createElement("option"); op.value = t; op.textContent = t; sel.appendChild(op); } sel.value = t; sel.dispatchEvent(new Event("change", { bubbles: true })); }
+        return "Note added. It will be in this list next time too.";
+      } });
+  });
   U.page("projects.pending-sheet", function () {
-    if (!base([U.m("vendors")])) return U.loading;
+    if (!base([U.m("vendors"), U.m("users"), "app_settings"])) return U.loading;
     var form = P.forms["projects.pending-sheet"];
     if (form) return U.formPage("projects.pending-sheet", {
       init: function () { return {}; }, title: function (v) { return "Update Sheet - " + v.no; }, draft: true, submit: "Submit Sheet",
       intro: function (v) { return '<p class="mv-note">Project: <b>' + esc(v.no) + '</b> · Customer: <b>' + esc(cust(v)) + '</b></p>'; },
       fields: sheetFields,
       extra: function (v) { return (v.sheet_documents || []).map(function (f, i) { return '<p>' + U.fileLink(f) + ' ' + U.btn("sheet-remove", i, "Remove") + '</p>'; }).join(""); },
-      validate: function (v) { var p = U.get("projects", v._id); return !p || p.status === "Canceled" ? "This project is no longer available for sheet updates." : null; },
+      validate: function (v) { var p = U.get("projects", v._id); if (!p || p.status === "Canceled") return "This project is no longer available for sheet updates."; if (v.material_date && v.material_date <= U.today()) return "Tentative delivery date of material must be after today."; return null; },
       save: async function (v, draft) {
         if (U.ro()) throw U.fail("You do not have edit access.");
         var p = U.get("projects", v._id); if (!p || p.status === "Canceled") throw U.fail("This project is no longer available for sheet updates.");
@@ -5238,9 +5314,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           pField("Lead No.", U.leadNo(p.lead_id) || q.lead_no) + pField("Quotation Date", U.dmy(q.date)) + pField("Quotation Amount", q.total ? U.num(q.total) : "") + pField("Quotation No.", q.no) + pField("Client PO No.", p.po_no) + pField("Client PO Date", U.dmy(p.po_date)) + (p.po_file ? '<div class="ld-field"><span>Client PO Copy</span><b>' + U.fileLink(p.po_file, "View") + "</b></div>" : "") +
           pField("Recce", pRecce(p)) + pField("Design", pDesign(p)) + pField("Project Owner", U.user(p.owner)) + pField("Project Controller", U.user(p.controller)) +
           pField("Completion Certification Applicable", p.cert_applicable) + pField("Status", p.status) + pField("Remarks", p.remarks) + (p.completion && p.completion.cert ? '<div class="ld-field"><span>Completion Certification</span><b>' + U.fileLink(p.completion.cert, "View Document") + "</b></div>" : "") + "</div></section>";
-        var sheet = pField("Billing Name", p.billing_name) + pField("Outsource Applicable", p.outsource) + pField("Outsource To", U.nm("vendors", p.outsource_to) || p.outsource_to) + pField("Outsourced Job Type", p.outsource_job) + pField("Recce", p.recce) + pField("Job Type", p.job_type) +
-          pField("Delivery Head", U.user(p.delivery_head) || p.delivery_head) + pField("Installation", p.installation) + pField("Installation Certificate Required or Not", p.install_cert) + pField("Billing Type", p.billing_type) +
-          pField("Material Details (If Any Special or Specific Client Requirement)", p.material) + pField("Vendor Name", U.nm("vendors", p.vendor_id) || p.vendor_id) + pField("Additional Notes", p.notes);
+        var mv = function (x) { return U.multiVal(x).join(", "); };
+        var sheet = pField("Billing Name & Details", p.billing_name) + pField("Outsource Applicable", p.outsource) + pField("Vendor Name", U.sheetVendors(p)) + pField("Vendor Job Type", mv(p.outsource_job)) +
+          pField("Installation Location", p.install_location) + pField("Recce PPT Assigned To", U.user(p.recce_ppt_by) || p.recce) + pField("Job Type", mv(p.job_type)) +
+          pField("Printing Related Notes", p.note_printing) + pField("Fabrication Related Notes", p.note_fabrication) + pField("Delivery Related Notes", p.note_delivery) +
+          pField("Tentative Delivery Date of Material", U.dmy(p.material_date)) + pField("Installation Related Notes", p.note_installation) +
+          pField("Installation Certificate Required or Not", p.install_cert) + pField("Billing Type", p.billing_type) +
+          pField("Material Details (If Any Special or Specific Client Requirement)", p.material) + pField("Additional Remarks", p.notes) +
+          pField("Delivery Head", U.user(p.delivery_head) || p.delivery_head) + pField("Installation", p.installation);
         sheet += pField("Sheet Status", sheetStatus(p));
         if (p.sheet_updated_at) sheet += pField("Sheet Updated By", p.sheet_updated_by) + pField("Sheet Updated At (IST)", new Date(p.sheet_updated_at).toLocaleString("en-GB", {timeZone:"Asia/Kolkata", hour12:false}));
         if ((p.sheet_documents || []).length) sheet += '<div class="ld-field"><span>Documents (' + p.sheet_documents.length + ')</span><b>' + U.fileLinks(p.sheet_documents) + '</b></div>';

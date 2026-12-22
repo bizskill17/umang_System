@@ -86,6 +86,7 @@ jobs:
             node "$UMANG_NODE_MODULES/playwright/cli.js" install chromium --only-shell
           fi
           node tests/operations_test.cjs
+          node tests/project_sheet_test.cjs
           node tests/mobile_test.cjs
           node tests/work_order_ui_test.cjs
           node tests/quotation_mode_test.cjs
