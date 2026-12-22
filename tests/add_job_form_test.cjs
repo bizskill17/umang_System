@@ -82,5 +82,8 @@ const SHOTS=process.env.JOB_SHOTS||'';
  const j2=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs').find(x=>x.quotation_id==='q2'))));
  assert.deepEqual(j2.items[0].parts.map(p=>[p.name,p.width,p.height,p.unit,p.steps]),[['Frame','36','72','Inch',['Fabrication']],['Flex Face','34','70','Foot',['Printing']]]);
 
+ // The Job Order PDF prints the parts under the grey job item line.
+ const pdf=await page.evaluate(async(id)=>{let out;const keep=U.savePdf;U.savePdf=async(b,n)=>{out=[n,Array.from(b)];};await U.jobPdf(id);U.savePdf=keep;return out;},j2.id);
+ assert.ok(pdf[0].startsWith('Job-Order-'));if(SHOTS)require('fs').writeFileSync(SHOTS+'/job-order.pdf',Buffer.from(pdf[1]));
  assert.deepEqual(errors,[]);console.log('Add Job checks passed: one row per project and quotation, fixed date/number/project/quotation, locked item type, Copy Row split, used items hidden, red dustbin.');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1);});
