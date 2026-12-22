@@ -855,6 +855,7 @@ body.in-module { --mst: #9a6f00; --mst-t: #fcf1cc; }
 /* ---------- Show / hide left menu (computers) ---------- */
 .crumb-row { display: flex; align-items: center; gap: 12px; }
 .side-toggle { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 36px; height: 36px; border-radius: 10px; display: none; place-items: center; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.45); color: #fff; }
+.list-add { margin: 0 0 12px; display: flex; justify-content: flex-end; } .list-add .mv-btn { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 .side-toggle:hover { background: rgba(255,255,255,.3); }
 .side-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .side-toggle .st-arrow { transition: transform .2s; transform-origin: 14px 12px; }
@@ -3149,6 +3150,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var h = notes();
     if (dbState === "ready" && !ready()) h += '<p class="mv-note">Loading leads…</p>';
     else if (dbState === "ready") {
+      // Add Lead on top of the lead lists, for users who may add leads.
+      if (/^(in-progress|pending-assignee|pending-estimate|pending-follow-ups|master|completed)$/.test(page)) { var sa = document.getElementById("side-add"); if (sa && !sa.hidden && !ro()) h += '<p class="list-add"><a class="mv-btn primary" href="#leads.add">+ Add Lead</a></p>'; }
       if (page === "dashboard") h += pDashboard();
       else if (page === "add") h += pForm();
       else if (page === "pending-assignee") h += pAssignee();
@@ -6426,6 +6429,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   // Picking a page in the menu hides the menu, so the page gets the full screen. The button brings it back.
   var nav = document.getElementById("side-nav");
   if (nav) nav.addEventListener("click", function (e) { var a = e.target.closest("a.nav-link[href^='#']"); if (a && a.getAttribute("href").indexOf(".") > 0 && window.matchMedia("(min-width: 1024px)").matches) set(true); });
+  // Opening a module (a top tab, a home tile or its name in the path) opens its left menu with it.
+  var MODS = /^#(leads|recce|design|quotations|projects|invoices|complaints|masters|outsource|requisition)$/;
+  document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("a[href^='#']"); if (a && MODS.test(a.getAttribute("href"))) set(false); });
   b.addEventListener("click", function () {
     var hidden = !document.body.classList.contains("side-hidden"); set(hidden);
     try { localStorage.setItem("umang-side-hidden", hidden ? "1" : "0"); } catch (e) {}
