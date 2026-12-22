@@ -76,9 +76,18 @@ function migImport(array $pkg, bool $doClear, string $me): array {
 const MIG_DATA_PATH = '/^(leads|quotations|quote_followups|projects|recce|recce_updates|designs|design_updates|jobs|job_assign|qc|dispatches|wastage|invoices|payments|complaints|complaint_updates|leads\/[A-Za-z0-9_-]{1,96}\/followups|masters\/customers\/rows|masters\/(?:users|state|city|customer-category|customer-subcategory|designation|lead-category|lead-sources|lead-subcategory|vendors|machines|vehicles|part-names)\/rows)$/';
 const MIG_DATA_CLEAR = ['leads','leads/%/followups','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','wastage','invoices','payments','complaints','complaint_updates'];
 // Fresh start: a package marked "fresh" may also clear these. Masters, users and settings are never part of it.
-const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','installations','vendor_openings','vendor_materials','counters','counters:work-order-%'];
+const MIG_FRESH_CLEAR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','material_requisitions','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','installations','vendor_openings','vendor_materials','counters','counters:work-order-%','work_orders@drafts'];
 // "path:id-pattern" clears only the records of that path whose id matches, e.g. the Work Order number counters.
+// "work_orders@drafts" clears only Work Orders that were never issued: no number, not an opening balance, status Draft or Cancelled.
 function migFreshWhere(string $p): array {
+    if ($p === 'work_orders@drafts') {
+        $ids = [];
+        foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='work_orders'")->fetchAll(PDO::FETCH_NUM) as [$id, $body]) {
+            $w = json_decode((string)$body, true);
+            if (is_array($w) && empty($w['no']) && empty($w['opening']) && in_array($w['status'] ?? '', ['Draft', 'Cancelled'], true)) $ids[] = $id;
+        }
+        return ["collection_path='work_orders' AND " . ($ids ? 'id IN (' . implode(',', array_fill(0, count($ids), '?')) . ')' : '1=0'), $ids];
+    }
     $i = strpos($p, ':'); $path = $i === false ? $p : substr($p, 0, $i); $id = $i === false ? '' : substr($p, $i + 1);
     $w = 'collection_path ' . (strpos($path, '%') !== false ? 'LIKE' : '=') . ' ?'; $a = [$path];
     if ($id !== '') { $w .= ' AND id LIKE ?'; $a[] = $id; }

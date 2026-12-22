@@ -97,6 +97,12 @@ def main():
             fresh2 = {'kind': 'umang-fresh-start', 'phase': 'fresh-2', 'clear': ['work_orders', 'counters:work-order-%']}; (web/'api/migration/data-fresh-2.enc').write_text(json.dumps(seal(pem, fresh2)))
             r2 = get('automigrate')['runs']['fresh-2']['result']; assert r2['cleared'] == {'work_orders': 1, 'counters:work-order-%': 1}, r2
             db = sqlite3.connect(root/'config'/'umang-data.sqlite'); left = sorted(r[0] for r in db.execute("SELECT id FROM umang_documents WHERE collection_path='counters'")); db.close(); assert 'job-2026' in left and 'work-order-2026' not in left, left
+            # Deleting drafts: only Work Orders that never got a number go; issued, cancelled-after-issue and opening ones stay.
+            db = sqlite3.connect(root/'config'/'umang-data.sqlite'); db.executemany("INSERT INTO umang_documents(collection_path,id,body) VALUES('work_orders',?,?)", [('D1', '{"no":"","status":"Draft"}'), ('D2', '{"no":"","status":"Cancelled"}'), ('I1', '{"no":"WO-26/27-00001","status":"Issued"}'), ('C1', '{"no":"WO-26/27-00002","status":"Cancelled"}'), ('O1', '{"status":"Issued","opening":true}'), ('O2', '{"status":"Cancelled","opening":true}')]); db.commit(); db.close()
+            vb = c.call('batch&paths=work_orders'); (web/'api/migration/data-fresh-3.enc').write_text(json.dumps(seal(pem, {'kind': 'umang-fresh-start', 'phase': 'fresh-3', 'clear': ['work_orders@drafts']})))
+            r3 = get('automigrate')['runs']['fresh-3']['result']; assert r3['cleared'] == {'work_orders@drafts': 2} and r3['backed_up'] == 2, r3
+            db = sqlite3.connect(root/'config'/'umang-data.sqlite'); left = sorted(r[0] for r in db.execute("SELECT id FROM umang_documents WHERE collection_path='work_orders'")); db.close(); assert left == ['C1', 'I1', 'O1', 'O2'], left
+            nb = c.call('batch&paths=work_orders&vers=' + vb['vers']['work_orders']); assert sorted((nb.get('delta') or {}).get('work_orders', {}).get('del', [])) == ['D1', 'D2'] or sorted(x['id'] for x in (nb.get('lists') or {}).get('work_orders', [])) == left, nb  # open devices drop them
             print('Automatic migration checks passed: key kept private, sealed file, backup saved, runs once, changed-only sync.')
         finally: proc.terminate(); proc.wait(5)
 main()
