@@ -5122,7 +5122,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         body.sheet_updated_at = U.now(); body.sheet_updated_by = who;
         if (!draft) { body.sheet_submitted_at = body.sheet_updated_at; body.sheet_submitted_by = who; }
         await U.upd("projects", v._id, body);
-        return { go: "projects.pending-sheet", msg: draft ? "Project sheet draft saved. Submit it to send the project to Pending Job Creation." : "Project sheet submitted. The project is now in Pending Job Creation." };
+        // Keep the customer master in step: a new contact person is added; a known one gets the new number. Nothing else changes.
+        var cmsg = "";
+        try { var cn = String(body.sheet_contact_person || "").trim(), cm = String(body.sheet_contact_number || "").trim(), cu = U.get(U.m("customers"), p.customer_id);
+          if (cu && cn) { var cs = (cu.contacts || []).map(function (x) { return Object.assign({}, x); }), hit = cs.find(function (x) { return x && String(x.name || "").trim().toLowerCase() === cn.toLowerCase(); }), changed = false;
+            if (!hit) { cs.push({ name: cn, mobile: cm }); changed = true; } else if (cm && String(hit.mobile || "").trim() !== cm) { hit.mobile = cm; changed = true; }
+            if (changed) { await U.upd(U.m("customers"), cu.id, { contacts: cs }); cmsg = " Contact saved to the customer master too."; } } }
+        catch (e) { cmsg = " (The customer master could not be updated with the contact.)"; }
+        return { go: "projects.pending-sheet", msg: (draft ? "Project sheet draft saved. Submit it to send the project to Pending Job Creation." : "Project sheet submitted. The project is now in Pending Job Creation.") + cmsg };
       }
     });
     var st = U.st(), rows = U.rows("projects").filter(sheetPending).filter(function (p) {
