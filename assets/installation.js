@@ -12,7 +12,7 @@ function lines(d){if(!d.installation||d.install_cert)return[];var m={};(d.items|
 function done(d){return lines(d).every(function(r){return r.done>=r.qty-1e-6;});}
 function toAssign(){var o=[];U.rows('dispatches').forEach(function(d){if(proj(d).status==='Canceled')return;lines(d).forEach(function(r){if(r.left>1e-6)o.push(r);});});return o;}
 U.INS={lines:lines,done:done,toAssign:toAssign,left:function(pid){return U.by('dispatches','project_id',pid).filter(function(d){return d.project_id===pid&&d.installation&&!d.install_cert;}).length;}};
-function who(stage){return J.whoFields(stage).filter(function(f){return f.k!=='machine_id';});}
+function who(stage){return J.whoFields(stage,true).filter(function(f){return f.k!=='machine_id';});}
 function key(r){return r.d.id+'|'+r.x.job_id+'|'+r.x.lid;}
 function find(k){var a=String(k).split('|'),d=U.get('dispatches',a[0]);return d?lines(d).find(function(r){return r.x.job_id===a[1]&&r.x.lid===a[2];}):null;}
 var C={dc:['Dispatch No.',function(r){return'<b class="nowrap">'+E(r.d.no)+'</b>';}],del:['Delivered On',function(r){return'<span class="nowrap">'+U.dmy(r.d.date)+'</span>';}],job:['Job Item No.',function(r){return'<span class="nowrap">'+E(no(r.x))+'</span>';}],pr:['Project',function(r){return E(proj(r.d).no);}],cust:['Customer',function(r){return E(U.nm('customers',r.d.customer_id||proj(r.d).customer_id));}],item:['Item',function(r){return E(J.itemName(item(r.x)));},'strong'],loc:['Location',function(r){return E(item(r.x).location);}]};
