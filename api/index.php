@@ -596,6 +596,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         $body['name'] = $name;
     }
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
+    if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !document('masters/items/rows', $id)) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
