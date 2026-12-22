@@ -931,6 +931,10 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .qi-del:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ji-table .qi-del { background: #dc2626 !important; color: #fff !important; border-color: #dc2626 !important; } .ji-table .qi-del:hover { background: #b91c1c !important; }
 .ji-acts { display: inline-flex; gap: 6px; align-items: center; }
+.jq-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; }
+.jq-pencil { all: unset; box-sizing: border-box; cursor: pointer; flex: none; min-width: 34px; height: 34px; padding: 0 8px; border-radius: 8px; display: inline-flex; align-items: center; justify-content: center; gap: 6px; background: #fff; color: #0f766e; border: 1px solid #5eead4; font-size: 13px; font-weight: 600; }
+.jq-pencil:hover { background: #f0fdfa; } .jq-pencil:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.jq-pencil.txt { margin-top: 6px; }
 .qi-tools .mv-btn[disabled] { opacity: .45; cursor: not-allowed; }
 .ji-copy { all: unset; box-sizing: border-box; cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #e0f2f1; color: #0f766e; border: 1px solid #99d5cf; }
 .ji-copy:hover { background: #ccfbf1; } .ji-copy[disabled] { opacity: .35; cursor: not-allowed; } .ji-copy:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -5553,6 +5557,37 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   // A new job is dated today and numbered by itself: current financial year + the next number.
   var JF_DATE = { k: "date_v", label: "Date", type: "static", value: function () { return U.dmy(U.today()); } };
   var JF_NO = { k: "no_v", label: "Job No.", type: "static", hint: "Given when the job is saved.", value: function () { return "<b>" + esc(U.fy2(U.today()) + " - " + ((U.maxSeq("jobs", "seq", function (r) { return r.fy === U.fy(U.today()); }) || 0) + 1)) + "</b>"; } };
+  /* Pencil beside the quotation in Add Job: change item type, description and location of its lines at once, with no new approval.
+     Item, quantity, size, unit, rate and GST still go through the full edit (revision and approval). */
+  var PENCIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>';
+  function jqPencil(q, text) { if (U.ro() || !q || !(q.items || []).some(function (it) { return !U.isCharge(it); })) return ""; return '<button type="button" class="jq-pencil' + (text ? " txt" : "") + '" data-a="jq-edit" data-id="' + esc(q.id) + '" title="Edit quotation: item type, description, location" aria-label="Edit quotation ' + esc(q.no || "") + '">' + PENCIL + (text ? " <span>Edit quotation</span>" : "") + "</button>"; }
+  U.act("jq-edit", function (qid) {
+    var q = U.get("quotations", qid); if (!q) return; var f = P.forms["projects.add-job"]; if (f) U.render();
+    var lines = (q.items || []).map(function (it, i) { return { it: it, i: i }; }).filter(function (x) { return !U.isCharge(x.it); }), vals = {};
+    lines.forEach(function (x) { vals["mk_" + x.i] = x.it.make || ""; vals["ds_" + x.i] = x.it.description || ""; vals["lc_" + x.i] = x.it.location || ""; });
+    var fs = []; lines.forEach(function (x) { var w = x.it.width ? " (" + x.it.width + "\u00d7" + x.it.height + (x.it.uom ? " " + x.it.uom : "") + ")" : "";
+      fs.push({ k: "h_" + x.i, label: (x.i + 1) + ". " + (U.nm("items", x.it.item_id) || "Item") + w + " \u00b7 Qty " + U.num(x.it.qty), type: "head" });
+      fs.push({ k: "mk_" + x.i, label: "Item Type", type: "select", req: 1, first: "Choose", opts: function () { return [{ id: "Production", name: "Production" }, { id: "Readymade", name: "Readymade" }]; } });
+      fs.push({ k: "lc_" + x.i, label: "Location", type: "text" });
+      fs.push({ k: "ds_" + x.i, label: "Description", type: "textarea" }); });
+    U.modal({ mod: "projects", wide: 1, title: "Edit Quotation " + esc(q.no || ""), sub: "Saved on the quotation at once, with no new approval.", v: vals, submit: "Save changes",
+      intro: function () { return '<p class="mf-hint">Item, quantity, size, unit, rate and GST can\u2019t be changed here: they need the <button type="button" class="link-no" data-a="jq-full" data-id="' + esc(qid) + '">full quotation edit</button>, which goes back for approval. Jobs already made keep what they have.</p>'; },
+      fields: fs,
+      save: async function (v) {
+        var cur = U.get("quotations", qid) || q, changed = [], items = (cur.items || []).map(function (it, i) { if (U.isCharge(it) || v["mk_" + i] == null) return it; var up = {}, c = { line: i + 1 };
+          [["make", "mk_"], ["description", "ds_"], ["location", "lc_"]].forEach(function (k) { var nv = String(v[k[1] + i] == null ? "" : v[k[1] + i]).trim(); if (nv !== String(it[k[0]] || "").trim() && !(k[0] === "make" && !nv)) { up[k[0]] = nv; c[k[0]] = { from: it[k[0]] || "", to: nv }; } });
+          if (!Object.keys(up).length) return it; changed.push(c); return Object.assign({}, it, up); });
+        if (!changed.length) return "Nothing changed.";
+        await U.upd("quotations", qid, { items: items, type_edits: (cur.type_edits || []).concat([{ at: U.now(), by: U.meId() || "", changes: changed }]) });
+        var f2 = P.forms["projects.add-job"]; if (f2 && f2.v.quotation_id === qid) { var fv = f2.v, bySrc = {}; items.forEach(function (it, i) { bySrc[qid + ":" + U.qKey(it, i)] = it; });
+          (fv._lines || []).forEach(function (l) { var it = bySrc[l.src]; if (it) { l.make = it.make || ""; l.description = it.description || ""; l.location = it.location || ""; } });
+          (fv.jitems || []).forEach(function (r) { var l = bySrc[r.src] ? { make: bySrc[r.src].make || "", description: bySrc[r.src].description || "", location: bySrc[r.src].location || "" } : null; if (l && !(r._lock > 0)) { r.make = l.make; r.description = l.description; if (!r.location) { r.location = l.location; r._newLoc = l.location; } if (l.make) { r.type = l.make; if (r.type !== "Production") r.parts = null; } } }); P.keepForm = true;
+          // The form is read back when the box closes; put the new locations in again before drawing it.
+          setTimeout(function () { var ff = P.forms["projects.add-job"]; if (ff) (ff.v.jitems || []).forEach(function (r) { if (r._newLoc != null) { if (!r.location) r.location = r._newLoc; delete r._newLoc; } }); U.paint(); }, 60); }
+        return "Quotation " + (cur.no || "") + " updated on " + changed.length + " line" + (changed.length > 1 ? "s" : "") + ".";
+      } });
+  });
+  U.act("jq-full", function (qid) { U.closeModal(); P.acts["q-edit"](qid); });
   var J_FIELDS = function (v) {
     v = v || {}; var qs = projQuotes(v.project_id);
     if (v._id) { var jj = U.get("jobs", v._id) || {}; return [
@@ -5568,12 +5603,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!v.quotation_id && qs.length === 1) v.quotation_id = qs[0].id;
     if (v._fixed) return [JF_DATE, JF_NO,
       { k: "proj_v", label: "Project", type: "static", value: function () { return "<b>" + esc(proj(v.project_id).no) + "</b> \u00b7 " + esc(cust(proj(v.project_id))); } },
-      { k: "qtn_v", label: "Quotation No.", type: "static", value: function () { var q = U.get("quotations", v.quotation_id); return q ? "<b>" + esc(q.no) + "</b>" + (q.date ? " \u00b7 " + U.dmy(q.date) : "") : '<span class="dim">No quotation items</span>'; } },
+      { k: "qtn_v", label: "Quotation No.", type: "static", value: function () { var q = U.get("quotations", v.quotation_id); return q ? '<span class="jq-line"><span><b>' + esc(q.no) + "</b>" + (q.date ? " \u00b7 " + U.dmy(q.date) : "") + "</span>" + jqPencil(q) + "</span>" : '<span class="dim">No quotation items</span>'; } },
       { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
       { k: "owner_v", label: "Project Owner", type: "static", value: function () { return esc(U.user(proj(v.project_id).owner)) || '<span class="dim">Not set on the project</span>'; } }];
     return [JF_DATE, JF_NO,
     { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function (v) { return U.rows("projects").filter(function (p) { return p.status === "In Progress" && !p.order_canceled && (!sheetFirst(p) || (v && (v._id || v.rework) && p.id === v.project_id)); }).sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Choose a project" },
-    { k: "quotation_id", label: "Quotation No.", type: "select", req: 1, live: 1, opts: function () { return qs.map(function (q) { return { id: q.id, name: [q.no || "Quotation", q.date ? U.dmy(q.date) : ""].filter(Boolean).join(" \u00b7 ") }; }); }, first: "Choose a quotation", show: function () { return qs.length > 0; } },
+    { k: "quotation_id", label: "Quotation No.", type: "select", req: 1, live: 1, hint: v.quotation_id && U.get("quotations", v.quotation_id) ? jqPencil(U.get("quotations", v.quotation_id), 1) : "", opts: function () { return qs.map(function (q) { return { id: q.id, name: [q.no || "Quotation", q.date ? U.dmy(q.date) : ""].filter(Boolean).join(" \u00b7 ") }; }); }, first: "Choose a quotation", show: function () { return qs.length > 0; } },
     { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
     { k: "owner_v", label: "Project Owner", type: "static", value: function (v) { return v.project_id ? esc(U.user(proj(v.project_id).owner)) || '<span class="dim">Not set on the project</span>' : '<span class="dim">Shown after you choose a project</span>'; } }]; };
   U.page("projects.add-job", function () {

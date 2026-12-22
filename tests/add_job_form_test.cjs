@@ -50,5 +50,17 @@ const SHOTS=process.env.JOB_SHOTS||'';
  assert.deepEqual(j.items.map(i=>[i.type,i.qty]),[['Readymade',2],['Readymade',3],['Production',2]]);
  // q1 is done; q2 is still waiting.
  await go('projects.pending-jobs');assert.equal(await page.locator('#mod-live tbody tr').count(),1);assert((await page.locator('#mod-live tbody').innerText()).includes('UC-26/27-0003'));
+ // Pencil beside the quotation: item type, description and location change at once, with no new approval.
+ await page.locator('[data-a="p-job"][data-id="p1|q2"]').click();await page.waitForTimeout(450);
+ assert.equal(await page.inputValue('[name="ji_type_0"]'),'Readymade');
+ await page.locator('[data-a="jq-edit"][data-id="q2"]').click();await page.waitForTimeout(250);
+ assert.equal(await page.locator('#um_mk_0').count(),1);assert.equal(await page.locator('#um_qty_0').count(),0);
+ await page.selectOption('#um_mk_0','Production');await page.fill('#um_lc_0','Reception');await page.fill('#um_ds_0','Roll-up, 3x6 ft');
+ if(SHOTS)await page.locator('#u-modal').screenshot({path:SHOTS+'/quote-pencil.png'});
+ await page.locator('#u-mform button[type=submit]').click();await page.waitForTimeout(450);
+ const q2=await page.evaluate(()=>JSON.parse(JSON.stringify(U.get('quotations','q2'))));
+ assert.equal(q2.status,'Approved');assert(!q2.revision);assert.equal(q2.items[0].make,'Production');assert.equal(q2.items[0].description,'Roll-up, 3x6 ft');assert.equal(q2.items[0].location,'Reception');assert.equal(q2.items[0].qty,'3');assert.equal(q2.type_edits.length,1);
+ assert.equal(await page.inputValue('[name="ji_type_0"]'),'Production');assert.equal(await page.inputValue('[name="ji_loc_0"]'),'Reception');assert(await page.locator('.pt-wrap').count()>0,'Production row shows parts and steps');
+ if(SHOTS)await page.locator('#u-pform').screenshot({path:SHOTS+'/add-job-q2.png'});
  assert.deepEqual(errors,[]);console.log('Add Job checks passed: one row per project and quotation, fixed date/number/project/quotation, locked item type, Copy Row split, used items hidden, red dustbin.');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1);});
