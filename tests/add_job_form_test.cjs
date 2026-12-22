@@ -76,11 +76,13 @@ const SHOTS=process.env.JOB_SHOTS||'';
  assert.equal(await page.locator('.pt-steps-tr').count(),2);await page.check('[name="ji_st_fabrication_0_0"]');await page.check('[name="ji_st_printing_0_1"]');await page.fill('[name="ji_qty_0"]','3');
   assert.equal((await page.locator('#ji_pa_0_0').innerText()).trim(),'54','36 x 72 inch x 3 = 54 sq ft');
  assert.equal((await page.locator('#ji_pa_0_1').innerText()).trim(),'7,140','34 x 70 ft x 3');
+ // Actual Qty: blank means the job quantity; a typed number is that part's own quantity.
+ assert.equal(await page.locator('.pt-table th:has-text("Qty in 1 Piece")').count(),0);assert.equal(await page.getAttribute('[name="ji_pq_0_1"]','placeholder'),'3');await page.fill('[name="ji_pq_0_1"]','6');await page.waitForTimeout(100);assert.equal((await page.locator('#ji_pa_0_1').innerText()).trim(),'14,280');
 
  if(SHOTS)await page.locator('#u-pform').screenshot({path:SHOTS+'/add-job-q2.png'});
  await page.locator('#u-pform button[type=submit]').last().click();await page.waitForTimeout(450);
  const j2=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs').find(x=>x.quotation_id==='q2'))));
- assert.deepEqual(j2.items[0].parts.map(p=>[p.name,p.width,p.height,p.unit,p.steps]),[['Frame','36','72','Inch',['Fabrication']],['Flex Face','34','70','Foot',['Printing']]]);
+ assert.deepEqual(j2.items[0].parts.map(p=>[p.name,p.width,p.height,p.unit,p.qty,p.steps]),[['Frame','36','72','Inch',3,['Fabrication']],['Flex Face','34','70','Foot',6,['Printing']]]);
 
  // The Job Order PDF prints the parts under the grey job item line.
  const pdf=await page.evaluate(async(id)=>{let out;const keep=U.savePdf;U.savePdf=async(b,n)=>{out=[n,Array.from(b)];};await U.jobPdf(id);U.savePdf=keep;return out;},j2.id);
