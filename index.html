@@ -383,6 +383,7 @@ tr.fu-done td { background: var(--row-green); }
 .fu-hist ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
 .fu-hist span { color: var(--muted); }
 /* ---------- Searchable dropdowns ---------- */
+.ss-native > option { display: none; } /* the list is shown by our own dropdown; measuring thousands of hidden options is slow */
 .ss-native { position: absolute !important; opacity: 0 !important; pointer-events: none !important; width: 1px !important; height: 1px !important; min-height: 0 !important; min-width: 0 !important; padding: 0 !important; border: 0 !important; overflow: hidden !important; }
 .ss-btn { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 8px; width: 100%; min-height: 42px; padding: 0 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font-family: inherit; font-size: 14px; line-height: 1.3; }
 .ss-btn svg { flex: none; margin-left: auto; color: var(--muted); }
@@ -856,6 +857,7 @@ body.in-module { --mst: #9a6f00; --mst-t: #fcf1cc; }
 .crumb-row { display: flex; align-items: center; gap: 12px; }
 .side-toggle { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 36px; height: 36px; border-radius: 10px; display: none; place-items: center; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.45); color: #fff; }
 .list-add { margin: 0 0 12px; display: flex; justify-content: flex-end; } .list-add .mv-btn { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+body.in-module .list-add .mv-btn.primary { background: #c81e1e; border-color: #c81e1e; color: #fff; } body.in-module .list-add .mv-btn.primary:hover { background: #a61717; }
 .side-toggle:hover { background: rgba(255,255,255,.3); }
 .side-toggle:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
 .side-toggle .st-arrow { transition: transform .2s; transform-origin: 14px 12px; }
@@ -1211,6 +1213,16 @@ body.in-module .side .nav-sec.grp > ul > li > .nav-group { color: var(--sa); fon
 
 <script src="assets/hostinger.js?v=20261221d"></script>
 <script>
+/* Active entries of a master in name order. Sorting thousands of customers on every click made forms slow to open,
+   so the order is worked out once and kept until that list itself changes (a changed list is a new array). */
+window.UmangSorted = (function () {
+  var cmp = new Intl.Collator("en", { numeric: true, sensitivity: "base" }).compare, kept = new WeakMap();
+  return function (rows) {
+    var k = kept.get(rows);
+    if (!k || k.n !== rows.length) { k = { n: rows.length, out: rows.filter(function (r) { return r.status !== "Inactive"; }).map(function (r) { return [String(r.name), r]; }).sort(function (a, b) { return cmp(a[0], b[0]); }).map(function (x) { return x[1]; }) }; kept.set(rows, k); }
+    return k.out.slice();
+  };
+})();
 window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangServer.blobURL(id) : "/_blob/" + id; };
 </script>
 <script>
@@ -2306,7 +2318,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function lix(arr, f) { var m = LIX.get(arr); if (!m) { m = {}; LIX.set(arr, m); } if (!m[f]) { var x = new Map(); arr.forEach(function (r) { var k = r[f]; var l = x.get(k); if (l) l.push(r); else x.set(k, [r]); }); m[f] = x; } return m[f]; }
   function byId(c, id) { if (!id) return null; var l = lix(rowsOf(c), "id").get(id); return l ? l[0] : null; }
   function nm(c, id) { var r = byId(c, id); return r ? r.name : ""; }
-  function act(c) { return rowsOf(c).filter(function (r) { return r.status !== "Inactive"; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name), "en", { sensitivity: "base" }); }); }
+  function act(c) { return window.UmangSorted(rowsOf(c)); }
   function isActive(l) { return l.status !== "Completed" && l.status !== "Canceled"; }
   // Leads In Progress, same rule as AppSheet: AND(ISBLANK([Cancel Date]), ISNOTBLANK([Lead Assigned To ID]), NOT(IN([Lead Status], {"Complete", "Fail"}))).
   // Lead Status is the sheet's value for leads that came from the sheet; for leads made in the app, Completed = Complete and Canceled = Fail.
@@ -2771,7 +2783,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += f("date", "Lead Date", 1, '<input type="date" id="lf_date" name="date" value="' + esc(v.date) + '">');
     h += f("entered_by", "Lead Entered By", 1, s("entered_by", act("users"), "Select person"));
     h += f("firm_id", "Firm", 1, s("firm_id", act("firm"), "Select firm"));
-    h += f("customer_id", "Customer", 1, s("customer_id", act("customers"), "Select customer") + '<a class="mf-link" href="#leads.m-customers" data-act="new-customer">New customer? Add it here</a>');
+    h += f("customer_id", "Customer", 1, (act("customers").length > 200 ? s("customer_id", act("customers").filter(function (c) { return c.id === v.customer_id; }), "Select customer").replace("<select ", '<select data-lazy="lead-customers" ') : s("customer_id", act("customers"), "Select customer")) + '<a class="mf-link" href="#leads.m-customers" data-act="new-customer">New customer? Add it here</a>');
     var plus = function (field, label) { return '<button type="button" class="sel-plus" data-act="quick-add" data-id="' + field + '" title="Add new ' + label + '" aria-label="Add new ' + label + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'; };
     h += f("lead_category_id", "Lead Category", 1, '<div class="sel-add">' + s("lead_category_id", act("lead-category"), "Select category") + plus("lead_category_id", "lead category") + "</div>");
     var subs2 = act("lead-subcategory").filter(function (x) { return v.lead_category_id && x.lead_category_id === v.lead_category_id; });
@@ -2789,6 +2801,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += '<div class="mv-actions"><button type="submit" class="mv-btn primary"' + (ui.saving || ro() ? " disabled" : "") + ">" + (ui.saving ? "Saving…" : l ? "Save changes" : "Save lead") + '</button><button type="button" class="mv-btn ghost" data-act="cancel-form">Cancel</button></div></form>';
     return h;
   }
+  // The long customer list is put in when its dropdown is opened, so the lead form opens at once.
+  window.UmangLazy = Object.assign(window.UmangLazy || {}, { "lead-customers": function (sel) { var cur = sel.value, own = cur ? sel.options[sel.selectedIndex].cloneNode(true) : null; sel.innerHTML = opts(act("customers"), cur, "Select customer"); sel.value = cur; if (own && sel.value !== cur) { sel.add(own); sel.value = cur; } } });
   /* Quick add from the lead form: a small dialog that saves a new master entry and selects it. */
   function openQuickAdd(field, opener) {
     var isSub = field === "lead_subcategory_id", coll = isSub ? "lead-subcategory" : "lead-category", label = isSub ? "Lead Sub-Category" : "Lead Category";
@@ -3151,7 +3165,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (dbState === "ready" && !ready()) h += '<p class="mv-note">Loading leads…</p>';
     else if (dbState === "ready") {
       // Add Lead on top of the lead lists, for users who may add leads.
-      if (/^(in-progress|pending-assignee|pending-estimate|pending-follow-ups|master|completed)$/.test(page)) { var sa = document.getElementById("side-add"); if (sa && !sa.hidden && !ro()) h += '<p class="list-add"><a class="mv-btn primary" href="#leads.add">+ Add Lead</a></p>'; }
+      if (/^(in-progress|pending-assignee|pending-estimate|pending-follow-ups|master|completed|canceled)$/.test(page)) { var sa = document.getElementById("side-add"); if (sa && !sa.hidden && !ro()) h += '<p class="list-add"><a class="mv-btn primary" href="#leads.add">+ Add Lead</a></p>'; }
       if (page === "dashboard") h += pDashboard();
       else if (page === "add") h += pForm();
       else if (page === "pending-assignee") h += pAssignee();
@@ -3248,7 +3262,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.get = function (p, id) { if (!id) return null; var l = U.idx(p, "id", function (r) { return r.id; }).get(id); return l ? l[0] : null; };
   U.m = function (c) { return "masters/" + c + "/rows"; };
   U.mrows = function (c) { return U.rows(U.m(c)); };
-  U.mact = function (c) { return U.mrows(c).filter(function (r) { return r.status !== "Inactive"; }).sort(byName); };
+  U.mact = function (c) { return window.UmangSorted(U.mrows(c)); };
   U.nm = function (c, id) { var r = id && U.get(U.m(c), id); return r ? r.name : ""; };
   U.user = function (id) { return U.nm("users", id); };
   var COLL_NAME = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
@@ -5534,11 +5548,18 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function ptQty(p, jq) { return n(p.aqty) > 0 ? n(p.aqty) : q3(n(p.per || 1) * n(jq)); }
   function ptArea(p, o, count) { if (ptUnit(p, o) === "Nos") return "\u2014"; var w = p.width || (count === 1 ? o.width : ""), h = p.height || (count === 1 ? o.height : ""), a = U.qCalc({ width: w, height: h, qty: ptQty(p, o.qty), uom: ptUnit(p, o) }).area; return a === "" ? "\u2014" : U.num(a); }
   // Part name: a dropdown from the Part Names master, with "+" to add a new name to the master.
+  window.UmangLazy = Object.assign(window.UmangLazy || {}, { "part-names": function (sel) {
+    var cur = sel.value, low = cur.toLowerCase(), names = U.mact("part-names").map(function (x) { return x.name; });
+    if (cur) names = [cur].concat(names.filter(function (x) { return String(x).toLowerCase() !== low; })).sort(function (a, b) { return U.byName({ name: a }, { name: b }); });
+    sel.innerHTML = sel.options[0].outerHTML + names.map(function (x) { return '<option value="' + esc(x) + '">' + esc(x) + "</option>"; }).join(""); sel.value = cur;
+  } });
   function pnSelect(p, id, count, who, lk) {
-    var names = U.mact("part-names").map(function (x) { return x.name; }), cur = p.name || "";
+    var names = U.mact("part-names").map(function (x) { return x.name; }), cur = p.name || "", lazy = names.length > 200;
+    // A long list is put in only when the dropdown is opened (see UmangLazy): thousands of names in every part made the form slow.
+    if (lazy) names = cur ? [cur] : [];
     if (cur && !names.some(function (x) { return x.toLowerCase() === cur.toLowerCase(); })) names.unshift(cur);
     var o = '<option value="">' + (count > 1 ? "Choose part name" : "Same as item") + "</option>" + names.map(function (x) { return '<option value="' + esc(x) + '"' + (x.toLowerCase() === cur.toLowerCase() ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("");
-    return '<div class="sel-add"><select name="ji_pn_' + id + '" aria-label="Part name for ' + who + '">' + o + "</select>" + (U.ro() ? "" : '<button type="button" class="sel-plus" data-a="pn-add" data-id="' + id + '" title="Add a new part name" aria-label="Add a new part name for ' + who + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>') + "</div>";
+    return '<div class="sel-add"><select name="ji_pn_' + id + '"' + (lazy ? ' data-lazy="part-names"' : "") + ' aria-label="Part name for ' + who + '">' + o + "</select>" + (U.ro() ? "" : '<button type="button" class="sel-plus" data-a="pn-add" data-id="' + id + '" title="Add a new part name" aria-label="Add a new part name for ' + who + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>') + "</div>";
   }
   U.act("pn-add", function (id) {
     var a = String(id).split("_"), k = +a.pop(), i = a.join("_");
@@ -6602,6 +6623,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   function open(sel, firstChar) {
     close(false);
+    var lazy = sel.getAttribute("data-lazy"); if (lazy && window.UmangLazy && window.UmangLazy[lazy]) { sel.removeAttribute("data-lazy"); window.UmangLazy[lazy](sel); }
     var btn = sel._ssBtn;
     pop = document.createElement("div");
     pop.className = "ss-pop";
