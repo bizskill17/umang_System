@@ -4014,7 +4014,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var out = [];
     U.rows("leads").filter(U.isOpen).sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); })
       .forEach(function (l) { out.push({ id: "L:" + l.id, name: "Lead " + l.lead_no + " · " + U.nm("customers", l.customer_id) }); });
-    U.rows("projects").filter(function (p) { return p.status === "In Progress"; }).sort(function (a, b) { return (b.no || "").localeCompare(a.no || ""); })
+    U.rows("projects").filter(function (p) { return p.status === "In Progress"; }).sort(function (a, b) { return (b.no || "").localeCompare(a.no || "", undefined, { numeric: true }); })
       .forEach(function (p) { out.push({ id: "P:" + p.id, name: "Project " + p.no + " · " + U.nm("customers", p.customer_id) }); });
     return out;
   };
