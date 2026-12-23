@@ -918,6 +918,18 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ld-card { border: 1.5px solid color-mix(in srgb, var(--c) 35%, white); border-radius: 14px; padding: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
 .ld-card .mv-table-wrap { box-shadow: none; }
 .ld-card-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+/* Leads In Progress: a tile for each status */
+.ls-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.ls-k { --k: #334155; --s: #f1f5f9; }
+.ls-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 14px; background: #fff; color: #1e293b; border: 2px solid transparent; box-shadow: 0 8px 18px -12px rgba(15, 23, 42, .55); transition: transform .12s, box-shadow .12s; }
+.ls-tile b { flex: none; min-width: 42px; height: 42px; padding: 0 8px; box-sizing: border-box; border-radius: 11px; display: grid; place-items: center; background: var(--s); color: var(--k); font-size: 19px; font-variant-numeric: tabular-nums; }
+.ls-tile span { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; }
+.pill.ls-k { background: var(--s); color: var(--k); border-color: transparent; } .pill.ls-k .late { color: #b91c1c; }
+.ls-tile:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -12px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ls-tile[aria-pressed="true"] { background: var(--k); color: #fff; border-color: #fff; } .ls-tile[aria-pressed="true"] b { background: #fff; }
+.ls-tile.zero:not([aria-pressed="true"]) span { color: #64748b; }
+@media (max-width: 1100px) { .ls-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (max-width: 640px) { .ls-tiles { grid-template-columns: 1fr 1fr; gap: 8px; } .ls-tile { padding: 8px 10px; gap: 9px; } .ls-tile span { font-size: 12.5px; } .ls-tile b { min-width: 36px; height: 36px; font-size: 16px; } }
 .ld-card-title .ico-act { margin-left: auto; } .ld-modal .ico-plus, .ld-modal .ico-upd { background: var(--c); }
 .ld-card-title b { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--t); color: var(--c); font-size: 12px; display: grid; place-items: center; }
 .ld-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
@@ -2309,8 +2321,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var PAGES = { "add": 1, "dashboard": 1, "in-progress": 1, "pending-assignee": 1, "pending-estimate": 1, "pending-follow-ups": 1, "master": 1, "completed": 1, "canceled": 1 };
   var MCOLL = ["firm", "customers", "lead-category", "lead-subcategory", "lead-sources", "users", "customer-category", "customer-subcategory", "city", "state"];
   var PRIORITIES = ["Urgent", "High", "Medium", "Low"];
-  var QMAP = { "Pending Prepare Quotation": "Pending Prepare Quotation", "Pending Checking": "Pending Quotation Checking", "Pending Sending": "Pending Quotation Sending", "Pending Approval": "Pending Client Approval", "Rejected": "Pending Quotation Follow Up" };
-  var STATUS_ORDER = ["Pending Assignee", "Pending Estimate", "Pending Recce", "Pending Design", "Pending Prepare Quotation", "Pending Quotation Checking", "Pending Quotation Sending", "Pending Client Approval", "Pending Lead Follow Up", "Pending Quotation Follow Up"];
+  var QMAP = { "Pending Prepare Quotation": "Pending Quotation", "Pending Checking": "Pending Quotation Checking", "Pending Sending": "Pending Quotation Sending", "Pending Approval": "Pending Client Approval", "Rejected": "Pending Quotation Revision" };
+  // Where a lead is now, in the owner's words. Each has its tile on Leads In Progress.
+  var STATUS_TILES = [["Pending First Follow Up", "k1"], ["Pending Next Follow Up", "k2"], ["Pending Recce", "k3"], ["Pending Design", "k4"], ["Pending Quotation", "k5"], ["Pending Quotation Checking", "k6"], ["Pending Quotation Sending", "k7"], ["Pending Client Approval", "k8"], ["Pending Quotation Revision", "k9"]];
+  var STATUS_ORDER = ["Pending Assignee"].concat(STATUS_TILES.map(function (t) { return t[0]; }));
 
   var db = null, dbState = "loading", canWrite = null;
   var M = {}, leads = null, quotes = null, subs = {}, page = null;
@@ -2345,16 +2359,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function statuses(l) {
     if (!isActive(l)) return [l.status];
     var s = [], add = function (x) { if (s.indexOf(x) === -1) s.push(x); };
-    if (!l.assigned_to) add("Pending Assignee");
-    if (!(Number(l.estimate) > 0)) add("Pending Estimate");
+    if (!l.assigned_to) return ["Pending Assignee"];
+    // Open recce shows first and the design waits behind it; the quotation runs alongside with its own stage. A follow-up shows only when none of these is open.
     var U = extU(); if (U && U.by && U.recceInProgress) {
       if (U.by("recce", "lead_id", l.id).some(function (r) { return !r.project_id && U.recceInProgress(r); })) add("Pending Recce");
-      if (U.by("designs", "lead_id", l.id).some(function (d) { return !d.project_id && U.designInProgress(d); })) add("Pending Design");
+      else if (U.by("designs", "lead_id", l.id).some(function (d) { return !d.project_id && U.designInProgress(d); })) add("Pending Design");
     }
     qOf(l).forEach(function (q) { if (QMAP[q.status]) add(QMAP[q.status]); });
     var f = l.last_fu;
-    if (f && window.UmangLeadFuDue(l)) add(qOf(l).length ? "Pending Quotation Follow Up" : "Pending Lead Follow Up");
-    if (!s.length) add("Pending Lead Follow Up");
+    if (!s.length) add(!f || (f.auto && !f.next_date) ? "Pending First Follow Up" : "Pending Next Follow Up");
     return s;
   }
   /* After "Assign Recce" or "Assign Design" the lead waits for that work. Once none of it is open for the lead, it is back in Pending Follow Ups, due that day. */
@@ -2448,7 +2461,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (f["lf-firm"] && l.firm_id !== f["lf-firm"]) return false;
       if (f["lf-owner"] && l.owner_id !== f["lf-owner"]) return false;
       if (f["lf-assignee"] && l.assigned_to !== f["lf-assignee"]) return false;
-      if (f["lf-status"] && statuses(l).indexOf(f["lf-status"]) === -1) return false;
+      if (f["lf-status"] && (page === "in-progress" || page === "master") && statuses(l).indexOf(f["lf-status"]) === -1) return false;
       if (f["lf-from"] && (l.date || "") < f["lf-from"]) return false;
       if (f["lf-to"] && (l.date || "") > f["lf-to"]) return false;
       if (f["lf-cat"] && l.lead_category_id !== f["lf-cat"]) return false;
@@ -2473,7 +2486,18 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     return h + "</tbody></table></div>" + (pg ? pg.html : "");
   }
-  function statusPills(l) { return statuses(l).map(function (s) { var cls = s === "Completed" ? "on" : s === "Canceled" ? "off" : "warn"; return '<span class="pill ' + cls + '">' + esc(s) + "</span>"; }).join(" "); }
+  function statusPills(l) { return statuses(l).map(function (s) { var cls = s === "Completed" ? "on" : s === "Canceled" ? "off" : "warn"; 
+    var nd = s === "Pending Next Follow Up" && l.last_fu ? l.last_fu.next_date : "", tk = STATUS_TILES.filter(function (t) { return t[0] === s; })[0]; if (tk) cls = "ls-k " + tk[1];
+    return '<span class="pill ' + cls + '">' + esc(s) + (nd ? ", " + (nd < today() ? '<span class="late">' + dmy(nd) + "</span>" : dmy(nd)) : "") + "</span>"; }).join(" "); }
+  // One tile for each status with its count. The counts follow the other filters; a lead with two works open is counted in both.
+  function statusTiles(list) {
+    var cur = ui.f["lf-status"] || "", n = {}; ui.f["lf-status"] = ""; var base = applyFilters(list); ui.f["lf-status"] = cur;
+    base.forEach(function (l) { statuses(l).forEach(function (x) { n[x] = (n[x] || 0) + 1; }); });
+    return '<div class="ls-tiles" role="group" aria-label="Leads by status">' + [["", "all"]].concat(STATUS_TILES).map(function (t) {
+      var c = t[0] ? n[t[0]] || 0 : base.length;
+      return '<button type="button" class="ls-tile ls-k ' + t[1] + (c ? "" : " zero") + '" data-act="st-tile" data-id="' + esc(t[0]) + '" aria-pressed="' + (cur === t[0]) + '"><b>' + c + "</b><span>" + esc(t[0] || "All Leads") + "</span></button>";
+    }).join("") + "</div>";
+  }
   var C_NO = ["Lead No.", function (l) { return '<button type="button" class="link-no" data-act="view" data-id="' + esc(l.id) + '" title="Open lead details">' + esc(l.lead_no) + "</button>"; }];
   function entryTime(stamp) {
     if (!stamp) return "";
@@ -3007,10 +3031,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (kind === "canceled") list = list.filter(function (l) { return l.status === "Canceled"; });
     // The Status filter offers only the statuses this list's leads actually have.
     var have = [];
-    if (kind === "in-progress" || kind === "master") list.forEach(function (l) { statuses(l).forEach(function (x) { if (have.indexOf(x) === -1) have.push(x); }); });
+    var tiles = kind === "in-progress" ? statusTiles(list) : "";
+    if (kind === "master") list.forEach(function (l) { statuses(l).forEach(function (x) { if (have.indexOf(x) === -1) have.push(x); }); });
     list = applyFilters(list).sort(byNoDesc);
     var g = grpGet(kind);
-    var h = filterBar((kind === "in-progress" || kind === "master") && have, "", grpBar(kind));
+    var h = tiles + filterBar(kind === "master" && have, "", grpBar(kind));
     if (!(leads || []).length) return h + '<div class="mv-empty"><p><b>No leads yet.</b></p><p>' + (ro() ? "Leads appear here once someone adds them." : 'Start with <a href="#leads.add">Add Lead</a>.') + "</p></div>";
     var cols = kind === "in-progress" ? [C_ST, C_NO_DATE, C_CUST, C_ADDR, C_CITY, C_CPERNUM, C_MAIL, C_CAT, C_ENTERED, C_ASG, C_PRI, C_EST, C_RECCE, C_DESIGN, C_QUOTE, C_SRC, C_OWN, C_FIRM, ["Follow Up Status", function (l) { return esc((l.last_fu || {}).status || ""); }], C_FUD, C_FUR, C_NEXT, C_ACT(true)] : [C_NO, C_DATE, C_FIRM, C_CUST, C_CCAT, C_CSUB, C_ADDR, C_CITY, C_STATE, C_CPER, C_CNUM, C_MAIL, C_CAT, C_SUB, C_SRC, C_OWN, C_ENTERED, C_ASG, C_PRI, C_EST];
     if (kind === "canceled") cols = cols.concat([["Reason", function (l) { return esc(l.cancel_reason); }]]);
@@ -3273,6 +3298,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var b = e.target.closest("[data-act]"); if (!b) return;
     var a = b.getAttribute("data-act");
     if (a === "clear") { ui.f = {}; if (["in-progress", "master", "completed", "canceled"].indexOf(page) !== -1 && grpGet(page).by) grpSet(page, "by", ""); render(); }
+    if (a === "st-tile") { var sk = b.getAttribute("data-id"); ui.f["lf-status"] = ui.f["lf-status"] === sk ? "" : sk; render(); var tb = [].filter.call(box.querySelectorAll(".ls-tile"), function (x) { return x.getAttribute("data-id") === sk; })[0]; if (tb) tb.focus(); return; }
     if (a === "grp-toggle") { var gk = b.getAttribute("data-id"), was = b.getAttribute("aria-expanded") === "true"; ui.gopen = ui.gopen || {}; ui.gopen[gk] = !was; render(); var nb = box.querySelector('[data-act="grp-toggle"][data-id="' + (window.CSS && CSS.escape ? CSS.escape(gk) : gk) + '"]'); if (nb) nb.focus(); return; }
     if (a === "grp-more") { var mk = b.getAttribute("data-id"); ui.gshow = ui.gshow || {}; ui.gshow[mk] = (ui.gshow[mk] || 25) + 25; render(); return; }
     if (a === "edit") { ui.editId = b.getAttribute("data-id"); ui.form = null; ui.err = ""; ui.msg = ""; location.hash = "leads.add"; }
