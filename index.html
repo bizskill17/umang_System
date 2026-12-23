@@ -378,6 +378,8 @@ tr.fu-done td { background: var(--row-green); }
 .fu-form :is(input, select, textarea):focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 .fu-form .field label { font-size: 13px; font-weight: 500; }
 @media (min-width: 560px) { .mv-grid.two { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+[data-key="recce.add"] #up_src:disabled ~ .mf-hint { display: none; }
+@media (min-width: 560px) { [data-key="recce.add"] .mv-grid > .field:has(> input[name="site_contact"]) { grid-column: 1; } }
 .fu-hist { display: none !important; }
 .fu-hist h3 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
 .fu-hist ol { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 8px; font-size: 13px; }
@@ -3396,7 +3398,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (f.show && !f.show(v)) return;
       var id = pre + f.k, val = v[f.k], req = f.req ? ' <span class="req" aria-hidden="true">*</span>' : "";
       var lab = '<label for="' + id + '">' + U.esc(f.label) + req + "</label>", err = '<p class="field-err" id="' + id + '-err" hidden></p>', hint = f.hint ? '<p class="mf-hint">' + f.hint + "</p>" : "";
-      var cls = "field" + (f.wide || f.type === "textarea" ? " wide" : "");
+      var cls = "field" + (f.wide || (f.type === "textarea" && f.wide !== false) ? " wide" : "");
       var dis = f.readonly ? " disabled" : "";
       if (f.type === "custom") { h += f.html(v); return; }
       if (f.type === "head") { h += '<h3 class="mv-sub">' + U.esc(f.label) + "</h3>"; return; }
@@ -3842,13 +3844,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project", hint: "Only leads and projects still in progress are listed." },
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(U.nm("customers", U.srcCustomer(v.src))) || '<span class="dim">Shown after you choose a lead or project</span>'; } },
       
-      { k: "site_contact", label: "Site Contact", type: "text" },
-      { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1, hint: "Number of sites to survey." },
+      { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1 },
       { k: "target", label: "Target Date", type: "date", req: 1 },
       { k: "assigned_to", label: "Assigned To", type: "select", live: 1, opts: function () { return U.mact("users"); }, first: "Choose a person", show: function (v) { return !v.vendor_id || !!v.assigned_to; } },
+      { k: "site_contact", label: "Site Contact", type: "text" },
+      { k: "site_address", label: "Site Address", type: "textarea", wide: false },
       { k: "vendor_id", label: "Outsourced To", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: function (v) { return !v.assigned_to; } },
       { k: "ppt_by", label: "PPT Assigned To", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
-      { k: "site_address", label: "Site Address", type: "textarea" },
       { k: "doc", label: "Document", type: "file" },
       { k: "remarks", label: "Recce Remarks", type: "textarea" }
     ];
