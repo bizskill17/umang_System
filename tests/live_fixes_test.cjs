@@ -98,6 +98,8 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   await go(main);assert(await rows()>=1,'the main section still shows it');await page.evaluate(()=>{U.rows=U.__p;});
  }
  // Lead view: a plus on each heading opens the follow-up with that work ticked; open rows have Update and Edit; finished rows do not.
+ // Leads In Progress: Status is the first column and names every stage the lead is at.
+ {await go('leads.in-progress');await shot('p5-status');const hd=await page.evaluate(()=>[...document.querySelectorAll('#leads-live thead tr:last-child th')].map(x=>x.textContent.trim()));assert.equal(hd[0].toLowerCase(),'status',hd.join('|'));assert.equal(hd.filter(x=>x.toLowerCase()==='status').length,1,hd.join('|'));const c=await page.innerText('tr[data-lid="l2"] td:first-child');for(const w of['Pending Recce','Pending Design','Pending Prepare Quotation'])assert(c.includes(w),c);assert(!c.includes('Pending Lead Follow Up'),c);}
  {await go('leads.in-progress');const open=async()=>{await page.evaluate(()=>{const r=document.querySelector('tr[data-lid="l2"]');r.querySelector('td').click();});await page.waitForTimeout(700);assert.equal(await page.locator('#ld-modal').count(),1);};await open();
   const L=s=>page.locator('#ld-modal '+s);
   assert.deepEqual([await L('[data-a="recce-update"]').count(),await L('[data-a="recce-edit"]').count(),await L('[data-a="design-update"]').count(),await L('[data-a="design-edit"]').count(),await L('[data-a="q-prepare"]').count(),await L('.ico-plus').count()],[1,1,1,1,1,2]);await shot('p4-lead-view');
