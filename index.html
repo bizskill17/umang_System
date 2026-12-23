@@ -356,20 +356,6 @@ tr.fu-done td { background: var(--row-green); }
 .fu-head h2 { margin: 0; font-size: 18px; font-weight: 600; }
 .fu-head .icon-btn { font-size: 24px; }
 .fu-form { display: flex; flex-direction: column; gap: 14px; }
-.field:has(.design-related-wrap), .field:has(.design-related-wrap) .static-val, .design-related-wrap, .design-related { width: 100%; max-width: none; }
-.design-related-wrap { grid-column: 1 / -1; margin-top: -2px; }
-.design-related { border: 0; border-radius: 0; overflow: visible; background: transparent; }
-.design-related summary { cursor: pointer; list-style: none; display: flex; justify-content: space-between; align-items: center; padding: 10px 12px; font-weight: 600; color: var(--text); background: rgba(124,58,237,.10); }
-.design-related summary::-webkit-details-marker { display: none; }
-.design-related-chevron { font-size: 18px; transition: transform .15s ease; }
-.design-related:not([open]) .design-related-chevron { transform: rotate(180deg); }
-.design-related-body { display: flex; gap: 14px; align-items: stretch; padding: 10px; }
-.design-related-table { flex: 1 1 auto; min-width: 0; overflow-x: auto; }
-.design-related-table .mv-table { min-width: 360px; }
-.design-assigned-qty { flex: 0 0 180px; display: flex; flex-direction: column; justify-content: center; align-items: center; gap: 8px; border: 1px solid var(--border); border-radius: 8px; padding: 12px; text-align: center; }
-.design-assigned-qty span { font-size: 12px; font-weight: 600; }
-.design-assigned-qty b { font-size: 24px; }
-@media (max-width: 700px) { .design-related-body { flex-direction: column; } .design-assigned-qty { flex-basis: auto; } }
 
 .fu-give { grid-column: 1 / -1; border: 1px solid var(--border); border-radius: 12px; padding: 8px 14px 12px; margin: 0; display: flex; flex-wrap: wrap; gap: 6px 24px; } .fu-give legend { padding: 0 4px; font-size: 13px; font-weight: 600; } .fu-give label { display: inline-flex; gap: 8px; align-items: center; min-height: 36px; font-size: 15px; cursor: pointer; } .fu-card .fu-give input[type="checkbox"], .fu-card .fu-ok input[type="checkbox"] { width: 18px; height: 18px; min-height: 0; min-width: 0; flex: none; padding: 0; margin: 0; } .fu-give .field-err { flex-basis: 100%; margin: 0; }
 .fu-form input, .fu-form select, .fu-form textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 10px; min-height: 42px; padding: 0 12px; width: 100%; }
@@ -3284,7 +3270,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var lost = v.status === "Lead Cancel" || v.status === "Quotation Rejected"; if (lost) rec.lost_reason_id = v.reason;
       if (giving("quotation")) {
         var prepareMinutes = Number(v.minutes), prepareDueAt = new Date(Date.parse(now) + prepareMinutes * 60000).toISOString();
-        var q = made.qid ? { id: made.qid } : await db.collection("quotations").add({ prepare_time_min: prepareMinutes, prepare_due_at: prepareDueAt, lead_id: l.id, lead_no: l.lead_no, firm_id: l.firm_id, customer_id: l.customer_id, assigned_to: v.assign, status: "Pending Prepare Quotation", assigned_date: v.date, assigned_at: now, assigned_by: v.by, history: [{ status: "Pending Prepare Quotation", at: now, date: v.date, by: v.by }], createdAt: now, updatedAt: now });
+        var q = made.qid ? { id: made.qid } : await db.collection("quotations").add({ assign_remarks: v.remarks || "", prepare_time_min: prepareMinutes, prepare_due_at: prepareDueAt, lead_id: l.id, lead_no: l.lead_no, firm_id: l.firm_id, customer_id: l.customer_id, assigned_to: v.assign, status: "Pending Prepare Quotation", assigned_date: v.date, assigned_at: now, assigned_by: v.by, history: [{ status: "Pending Prepare Quotation", at: now, date: v.date, by: v.by }], createdAt: now, updatedAt: now });
         made.qid = q.id; rec.quotation_id = q.id; rec.assigned_to = v.assign; rec.prepare_time_min = prepareMinutes; rec.prepare_due_at = prepareDueAt;
       }
       var lq = latestQ(l), decided = v.status === "Quotation Approved" || v.status === "Quotation Rejected";
@@ -4248,26 +4234,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var list = U.rows("recce").filter(function (x) { return x.ppt && (r.project_id ? x.project_id === r.project_id : (r.lead_id && x.lead_id === r.lead_id && !x.project_id)); });
     return list.map(function (x, i) { return U.fileLink(x.ppt, list.length === 1 ? "PPT" : "PPT " + (i + 1)); }).join(" ");
   };
-  U.relatedRecceWorked = function (v) {
-    if (!v) return "";
-    var sf = U.srcFields(v), recs = U.rows("recce").filter(function (r) { return sf.project_id ? r.project_id === sf.project_id : (sf.lead_id && r.lead_id === sf.lead_id && !r.project_id); });
-    var ids = {}; recs.forEach(function (r) { ids[r.id] = 1; });
-    var ups = U.rows("recce_updates").filter(function (u) { return ids[u.recce_id]; }).sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
-    var assigned = U.rows("designs").filter(function (d) { return sf.project_id ? d.project_id === sf.project_id : (sf.lead_id && d.lead_id === sf.lead_id && !d.project_id); }).reduce(function (s, d) { return s + (+d.count || 0); }, 0);
-    var title = "Related Recce Worked";
-    var h = '<div class="design-related-wrap"><details class="design-related" open><summary><span>' + title + '</span><span class="design-related-chevron" aria-hidden="true">⌃</span></summary>';
-    h += '<div class="design-related-body"><div class="design-related-table"><table class="mv-table"><thead><tr><th>Last Update Date</th><th>Completed</th><th>PPT</th></tr></thead><tbody>';
-    if (!ups.length) h += '<tr><td colspan="3" class="mv-nomatch">No Recce updates yet.</td></tr>';
-    ups.forEach(function (u) { var ppt = U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : ""); h += '<tr><td class="nowrap">' + U.dmy((u.createdAt || "").slice(0, 10)) + '</td><td class="numcell">' + (+u.completed || 0) + '</td><td>' + (ppt || "—") + '</td></tr>'; });
-    h += '</tbody></table></div><aside class="design-assigned-qty"><span>Already Assigned Design Qty</span><b>' + assigned + '</b></aside></div></details></div>';
-    return h;
-  };
   var D_FIELDS = function () {
     return [
       { k: "date", label: "Date", type: "date", req: 1 },
       { k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project" },
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(U.nm("customers", U.srcCustomer(v.src))) || '<span class="dim">Shown after you choose a lead or project</span>'; } },
-      { k: "related_recce", label: "", type: "static", wide: 1, value: function (v) { try { return U.relatedRecceWorked(v); } catch (e) { return '<div class="design-related-wrap"><details class="design-related" open><summary><span>Related Recce Worked</span><span class="design-related-chevron" aria-hidden="true">⌃</span></summary><div class="design-related-body"><div class="design-related-table"><table class="mv-table"><thead><tr><th>Last Update Date</th><th>Completed</th><th>PPT</th></tr></thead><tbody><tr><td colspan="3" class="mv-nomatch">No Recce updates yet.</td></tr></tbody></table></div><aside class="design-assigned-qty"><span>Already Assigned Design Qty</span><b>0</b></aside></div></details></div>'; } } },
       { k: "count", label: "No. of Designs", type: "number", req: 1, min: 1, step: 1 },
       { k: "due", label: "Due Date", type: "date", req: 1 },
       { k: "designer", label: "Designer", type: "select", live: 1, opts: function () { return U.mact("users"); }, first: "Choose a designer", show: function (v) { return !v.vendor_id || !!v.designer; } },
@@ -5075,6 +5046,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
   }, 15000);
   /* ---------- lists ---------- */
+  // What was written in the follow-up that gave the quotation. Older ones did not keep it: take it from the lead while that is still its last follow-up.
+  function asgRemarks(q) { if (q.assign_remarks != null) return q.assign_remarks; var f = (U.get("leads", q.lead_id) || {}).last_fu || {}; return f.at && f.at === q.assigned_at ? f.remarks || "" : ""; }
   var COLS = {
     no: ["Quotation No.", function (q) { return '<b class="nowrap">' + qNo(q) + "</b>" + (q.revision ? ' <span class="dim">R' + q.revision + "</span>" : ""); }],
     date: ["Date", function (q) { return '<span class="nowrap">' + U.dmy(q.date) + "</span>"; }],
@@ -5084,6 +5057,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     firm: ["Firm", function (q) { var f = U.mrows("firm").find(function (x) { return x.id === q.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
     asg: ["Assigned To", function (q) { return esc(U.user(q.assigned_to)); }],
     asgd: ["Assigned On", function (q) { var time = quoteTime(q.assigned_at || q.createdAt); return '<span class="nowrap">' + U.dmy(q.assigned_date || (q.assigned_at || "").slice(0, 10)) + (time ? " " + time : "") + "</span>"; }],
+    asgrem: ["Remarks", function (q) { return '<span class="cell-wrap">' + esc(asgRemarks(q)) + "</span>"; }],
     prepmin: ["Time Allowed (Min)", function (q) { return q.prepare_time_min == null ? "" : esc(q.prepare_time_min); }, "numcell"],
     now: ["Time Now", function () { return '<span class="nowrap" data-qclock="now">' + quoteNow() + "</span>"; }],
     difference: ["Difference (Min)", function (q) { var at = q.assigned_at || q.createdAt; return at ? '<span class="nowrap" data-qclock="elapsed" data-at="' + esc(at) + '">' + quoteElapsed(at) + "</span>" : ""; }, "numcell"],
@@ -5110,7 +5084,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function dropBtn(q) { return U.qRevising(q) ? U.btn("q-restore", q.id, "Go back to approved") : U.btn("q-cancel", q.id, "Cancel"); }
   function pages(prefix, map) { Object.keys(map).forEach(function (k) { U.page(prefix + k, map[k]); }); }
   var QP = {
-    prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd", "prepmin", "now", "difference"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
+    prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd", "asgrem", "prepmin", "now", "difference"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
     checking: function () { if (!U.base(QB)) return U.loading; return chargeChecks() + list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "total"], acts(["view", ["q-check", "Checked", 1], ["q-edit", "Edit"], "drop"])); },
     sending: function () { return list(function (q) { return q.status === "Pending Sending"; }, ["no", "date", "lead", "proj", "cust", "sales", "total"], acts(["view", ["q-send", "Mark Sent", 1], ["q-edit", "Edit"], "drop"])); },
     "client-approval": function () {
