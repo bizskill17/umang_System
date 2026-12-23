@@ -114,7 +114,9 @@ def main():
                 assert urllib.request.urlopen(local, timeout=10).read()[:4] == b'\x89PNG'
                 try: urllib.request.urlopen(local.replace('sig=', 'sig=0'), timeout=10); raise AssertionError('tampered link worked')
                 except urllib.error.HTTPError as e: assert e.code == 404
-                SENT.clear(); put('jobs', 'j1', {'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.3)
+                # A job needs an approved quotation
+                put('quotations', 'q9', {'no': 'Q-9', 'status': 'Approved', 'mode': 'upload', 'project_id': 'p1', 'customer_id': 'c1', 'total': 100}); time.sleep(.3)
+                SENT.clear(); put('jobs', 'j1', {'quotation_id': 'q9', 'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.3)
                 to = sorted((x['body'].get('recipientIds') or [x['body'].get('receiverMobileNo')])[0] for x in SENT)
                 assert to == ['120363000000001@g.us', '120363PRINT@g.us', '9123456780'], to
                 assert '*Job Created*' in SENT[0]['body']['message'][0] and 'Glow sign × 2 (Printing)' in SENT[0]['body']['message'][0]
