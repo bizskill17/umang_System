@@ -11,6 +11,7 @@ new vm.Script(fs.readFileSync('assets/work-orders.js', 'utf8'));
 new vm.Script(fs.readFileSync('assets/requisition.js', 'utf8'));
 new vm.Script(fs.readFileSync('assets/proforma.js', 'utf8'));
 new vm.Script(fs.readFileSync('assets/receipts.js', 'utf8'));
+new vm.Script(fs.readFileSync('assets/view-as.js', 'utf8'));
 new vm.Script(fs.readFileSync('assets/installation.js', 'utf8'));
 new vm.Script(fs.readFileSync('assets/returns.js', 'utf8'));
 if (!html.startsWith('<meta charset="utf-8">')) throw Error('Missing UTF-8 declaration');

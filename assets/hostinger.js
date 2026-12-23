@@ -5,9 +5,12 @@
   var base = new URL('api/index.php', document.baseURI), csrf = '', subscriptions = new Set();
   var server = window.UmangServer = { user: null, error: '', blobURL: function (id) { var u = new URL(base); u.searchParams.set('action', 'blob'); u.searchParams.set('id', id); return u.href; } };
   function viewKey() { var p = location.hash.slice(1).split('.'); return p[1] && p[1].indexOf('m-') === 0 ? 'master:' + p[1] : p.join('.'); }
+  /* "View as" (assets/view-as.js): kept for this tab only and named with every request; the server decides if it is allowed. */
+  function viewing(id) { try { if (id === undefined) return sessionStorage.getItem('umang-view-as') || ''; if (id) sessionStorage.setItem('umang-view-as', id); else sessionStorage.removeItem('umang-view-as'); } catch (e) {} return id || ''; }
+  server.viewAs = function (id) { viewing(id); location.hash = ''; location.reload(); };
   async function request(action, payload, read) {
     var url = new URL(base); url.searchParams.set('action', action);
-    var opts = { credentials: 'same-origin', cache: 'no-store', headers: {} };
+    var opts = { credentials: 'same-origin', cache: 'no-store', headers: {} }; if (viewing()) opts.headers['X-View-As'] = viewing();
     if (read) Object.keys(payload || {}).forEach(function (k) { url.searchParams.set(k, payload[k]); });
     else { opts.method = 'POST'; opts.headers['X-CSRF-Token'] = csrf; if (payload instanceof FormData) opts.body = payload; else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(payload || {}); } }
     var response, data;
@@ -16,6 +19,7 @@
     catch (e) { throw { code: 'unavailable', msg: 'Cannot reach the database service. Check your connection and PHP hosting setup.' }; }
     if (!response.ok || data.error) {
       var error = data.error || { code: 'unavailable', msg: 'Database request failed.' };
+      if (error.code === 'view_ended') { viewing(''); location.reload(); }
       if (response.status === 401 && server.user) { server.user = null; location.reload(); }
       throw error;
     }
@@ -25,9 +29,9 @@
   /* Speed Check page: what each refresh cost on this device (kept in memory only). */
   var speed = window.UmangSpeed = { sync: [], paint: [], cacheMs: null, cacheRows: 0, last: null,
     add: function (list, rec) { list.unshift(rec); if (list.length > 40) list.length = 40; } };
-  server.ready = request('session', {}, true).then(function (s) { csrf = s.csrf; server.user = s.user; return s; }).catch(function (e) { server.error = e.msg || 'Database service unavailable.'; return { user: null }; });
-  server.login = async function (username, password, remember) { var s = await request('login', { username: username, password: password, remember: remember }); csrf = s.csrf; server.user = s.user; };
-  server.logout = async function () { cache = {}; await store.clear(); return request('logout', {}); };
+  server.ready = request('session', {}, true).then(function (s) { csrf = s.csrf; server.user = s.user; server.canViewAs = !!s.can_view_as; if (viewing() && !(s.user && s.user.viewing)) viewing(''); return s; }).catch(function (e) { server.error = e.msg || 'Database service unavailable.'; return { user: null }; });
+  server.login = async function (username, password, remember) { viewing(''); var s = await request('login', { username: username, password: password, remember: remember }); csrf = s.csrf; server.user = s.user; server.canViewAs = !!s.can_view_as; };
+  server.logout = async function () { viewing(''); cache = {}; await store.clear(); return request('logout', {}); };
   function snap(row) { return { id: row.id, exists: row.exists !== false && row.data != null, data: function () { return row.data || {}; }, metadata: {} }; }
   /* All open lists refresh together in ONE request (one MySQL connection), at most once a minute while
      the tab is visible, never while it is hidden, and straight away after a save, on focus or a screen change.

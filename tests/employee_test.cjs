@@ -84,5 +84,21 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const M=await open('m1@x.in');await at(M,'recce.in-progress');assert.equal(await M.evaluate(()=>U.rows('recce').length),4);assert.equal(await M.evaluate(()=>U.rows('recce').some(r=>r._p)),false);
  await page.evaluate(()=>U.upd(U.m('users'),'me',{role_id:'mgr'}));await at(E,'recce.in-progress');assert.equal(await E.evaluate(()=>U.rows('recce').length),4);
  await page.evaluate(()=>U.upd(U.m('users'),'me',{role_id:'emp'}));await at(E,'recce.in-progress');assert.equal(await E.evaluate(()=>U.onScreen('recce.in-progress',()=>U.rows('recce').length)),2);
+ // View as: an Admin sees the app as the Employee, with their View Permissions, and can save nothing. Others don't get it.
+ await page.evaluate(async V=>{await U.upd(U.m('users'),'me',{allowed_views:V});await U.db.collection(U.m('user-roles')).doc('adm').set({name:'Admin',status:'Active'});await U.upd(U.m('users'),'mg',{role_id:'adm',allowed_views:null});},VIEWS);
+ const V=await open('m1@x.in');const home=async g=>{await g.evaluate(()=>{location.hash='';});await g.waitForTimeout(900);};await home(V);
+ assert((await V.evaluate(()=>[...document.querySelectorAll('#va-sel option')].map(o=>o.textContent))).includes('Employee One · Employee'));if(process.env.SHOT)await V.screenshot({path:process.env.SHOT+'/va-home.png'});
+ await E.reload();await E.waitForFunction(()=>window.U&&U.db&&window.UmangAuth.signed); await home(E);assert.equal(await E.locator('#va-pick').count(),0,'not for an Employee');
+ const sees=()=>V.evaluate(()=>['recce.in-progress'].map(k=>U.onScreen(k,()=>U.rows('recce').map(r=>r.id).sort().join())).concat(document.querySelectorAll('#home-view .tile:not([hidden])').length));
+ const back=async f=>{await Promise.all([V.waitForNavigation(),f()]);await V.waitForFunction(()=>window.U&&U.db&&window.UmangAuth.signed);await V.waitForTimeout(600);};
+ await back(()=>V.evaluate(()=>{const e=document.querySelector('#va-sel');e.value='me';e.dispatchEvent(new Event('change',{bubbles:true}));}));assert((await V.innerText('#va-bar')).includes('You are viewing as Employee One'));assert.equal(await V.locator('#va-pick').count(),0);if(process.env.SHOT)await V.screenshot({path:process.env.SHOT+'/va-on.png'});
+ const tiles=g=>g.evaluate(()=>[...document.querySelectorAll('#home-view .tile')].filter(t=>!t.hidden).length);assert.equal(await tiles(V),await tiles(E));
+ await at(V,'recce.in-progress');await at(E,'recce.in-progress');if(process.env.SHOT)await V.screenshot({path:process.env.SHOT+'/va-recce.png'});assert.equal(await V.evaluate(()=>JSON.stringify(U.data.recce)),await E.evaluate(()=>JSON.stringify(U.data.recce)),'exactly what the Employee gets');
+ assert.deepEqual(await V.evaluate(()=>[...document.querySelectorAll('a.nav-item')].map(a=>a.getAttribute('href')).join()),await E.evaluate(()=>[...document.querySelectorAll('a.nav-item')].map(a=>a.getAttribute('href')).join()));
+ const no=await V.evaluate(async()=>{const t=async f=>{try{await f();return 'saved';}catch(e){return e.msg||e.message;}};return[await t(()=>U.upd('recce','r2',{units:50})),await t(()=>U.add('recce',{no:'x'})),await t(()=>U.del('recce','r2'))];});for(const x of no)assert(x.includes('Nothing can be saved'),x);
+ await V.reload();await V.waitForFunction(()=>window.U&&U.db&&window.UmangAuth.signed);await V.waitForTimeout(500);assert.equal(await V.locator('#va-bar').count(),1,'stays after a refresh of the page');
+ await back(()=>V.click('#va-bar button'));assert.equal(await V.locator('#va-bar').count(),0);await at(V,'recce.in-progress');assert.equal(await V.evaluate(()=>U.rows('recce').length),4);assert.equal(await V.evaluate(async()=>{await U.upd('recce','r2',{units:5});return 'saved';}),'saved');
+ // An Employee can't get it by asking the server directly.
+ assert.equal(await E.evaluate(async()=>{const r=await fetch('api/index.php?action=batch&paths=recce&vers=',{headers:{'X-View-As':'mg'}});return r.status;}),409);
  assert.deepEqual(errors,[]);console.log('Employee checks passed.');
 }finally{if(browser)await browser.close();php.kill();if(process.env.LOGS)console.log(logs.split('\n').filter(x=>/PHP|rror/.test(x)).slice(-8).join('\n'));}})().catch(e=>{console.error(e);process.exit(1);});

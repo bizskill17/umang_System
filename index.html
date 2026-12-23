@@ -683,6 +683,11 @@ body.on-home { background: radial-gradient(900px 520px at 12% -10%, #24345e 0%, 
 #home-view .hm-logo { width: 48px; height: 48px; border-radius: 14px; background: linear-gradient(135deg, #5fe0c8, #5b8cf5); color: #0f1730; display: grid; place-items: center; font-weight: 800; font-size: 24px; flex: none; }
 #home-view .hm-brand b { display: block; font-size: 20px; font-weight: 700; color: #f2f5ff; }
 #home-view .hm-brand b + span { font-size: 13px; color: #8d9bc4; }
+#va-bar { position: sticky; top: 0; z-index: 400; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center; padding: 8px 16px; background: #ffd24a; color: #2a1d00; font-size: 14px; }
+#va-bar .mv-btn { background: #2a1d00; color: #fff; border: 0; }
+#home-view .head { display: flex; flex-wrap: wrap; gap: 12px 24px; align-items: center; justify-content: space-between; }
+#va-pick { display: flex; align-items: center; gap: 10px; min-width: min(100%, 320px); } #va-pick label { color: #f2f5ff; font-size: 14px; font-weight: 600; white-space: nowrap; } #va-pick > :last-child { flex: 1; }
+@media print { #va-bar { display: none; } }
 #home-view .head h1 { color: #f2f5ff; font-weight: 700; letter-spacing: -.02em; }
 #home-view .grid { gap: 16px; }
 #home-view .tile { --a: #5fe0c8; --b: #2fbfa8; position: relative; overflow: hidden; isolation: isolate; display: block; min-height: 150px; padding: 20px; border: 0; border-radius: 20px; color: #14213d; filter: none;
@@ -7080,6 +7085,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/receipts.js?v=20261221d"></script>
 <script src="assets/installation.js?v=20261221a"></script>
 <script src="assets/returns.js?v=20261221a"></script>
+<script src="assets/view-as.js?v=20261223a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">
 

@@ -259,7 +259,16 @@ function actor(): ?array {
     return array_merge(safeUser($body), ['id' => $u['id'], 'owner' => false]);
 }
 $user = actor();
-if ($action === 'session') reply(['user' => $user, 'csrf' => $_SESSION['csrf']]);
+// "View as": an Admin sees the app as another person. The browser tab names the person with every request. Only for looking: nothing can be saved.
+$mayViewAs = $user && canManageUsers(); $viewAs = (string)($_SERVER['HTTP_X_VIEW_AS'] ?? '');
+if ($viewAs !== '' && $user && !in_array($action, ['login', 'logout'], true)) {
+    $seen = $mayViewAs && preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $viewAs) ? document('masters/users/rows', $viewAs) : null;
+    if ($seen && ($seen['status'] ?? '') !== 'Inactive') {
+        $user = array_merge(safeUser($seen), ['id' => $viewAs, 'owner' => false, 'viewing' => true]);
+        if ($method === 'POST' && !($action === 'ims' && ($input['cmd'] ?? '') === 'masters')) reject('You are viewing as ' . ($seen['name'] ?? 'another person') . '. Nothing can be saved. Go back to your own view to make a change.', 403, 'view_only');
+    } elseif ($action !== 'session') reject('This view has ended. Reload the page.', 409, 'view_ended');
+}
+if ($action === 'session') reply(['user' => $user, 'csrf' => $_SESSION['csrf'], 'can_view_as' => $mayViewAs]);
 if ($action === 'login') {
     $name = trim((string)($input['username'] ?? '')); $password = (string)($input['password'] ?? '');
     if (strlen($name) > 255 || strlen($password) > 1024) reject('Invalid credentials.', 401, 'unauthenticated');
@@ -282,7 +291,7 @@ if ($action === 'login') {
     $life = !empty($input['remember']) ? 259200 : 43200; $_SESSION['expires'] = time()+$life;
     $_SESSION['csrf'] = bin2hex(random_bytes(32));
     if (!empty($input['remember'])) setcookie(session_name(), session_id(), ['expires' => time()+$life, 'path' => '/', 'secure' => !empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off', 'httponly' => true, 'samesite' => 'Strict']);
-    reply(['user' => actor(), 'csrf' => $_SESSION['csrf']]);
+    $user = actor(); reply(['user' => $user, 'csrf' => $_SESSION['csrf'], 'can_view_as' => canManageUsers()]);
 }
 if ($action === 'logout') { $_SESSION = []; session_destroy(); setcookie(session_name(), '', ['expires' => time()-3600, 'path' => '/', 'httponly' => true, 'samesite' => 'Strict']); reply(['ok' => true]); }
 // The message scheduler runs without a sign-in; it only sends what is already due (api/messaging.php).
