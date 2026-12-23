@@ -4829,89 +4829,70 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     } catch (e) { console.error(e); U.flash(U.err(e)); }
     if (btn && document.contains(btn)) { btn.disabled = false; btn.textContent = btn.dataset.lbl || "PDF"; }
   }
-  /* Quotation PDF laid out like the Umang System plugin (A4 portrait) */
+  /* Quotation PDF, the same letterhead look as the Work Order: logo and firm on top, customer, one table of items, totals, terms, contact and bank. */
   async function quotationPdf(q) {
-    var L = await loadLib(), doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
     var firm = U.mrows("firm").find(function (f) { return f.id === q.firm_id; }) || {}, cust = U.mrows("customers").find(function (c) { return c.id === q.customer_id; }) || {};
-    var W = 595.28, H = 841.89, M = 40, HEAD = 20, ROW = 18, black = L.rgb(0, 0, 0);
-    var logo = null;
+    var items = q.items || [], M = 40, W = 595.28, H = 841.89, NAVY = [0, .227, .376], SOFT = [.29, .36, .41], HAIR = [.79, .83, .85], head = {};
+    var has = function (s) { return String(s == null ? "" : s).trim(); }, one = function (s) { return has(s).replace(/\s*\n\s*/g, ", ").replace(/,\s*,/g, ","); };
+    var bytes = await U.makePdf(function (c) {
+      var X = c.M, R = c.W - c.M, TW = R - X;
+      function lines(t, width, o) { o = o || {}; var s = o.size || 10, lh = s * 1.42; c.wrap(t, o.bold ? c.B : c.F, s, width).forEach(function (ln) { c.need(lh); c.text(ln, o.x == null ? X : o.x, { size: s, bold: o.bold, color: o.color, right: o.right }); c.y -= lh; }); }
+      function label(t, x) { c.text(t, x == null ? X : x, { size: 8.5, bold: 1, color: SOFT }); c.y -= 13; }
+      // Firm on the right; the logo goes in the space on the left once the file is made.
+      var top = c.y; c.y = top - 10; lines(has(firm.name), 330, { x: R, right: 1, bold: 1, size: 12, color: NAVY });
+      if (has(firm.address)) lines(one(firm.address), 365, { x: R, right: 1, size: 9.5 }); if (has(firm.gst)) lines("GSTIN: " + firm.gst, 300, { x: R, right: 1, size: 9.5 });
+      var bottom = Math.min(c.y + 4, top - 54); head.y = bottom; head.h = top - bottom; c.y = bottom - 13; c.hline(X, R, c.y, 2.2, NAVY);
+      c.y -= 30; c.text("Quotation", X, { size: 22, bold: 1, color: NAVY }); c.text(q.no || "", R, { size: 13, bold: 1, right: 1, y: c.y + 8 }); c.text("Date: " + U.dmy(q.date).replace(/-/g, "/"), R, { size: 10.5, right: 1, y: c.y - 7 });
+      // Customer on the left, validity and sales person on the right
+      c.y -= 32; var start = c.y, half = TW / 2 - 14, X2 = X + TW / 2 + 60; label("To"); c.y -= 2; lines(has(cust.name), half + 40, { bold: 1, size: 12 });
+      if (has(cust.address)) lines(one(cust.address), half + 40); if (has(cust.mobile)) lines(has(cust.mobile), half); if (has(cust.gstin_uin)) lines("GSTIN: " + cust.gstin_uin, half);
+      var left = c.y; c.y = start; if (q.expiry) { label("Valid till", X2); lines(U.dmy(q.expiry).replace(/-/g, "/"), 160, { x: X2 }); c.y -= 6; } if (U.user(q.sales_person)) { label("Sales person", X2); lines(U.user(q.sales_person), R - X2, { x: X2 }); }
+      c.y = Math.min(left, c.y) - 14;
+      // Items. Size and area are shown only when some line has them.
+      var calc = items.map(U.qCalc), sized = items.some(function (it) { return has(it.width) || has(it.height); }), areaOn = calc.some(function (k) { return k.area !== ""; }), tax = calc.some(function (k) { return k.gst; }), disc = calc.some(function (k) { return k.disc; });
+      var cols = [["No.", 26], ["Item", 0]].concat(sized ? [["Size", 62]] : [], [["Qty", 48, 1]], areaOn ? [["Area\n(sq ft)", 46, 1]] : [], [["Rate", 60, 1]], disc ? [["Disc.", 36, 1]] : [], tax ? [["GST", 36, 1]] : [], [["Amount before GST", tax ? 62 : 76, 1]], tax ? [["Amount with GST", 62, 1]] : []);
+      if (!tax) cols[cols.length - 1][0] = "Amount"; if (tax) cols.forEach(function (k) { var w = { "Size": 52, "Qty": 42, "Rate": 52, "GST": 34, "Disc.": 34 }[k[0]]; if (w) k[1] = w; });
+      cols[1][1] = TW - cols.reduce(function (t, k) { return t + k[1]; }, 0);
+      function put(ln, x, k, o) { c.text(ln, k[2] ? x + k[1] - 5 : x + 5, Object.assign({ right: k[2] }, o)); }
+      function thead() { var x = X, h = cols.map(function (k) { return c.wrap(k[0], c.B, 8.5, k[1] - 10); }), n = Math.max.apply(null, h.map(function (a) { return a.length; })); cols.forEach(function (k, i) { h[i].forEach(function (ln, z) { put(ln, x, k, { size: 8.5, bold: 1, color: NAVY, y: c.y - (n - h[i].length + z) * 11 }); }); x += k[1]; }); c.y -= (n - 1) * 11 + 8; c.hline(X, R, c.y, 1.6, NAVY); }
+      c.need(80); thead();
+      items.forEach(function (it, i) {
+        var k = calc[i], uom = has(it.uom), wide = cols[1][1] - 10, work = [];
+        function add(t, o) { if (has(t)) c.wrap(has(t), o.bold ? c.B : c.F, o.size, wide).forEach(function (ln) { work.push([ln, o]); }); }
+        add(U.nm("items", it.item_id) || "Item", { size: 10, bold: 1 }); add(it.description, { size: 9 });
+        var cell = { "No.": [String(i + 1)], "Size": has(it.width) || has(it.height) ? [has(it.width) + " x " + has(it.height)].concat(uom ? [uom] : []) : [""],
+          "Qty": lump(it) ? ["Lumpsum"] : [U.num(it.qty)].concat(uom && !(has(it.width) || has(it.height)) ? [uom] : []), "Area\n(sq ft)": [k.area === "" ? "" : U.num(k.area)],
+          "Rate": [rs(it.rate)].concat(k.area === "" ? [] : ["per sq ft"]), "Disc.": [Number(it.disc_pct) ? U.num(it.disc_pct) + "%" : ""], "GST": [Number(it.gst_pct) ? U.num(it.gst_pct) + "%" : ""] };
+        // A long description runs on to the next page.
+        var cells = cols.map(function (g, z) { return z === 1 ? null : cell[g[0]] || [rs(g[0] === "Amount with GST" ? k.amount : k.base - k.disc)]; }), need = Math.max(work.length, 2) * 12.5 + 12, first = true, from = 0;
+        if (need < 600) { if (c.need(need + 4)) thead(); }
+        while (first || from < work.length) {
+          var fit = Math.max(3, Math.floor((c.y - M - 16) / 12.5)), part = work.slice(from, from + fit), rows = first ? Math.max(part.length, Math.max.apply(null, cells.map(function (a) { return a ? a.filter(Boolean).length : 0; }))) : part.length, h = rows * 12.5 + 12, y0 = c.y - 16, x = X;
+          cols.forEach(function (g, z) { if (z === 1) part.forEach(function (ln, r) { put(ln[0], x, g, Object.assign({ y: y0 - r * 12.5 }, ln[1])); }); else if (first) cells[z].forEach(function (ln, r) { put(ln, x, g, { y: y0 - r * 12.5, size: r ? 8.5 : 9.5, color: r ? SOFT : null }); }); x += g[1]; });
+          c.y -= h; c.hline(X, R, c.y, .7, HAIR); from += fit; first = false;
+          if (from < work.length) { c.need(H); thead(); }
+        }
+      });
+      // Totals on the right, amount in words on the left
+      var t = totals(items, q.round_off || 0);
+      c.need(120); c.y -= 24; var ty = c.y, TX = R - 205;
+      function sum(a, b) { c.text(a, TX, { size: 10.5 }); c.text(b, R, { size: 10.5, right: 1 }); c.y -= 17; }
+      if (t.gst || t.discount || t.round_off) { sum(t.gst ? "Before GST" : "Subtotal", rs(t.subtotal)); if (t.discount) sum("Discount", "- " + rs(t.discount)); if (t.gst) sum("GST", rs(t.gst)); if (Math.abs(t.round_off) > 0.0001) sum("Round off", rs(t.round_off)); c.y += 6; c.hline(TX, R, c.y, 1.6, NAVY); c.y -= 17; }
+      c.text("Total", TX, { size: 13.5, bold: 1, color: NAVY }); c.text("Rs. " + rs(t.total), R, { size: 13.5, bold: 1, right: 1, color: NAVY }); c.y -= 16;
+      var after = c.y; c.y = ty; if (U.inWords) { label("Amount in words"); lines(U.inWords(t.total), TW - 240); }
+      c.y = Math.min(after, c.y) - 14;
+      // Terms over the full width; contact and bank side by side
+      var terms = has(q.terms) || has(firm.terms_conditions); if (terms) { c.need(40); label("Terms and conditions"); lines(terms, TW, { size: 9.5 }); c.y -= 10; }
+      var two = [["Bank details", has(firm.bank_details)], ["Contact", has(firm.contact)]].filter(function (b) { return b[1]; });
+      if (two.length) { var hh = Math.max.apply(null, two.map(function (b) { return c.wrap(b[1], c.F, 9.5, half).length; })) * 13.5 + 16; c.need(Math.min(hh + 62, 700)); var by = c.y, low = by; two.forEach(function (b, n) { c.y = by; var bx = n ? X + TW / 2 + 14 : X; label(b[0], bx); lines(b[1], half, { x: bx, size: 9.5 }); low = Math.min(low, c.y); }); c.y = low; }
+      c.need(60); c.text("For " + has(firm.name), R, { size: 9.5, right: 1, bold: 1, y: 98 }); c.hline(R - 170, R, 63, .8); c.text("Authorised signatory", R, { size: 9.5, right: 1, y: 50 });
+    });
+    var L = await loadLib(), doc = await L.PDFDocument.load(bytes), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold), black = L.rgb(0, 0, 0), page;
     if (firm.logo && firm.logo.id) {
-      try { logo = await doc.embedPng(await U.imageForPdf(firm.logo)); } catch (e) { logo = null; }
+      try { var logo = await doc.embedPng(await U.imageForPdf(firm.logo)), sc = Math.min(140 / logo.width, head.h / logo.height), lh = logo.height * sc; doc.getPages()[0].drawImage(logo, { x: M, y: head.y + (head.h - lh) / 2, width: logo.width * sc, height: lh }); } catch (e) { /* the quotation is still made without the logo, as before */ }
     }
     function t(page, font, size, x, y, s) { s = ascii(s); if (s) page.drawText(s, { x: x, y: y, size: size, font: font, color: black }); }
-    function tw(font, size, s) { return font.widthOfTextAtSize(ascii(s), size); }
-    function box(page, x, y, w, h, fill) { page.drawRectangle({ x: x, y: y, width: w, height: h, borderColor: black, borderWidth: 0.7, color: fill ? L.rgb(0.93, 0.93, 0.93) : undefined }); }
     function wrap(text, max) { var out = []; String(text == null ? "" : text).split(/\r?\n/).forEach(function (para) { var cur = ""; para.trim().split(/\s+/).forEach(function (w) { if (!w) return; var tr = cur ? cur + " " + w : w; if (tr.length > max && cur) { out.push(cur); cur = w; } else cur = tr; }); out.push(cur); }); return out.length ? out : [""]; }
-    function fmt(v, dec) { if (v === "" || v == null) return ""; var s = (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 0, maximumFractionDigits: dec == null ? 2 : dec }); return s; }
-    function money2(v) { return (Number(v) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-    var cols = [16, 58, 74, 28, 28, 30, 28, 42, 34, 48, 28, 38, 63];
-    var heads = ["Sl.", "Particulars", "Description", "Width", "Height", "Quantity", "Unit", "Area (Sq. Ft)", "Rate", "Before GST", "GST %", "GST", "Amount"];
-    var totalW = cols.reduce(function (a, b) { return a + b; }, 0);
-    var items = q.items || [], chunks = [[]], room = 570;
-    function pLines(it) { return wrap(U.nm("items", it.item_id), 15); }
-    function dLines(it) { return wrap(it.description || "", 20).slice(0, 70); }
-    function rowH(it) { return Math.max(ROW, 8 + Math.max(pLines(it).length, dLines(it).length) * 9); }
-    items.forEach(function (it) { var h = rowH(it); if (h > room && chunks[chunks.length - 1].length) { chunks.push([]); room = 720; } room -= h; chunks[chunks.length - 1].push(it); });
-    var page, y, n = 0;
-    chunks.forEach(function (chunk, pi) {
-      page = doc.addPage([W, H]);
-      if (pi === 0) {
-        t(page, B, 18, 243, 812, "QUOTATION"); page.drawLine({ start: { x: 238, y: 802 }, end: { x: 357, y: 802 }, thickness: 0.7, color: black });
-        if (logo) { var sc = Math.min(95 / logo.width, 40 / logo.height); page.drawImage(logo, { x: M, y: 790, width: logo.width * sc, height: logo.height * sc }); }
-        var top = 758, x1 = M, x2 = M + 206 + 12, x3 = x2 + 180 + 12;
-        t(page, B, 10, x1, top, "Firm Details"); t(page, B, 10, x2, top, "Customer Details"); t(page, B, 10, x3, top, "Quotation Details");
-        var fy = top - 17, fl = wrap(firm.name || "", 40).slice(0, 3);
-        fl.forEach(function (s) { t(page, B, 8.5, x1, fy, s); fy -= 12; }); if (fl.length) fy -= 6;
-        wrap(firm.address || "", 40).slice(0, 4).forEach(function (s) { t(page, F, 8.5, x1, fy, s); fy -= 12; });
-        if (firm.gst) t(page, F, 8.5, x1, fy, "GSTIN: " + firm.gst);
-        var cy = top - 17; t(page, B, 9, x2, cy, cust.name || ""); cy -= 13;
-        wrap(cust.address || "", 34).slice(0, 4).forEach(function (s) { t(page, F, 8.5, x2, cy, s); cy -= 12; });
-        if (cust.mobile) { t(page, F, 8.5, x2, cy, cust.mobile); cy -= 12; }
-        if (cust.gstin_uin) t(page, F, 8.5, x2, cy, "GSTIN: " + cust.gstin_uin);
-        var qy = top - 17; [q.no, U.dmy(q.date).replace(/-/g, "/"), "Sales Person: " + (U.user(q.sales_person) || ""), "Expiry: " + U.dmy(q.expiry).replace(/-/g, "/")].forEach(function (s) { t(page, F, 8.5, x3, qy, s); qy -= 13; });
-      }
-      y = pi === 0 ? 650 : 800;
-      var x = M; box(page, x, y - HEAD, totalW, HEAD, true);
-      cols.forEach(function (cw, ci) { box(page, x, y - HEAD, cw, HEAD, false); var hs = heads[ci], size = hs.length > 8 ? 4.6 : 5.3; t(page, B, size, x + Math.max(1.5, (cw - tw(B, size, hs)) / 2), y - 13.2, hs); x += cw; });
-      y -= HEAD;
-      chunk.forEach(function (it) {
-        n++;
-        var c = U.qCalc(it), pl = pLines(it), dl = dLines(it), rh = rowH(it);
-        var vals = [String(n), "", "", fmt(it.width), fmt(it.height), lump(it) ? "" : fmt(it.qty), lump(it) ? "Lumpsum" : it.uom || "", c.area === "" ? "" : fmt(c.area), money2(it.rate), money2(c.base), Number(it.gst_pct) ? fmt(it.gst_pct) : "", money2(c.gst), money2(c.amount)];
-        var cx = M;
-        cols.forEach(function (cw, ci) {
-          box(page, cx, y - rh, cw, rh, false);
-          if (ci === 1 || ci === 2) (ci === 1 ? pl : dl).forEach(function (s, li) { t(page, F, 5.5, cx + 2, y - 10 - li * 8.5, s); });
-          else { var v = vals[ci], center = [0, 3, 4, 5, 6, 7, 8, 10].indexOf(ci) !== -1, w = tw(F, 5.3, v); t(page, F, 5.3, center ? cx + Math.max(1.5, (cw - w) / 2) : cx + Math.max(1.5, cw - 2 - w), y - rh / 2 - 2, v); }
-          cx += cw;
-        });
-        y -= rh;
-      });
-    });
-    /* summary */
-    var sub = 0, gst = 0; items.forEach(function (it) { var c = U.qCalc(it); sub += c.base; gst += c.gst; });
-    var ro = U.round2(q.round_off || 0), grand = U.round2(sub + gst + ro);
-    var sum = [["Before GST :", money2(sub)], ["GST :", money2(gst)]]; if (Math.abs(ro) > 0.0001) sum.push(["Round Off :", money2(ro)]); sum.push(["Total :", money2(grand)]);
-    var valW = cols[cols.length - 1], labW = totalW - valW;
-    sum.forEach(function (s, si) {
-      var tot = si === sum.length - 1, fs = tot ? 9 : 8.5;
-      if (y - ROW < 60) { page = doc.addPage([W, H]); y = 800; }
-      box(page, M, y - ROW, labW, ROW, false); box(page, M + labW, y - ROW, valW, ROW, false);
-      t(page, B, fs, M + labW - 5 - tw(B, fs, s[0]), y - 13, s[0]); t(page, tot ? B : F, fs, M + labW + valW - 5 - tw(tot ? B : F, fs, s[1]), y - 13, s[1]);
-      y -= ROW;
-    });
-    /* terms, contact, bank */
-    var terms = (q.terms || "").trim() || (firm.terms_conditions || "").trim();
-    var secs = [["Terms & Conditions:", terms], ["Contact:", firm.contact || ""], ["Bank Details:", firm.bank_details || ""]];
-    var cy2 = y - 20, MIN = 72;
-    secs.forEach(function (sec) {
-      var lines = []; String(sec[1]).trim().split(/\r?\n/).forEach(function (ln) { wrap(ln, 92).forEach(function (w) { lines.push(w); }); });
-      if (cy2 - 14 < MIN) { page = doc.addPage([W, H]); cy2 = 800; }
-      t(page, B, 10, M, cy2, sec[0]); cy2 -= 14;
-      lines.forEach(function (ln) { if (cy2 - 12 < MIN) { page = doc.addPage([W, H]); cy2 = 800; } t(page, F, 8.5, M, cy2, ln); cy2 -= 12; });
-      cy2 -= 8;
-    });
-    t(page, B, 9, 405, 38, "Authorized Signatory");
     var photos = items.map(function (it, i) { return {it:it, index:i+1, photo:it.photo || (U.get(U.m("items"),it.item_id)||{}).photo}; }).filter(function (r) { return r.photo && r.photo.id; });
     for (var ph = 0; ph < photos.length; ph++) {
       var record = photos[ph], image;
@@ -4920,6 +4901,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       wrap(U.nm("items",record.it.item_id)+" "+(record.it.description||""),85).slice(0,3).forEach(function(line,i){t(page,F,10,M,758-i*14,line);});
       var scale = Math.min((W-2*M)/image.width,620/image.height);page.drawImage(image,{x:M,y:80,width:image.width*scale,height:image.height*scale});
     }
+    var pages = doc.getPages(); if (pages.length > 1) pages.forEach(function (p, n) { var s = ascii((q.no || "") + "   Page " + (n + 1) + " of " + pages.length); p.drawText(s, { x: M, y: 22, size: 8, font: F, color: L.rgb(.3, .36, .41) }); });
     return await doc.save();
   }
 
