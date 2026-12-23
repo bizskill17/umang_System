@@ -2394,7 +2394,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var U = window.U, cs = fuWork(l.last_fu || {}); if (!cs.length || !U || !U.rows) return false;
     cs = ["recce", "designs"]; // all open recce and design of the lead counts, also work given in an earlier follow-up
     if (U.watch) cs.forEach(function (c) { U.watch(c); });
-    return cs.every(function (c) { return U.data && U.data[c] && !U.rows(c).some(function (r) { return r.lead_id === l.id && !r.project_id && (c === "recce" ? U.recceInProgress(r) : U.designInProgress(r)); }); });
+    return cs.every(function (c) { return U.data && U.data[c] && !U.by(c, "lead_id", l.id).some(function (r) { return !r.project_id && (c === "recce" ? U.recceInProgress(r) : U.designInProgress(r)); }); });
   }
   window.UmangLeadFuDue = function (l) { var f = l.last_fu; return !!(f && ((f.status === "Pending Follow Up" || f.status === "Follow Up Again") || fuBack(l))); };
   function fuState(l) {
@@ -4133,7 +4133,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; });
   });
   // Leads › Recce Pending and Design Pending: open work given on a lead that has no project yet. Once the project is made it is followed there; Recce and Design always show everything.
-  U.beforeProject = function (r) { return !!r.lead_id && !r.project_id && !U.rows("projects").some(function (p) { return p.lead_id === r.lead_id; }); };
+  U.beforeProject = function (r) { return !!r.lead_id && !r.project_id && !U.by("projects", "lead_id", r.lead_id).length; };
   U.leadRecce = function (r) { return U.recceInProgress(r) && U.beforeProject(r); };
   U.leadDesign = function (d) { return U.designInProgress(d) && U.beforeProject(d); };
   U.page("leads.recce-pending", function () { return recceList(U.leadRecce, ["no", "cust", "who", "pptby", "units", "comp", "pend", "lead", "target"], function (r) { return '<span class="row-acts">' + window.UmangWorkActs("recce", r.id) + U.btn("recce-history", r.id, "History") + "</span>"; }); });
@@ -6627,7 +6627,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign", "receipts", "receipt_allocations", "client_openings", "vendor_payments", "credit_notes", "sales_returns", "bill_waivers"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
   };
   function qn(st) { return cnt("quotations", function (q) { return q.status === st; }); }
-  function fuCount(first) { return cnt("leads", function (l) { return open(l) && l.assigned_to && l.last_fu && window.UmangLeadFuDue(l) && (first === undefined || window.UmangLeadFirstFu(l) === first); }); }
+  // The two halves are counted in one pass and kept until the saved data changes.
+  var fuKept = null;
+  function fuCount(first) {
+    var L = U.rows("leads"), R = U.rows("recce"), D = U.rows("designs"), day = U.today();
+    if (!fuKept || fuKept.L !== L || fuKept.R !== R || fuKept.D !== D || fuKept.day !== day) { var a = 0, b = 0; L.forEach(function (l) { if (open(l) && l.assigned_to && l.last_fu && window.UmangLeadFuDue(l)) { if (window.UmangLeadFirstFu(l)) a++; else b++; } }); fuKept = { L: L, R: R, D: D, day: day, a: a, b: b }; }
+    return first === undefined ? fuKept.a + fuKept.b : first ? fuKept.a : fuKept.b;
+  }
   function rPend(r) { var d = r.done || {}; return n(r.units) - n(d.completed) - n(d.denied) - n(d.cancel); }
   function dAppPend(d) { var k = d.done || {}; return d.approval_required ? Math.max(0, n(k.completed) - n(k.approved)) : 0; }
   var C = {
@@ -6697,12 +6703,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     C.projects[k + "-master"] = function () { return cnt("job_assign", function (a) { return a.stage === s; }); };
   }); }
   /* Leads › Pending Tasks: a tile with its count for each kind of task that has something pending and that the person may open */
-  function tasks() { var A = window.UmangAuth; return window.UmangLeadTasks.filter(function (t) { return !A || !A.allow || A.allow("leads", t[0]); }).map(function (t) { return { k: t[0], name: t[1], c: t[2], n: C.leads[t[0]]() }; }); }
+  var taskKept = null;
+  function tasks() { return taskKept || (taskKept = countTasks()); }
+  function countTasks() { var A = window.UmangAuth; return window.UmangLeadTasks.filter(function (t) { return !A || !A.allow || A.allow("leads", t[0]); }).map(function (t) { return { k: t[0], name: t[1], c: t[2], n: C.leads[t[0]]() }; }); }
   function tasksReady() { WATCH.leads.forEach(U.watch); return U.has.apply(null, WATCH.leads); }
   C.leads["pending-tasks"] = function () { return tasks().reduce(function (s, t) { return s + t.n; }, 0); };
   U.page("leads.pending-tasks", function () {
     if (!tasksReady()) return U.loading;
-    var t = tasks().filter(function (x) { return x.n; })[0];
+    taskKept = null; var t = tasks().filter(function (x) { return x.n; })[0];
     if (!t) return '<div class="mv-empty"><p><b>No pending tasks.</b></p><p>Leads that need something done will show here.</p></div>';
     setTimeout(function () { if (/^#leads(\.pending-tasks)?$/.test(location.hash)) location.replace("#leads." + t.k); }, 0);
     return U.loading;
@@ -6718,10 +6726,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var timer = null;
   function update() {
     if (!U.db || !nav) return;
+    taskKept = null;
     try { drawTasks(); } catch (e) { console.error(e); }
     var links = nav.querySelectorAll("a.nav-item[href]");
     if (!links.length) return; stepCounts();
     links.forEach(function (a) {
+      if (a.parentElement.hidden) return;
       var href = (a.getAttribute("href") || "").slice(1), dot = href.indexOf("."), slug = href.slice(0, dot), key = href.slice(dot + 1);
       var fn = null, path = null;
       if (key.indexOf("m-") === 0) { path = U.m(key.slice(2)); U.watch(path); fn = function () { return U.data[path] ? U.rows(path).length : null; }; }
