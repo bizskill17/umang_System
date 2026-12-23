@@ -4180,7 +4180,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     target: ["Target", function (r) { var late = U.isOpen(r) && r.target < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(r.target) + "</span>"; }],
     doc: ["Doc", function (r) { return U.fileLink(r.doc, "Open"); }],
     ppt: ["PPT", function (r) { return U.fileLink(r.ppt, "PPT"); }],
-    pptby: ["PPT By", function (r) { return esc(U.user(r.ppt_by)); }],
+    pptby: ["Recce Follower & PPT Maker", function (r) { return esc(U.user(r.ppt_by)); }],
     status: ["Status", function (r) { return U.pill(r.status, r.status === "Completed" ? "on" : "warn"); }],
     remarks: ["Remarks", function (r) { return esc(r.remarks); }]
   };
