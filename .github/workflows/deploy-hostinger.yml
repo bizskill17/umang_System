@@ -19,6 +19,7 @@ on:
       - tests/*.cjs
       - .github/workflows/deploy-hostinger.yml
       - .github/workflows/upload-hostinger.yml
+      - .github/workflows/upload-hostinger.yml
   pull_request:
     branches: [main]
   workflow_dispatch:
