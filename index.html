@@ -421,7 +421,7 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .field input[aria-invalid="true"] { border-color: var(--err); }
 .field-err { margin: 0; font-size: 13px; color: var(--err); }
 .pw-wrap { position: relative; }
-.pw-wrap input { padding-right: 52px; }
+.pw-wrap input { padding-right: 52px; } .pw-wrap input::-ms-reveal { display: none; }
 .pw-toggle { all: unset; box-sizing: border-box; position: absolute; right: 2px; top: 50%; transform: translateY(-50%); width: 44px; height: 44px; display: grid; place-items: center; color: var(--muted); cursor: pointer; border-radius: 8px; }
 .pw-toggle:hover, .pw-toggle[aria-pressed="true"] { color: var(--text); }
 .pw-toggle:focus-visible { outline: 3px solid var(--focus); }
@@ -1748,7 +1748,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       document.body.classList.remove("in-module", "on-home"); document.body.classList.add("on-login");
       return;
     }
-    document.querySelectorAll('#home-view .tile[href^="#"]').forEach(function (t) { var s = t.getAttribute("href").slice(1); if (MENUS[s]) t.hidden = !modAllowed(s); });
+    document.querySelectorAll('#home-view .tile[href^="#"]').forEach(function (t) { var s = t.getAttribute("href").slice(1); if (!MENUS[s]) return; t.hidden = !modAllowed(s); var li = t.closest("li"); if (li) li.hidden = t.hidden; }); // the place goes with the tile, so no gap is left
     login.hidden = true; document.body.classList.remove("on-login");
     if (slug === "design" || slug === "designs") slug = "design";
     if (MENUS[slug]) { document.body.classList.remove("on-home"); showModule(slug, parts[1]); window.scrollTo(0, 0); return; }
@@ -1959,7 +1959,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   function inputFor(f, val, vals) {
     if (f[2] === "perms") return permsHtml(val === "" ? undefined : val);
-    if (f[2] === "password") { var isNew = !(editing && editing.row && editing.row.id), has = editing && editing.row && (editing.row.pw_hash || editing.row.has_password); return '<div class="field"><label for="mf-password">Password' + (isNew ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><input type="password" id="mf-password" name="password" autocomplete="new-password" placeholder="' + (isNew || !has ? "Enter a password" : "Leave blank to keep the current password") + '"><p class="mf-hint">' + (has ? "A password is set." : "No password set yet \u2014 this user can\u2019t sign in.") + '</p><p class="field-err" id="mf-password-err" hidden></p></div>'; }
+    if (f[2] === "password") { var isNew = !(editing && editing.row && editing.row.id), has = editing && editing.row && (editing.row.pw_hash || editing.row.has_password); return '<div class="field"><label for="mf-password">Password' + (isNew ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><div class="pw-wrap"><input type="password" id="mf-password" name="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="' + (isNew || !has ? "Enter a password" : "Leave blank to keep the current password") + '"><button type="button" class="pw-toggle" data-act="pw-eye" title="Show password" aria-label="Show password" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div><p class="mf-hint">' + (has ? "A password is set." : "No password set yet \u2014 this user can\u2019t sign in.") + '</p><p class="field-err" id="mf-password-err" hidden></p></div>'; }
     if (f[2] === "account") return accHtml(f, val);
     var id = "mf-" + f[0], req = f[3] ? " required" : "", o = f[4] || {}, t = f[2], h = "";
     var label = '<label for="' + id + '">' + esc(f[1]) + (f[3] ? ' <span class="req" aria-hidden="true">*</span>' : "") + "</label>";
@@ -2087,7 +2087,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var focusId = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : null;
     var caret = focusId === "mv-q" ? document.activeElement.selectionStart : null;
     box.innerHTML = h;
-    pmSync(box);
+    pmSync(box); pwKeep();
     if (focusId) { var el = document.getElementById(focusId); if (el) { el.focus(); if (caret != null && el.setSelectionRange) el.setSelectionRange(caret, caret); } }
     if (window.U && U.speedMark) U.speedMark("masters." + cur, t0);
   }
@@ -2099,6 +2099,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!ro) h += '<td class="act master-actions">' + masterActions(r) + '</td>';
     return h + "</tr>";
   }
+  // The password box: the eye shows what is being typed. A saved password can't be shown, only its one-way code is kept.
+  function pwEye(on) {
+    var p = document.getElementById("mf-password"), b = p && p.parentNode.querySelector(".pw-toggle"); if (!b) return;
+    p.type = on ? "text" : "password"; b.setAttribute("aria-pressed", on ? "true" : "false"); b.title = on ? "Hide password" : "Show password"; b.setAttribute("aria-label", b.title);
+  }
+  function pwKeep() { var p = editing && document.getElementById("mf-password"); if (!p) return; if (editing.vals.password) p.value = editing.vals.password; if (editing.eye) pwEye(true); }
   function formHtml(def) {
     var r = editing.row, vals = editing.vals, isNew = !r.id;
     var h = '<form class="mv-form" id="mv-form" novalidate><h2>' + (isNew ? "Add " : "Edit ") + esc(def.one) + '</h2><div class="mv-grid">';
@@ -2184,7 +2190,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var body = {}; def.fields.forEach(function (f) { if (f[2] !== "password" && vals[f[0]] !== undefined) body[f[0]] = vals[f[0]]; });
     if (editing.row.id) { var keep = Object.assign({}, editing.row); delete keep.id; body = Object.assign(keep, body); }
     if (def.coll === "users" && vals.password) { try { body.pw_salt = window.UmangPw.salt(); body.pw_hash = await window.UmangPw.hash(vals.password, body.pw_salt); } catch (e) { saving = false; formErr = "Couldn\u2019t set the password in this browser."; render(); return; } }
-    delete body.password; editing.vals.password = "";
+    delete body.password;
     if (def.coll === "customers" && body.city_id) {
       var c = rows("city").find(function (x) { return x.id === body.city_id; });
       if (!c || c.state_id !== body.state_id) body.city_id = "";
@@ -2250,6 +2256,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var b = e.target.closest("[data-act]"); if (!b || !cur) return;
     var def = MASTERS[cur], act = b.getAttribute("data-act");
     if (act === "add-customer-category") { addCustomerCategory(); return; }
+    if (act === "pw-eye") { if (editing) { editing.eye = !editing.eye; pwEye(editing.eye); } return; }
     if (act === "clear-f") { statusF = ""; colF = {}; q = ""; rerender(); return; }
     if (act === "add") { msOpen = null; editing = { row: {}, vals: { status: "Active" } }; formErr = ""; render(); focusFirst(); }
     if (act === "toggle-master") { var target = rows(def.coll).find(function(r) { return r.id === b.getAttribute("data-id"); }); if (!target || target.protected) return; b.disabled = true; db.collection("masters/" + def.coll + "/rows").doc(target.id).update({status:target.status === "Inactive" ? "Active" : "Inactive"}).catch(function(e) { U.flash(U.err(e)); b.disabled=false; }); return; }
