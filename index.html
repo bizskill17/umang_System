@@ -925,7 +925,10 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ls-k { --k: #334155; --s: #f1f5f9; }
 .ls-tile { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 4px 11px 4px 5px; border-radius: 11px; background: #fff; color: #1e293b; border: 2px solid transparent; box-shadow: 0 5px 12px -9px rgba(15, 23, 42, .6); transition: transform .12s, box-shadow .12s; }
 .ls-tile b { flex: none; min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box; border-radius: 8px; display: grid; place-items: center; background: var(--s); color: var(--k); font-size: 14.5px; font-variant-numeric: tabular-nums; }
-.ls-tile span { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
+.ls-tile span { font-size: 13px; font-weight: 600; line-height: 1.15; white-space: nowrap; }
+.ls-tile i { font-style: normal; display: block; } .ls-tile span { min-height: 3.45em; display: flex; flex-direction: column; justify-content: center; }
+.ls-tiles.tight { gap: 5px; } .tight .ls-tile { gap: 5px; padding: 3px 7px 3px 4px; border-radius: 10px; } .tight .ls-tile b { min-width: 22px; height: 24px; padding: 0 4px; font-size: 13px; border-radius: 7px; } .tight .ls-tile span { font-size: 12px; letter-spacing: -.01em; }
+.ls-tiles.tighter { gap: 4px; } .tighter .ls-tile { gap: 4px; padding: 3px 4px 3px 3px; border-width: 1px; } .tighter .ls-tile b { min-width: 20px; height: 22px; padding: 0 3px; font-size: 12px; } .tighter .ls-tile span { font-size: 11px; letter-spacing: -.02em; }
 .ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; } .ls-k.k10 { --k: #3f6212; --s: #e2f3ae; }
 .pill.ls-k { background: var(--s); color: var(--k); border-color: transparent; } .pill.ls-k .late { color: #b91c1c; }
 .ls-tile:hover { transform: translateY(-1px); box-shadow: 0 8px 16px -10px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -933,7 +936,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ls-tiles[hidden] { display: none; } a.ls-tile[aria-current] { background: var(--k); color: #fff; border-color: #fff; } a.ls-tile[aria-current] b { background: #fff; }
 .ls-tile[aria-pressed="true"] { background: var(--k); color: #fff; border-color: #fff; } .ls-tile[aria-pressed="true"] b { background: #fff; }
 .ls-tile.zero:not([aria-pressed="true"]) span { color: #64748b; }
-@media (max-width: 640px) { .ls-tiles { gap: 7px; } .ls-tile { min-height: 44px; padding: 5px 10px 5px 6px; gap: 7px; } .ls-tile span { font-size: 12.5px; } }
+@media (max-width: 640px) { .ls-tile { min-height: 44px; } }
 .ld-card-title .ico-act { margin-left: auto; } .work-acts { align-items: center; } .ld-modal .ico-plus { background: var(--c); }
 .ld-card-title b { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--t); color: var(--c); font-size: 12px; display: grid; place-items: center; }
 .ld-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
@@ -1462,6 +1465,18 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var IN_ALIAS = { "add-proforma": ["add"], "pending-tally": ["add"], "pending-charges": ["pending-billing", "add"], "proforma-not-sent": ["add", "not-sent"], "proforma-master": ["invoice-master", "add"], "opening-add": ["opening-balances"], "credit-notes": ["invoice-master", "add"], "credit-note-add": ["credit-notes", "invoice-master", "add"] };
   ["add-receipt", "advance-asked", "client-advances", "tds-pending", "client-ledger", "receipt-master"].forEach(function (k) { IN_ALIAS[k] = ["not-yet-paid", "partly-paid", "follow-up-again"]; });
   window.UmangMenus = MENUS;
+  /* Stage tiles: the repeated word Pending is left out and each word stands on its own line, so a tile is as wide as its longest word and all tiles have the height of three words. When the row does not fit the screen, the tiles get slimmer in two steps. */
+  window.UmangTileName = function (n) { return n.replace(/^Pending /, "").split(" ").map(function (w) { return "<i>" + w + "</i>"; }).join(" "); };
+  function fitTiles() {
+    document.querySelectorAll(".ls-tiles").forEach(function (el) {
+      var a = el.firstElementChild, b = el.lastElementChild, over = function () { return b.offsetTop > a.offsetTop + 8; };
+      el.classList.remove("tight", "tighter"); if (!a || !el.offsetWidth) return;
+      if (over()) { el.classList.add("tight"); if (over()) { el.classList.add("tighter"); if (over()) el.classList.remove("tighter"); } }
+    });
+  }
+  ["leads-live", "task-tiles"].forEach(function (id) { var el = document.getElementById(id); if (el) new MutationObserver(fitTiles).observe(el, { childList: true, attributes: true, attributeFilter: ["hidden"] }); });
+  if (window.ResizeObserver) { var fitW = 0; new ResizeObserver(function (e) { var w = Math.round(e[0].contentRect.width); if (w !== fitW) { fitW = w; fitTiles(); } }).observe(document.querySelector(".content")); }
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(fitTiles);
   // Leads › Pending Tasks: these views are tiles there, not lines in the left menu. Each keeps its own address and its own permission.
   var TASKS = window.UmangLeadTasks = [["pending-assignee", "Pending Assignee", "k14"], ["pending-estimate", "Pending Estimate", "k11"], ["first-follow-ups", "Pending First Follow Up", "k1"], ["repeat-follow-ups", "Pending Repeat Follow Up", "k2"], ["recce-pending", "Pending Recce", "k3"], ["design-pending", "Pending Design", "k4"],
     ["prepare-quotation", "Pending Quotation", "k5"], ["checking", "Pending Quotation Checking", "k6"], ["sending", "Pending Quotation Sending", "k7"], ["client-approval", "Pending Client Approval", "k8"], ["quotation-follow-ups", "Pending Quotation Follow Ups", "k12"], ["pending-create-project", "Pending Create Project", "k13"]];
@@ -2520,7 +2535,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     // Only statuses that have leads show, and the chosen one. The tiles leave out the word Pending, which every one of them would repeat.
     return '<div class="ls-tiles" role="group" aria-label="Leads by pending status">' + [["", "all"]].concat(STATUS_TILES.filter(function (t) { return n[t[0]] || cur === t[0]; })).map(function (t) {
       var c = t[0] ? n[t[0]] || 0 : base.length;
-      return '<button type="button" class="ls-tile ls-k ' + t[1] + (c ? "" : " zero") + '" data-act="st-tile" data-id="' + esc(t[0]) + '" aria-pressed="' + (cur === t[0]) + '"><b>' + c + "</b><span>" + esc(t[0].replace(/^Pending /, "") || "All Leads") + "</span></button>";
+      return '<button type="button" class="ls-tile ls-k ' + t[1] + (c ? "" : " zero") + '" data-act="st-tile" data-id="' + esc(t[0]) + '" aria-pressed="' + (cur === t[0]) + '"><b>' + c + "</b><span>" + window.UmangTileName(t[0] || "All Leads") + "</span></button>";
     }).join("") + "</div>";
   }
   var C_NO = ["Lead No.", function (l) { return '<button type="button" class="link-no" data-act="view" data-id="' + esc(l.id) + '" title="Open lead details">' + esc(l.lead_no) + "</button>"; }];
@@ -6750,7 +6765,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var el = document.getElementById("task-tiles"), h = location.hash.slice(1), cur = h.indexOf("leads.") === 0 ? h.slice(6) : "", A = window.UmangAuth;
     if (!el) return;
     if (!(cur === "pending-follow-ups" || window.UmangLeadTasks.some(function (t) { return t[0] === cur; })) || (A && A.allow && !A.allow("leads", cur)) || !tasksReady()) { el.hidden = true; el.innerHTML = ""; el._h = ""; return; }
-    var html = tasks().filter(function (t) { return t.n || t.k === cur; }).map(function (t) { return '<a class="ls-tile ls-k ' + t.c + '" href="#leads.' + t.k + '"' + (t.k === cur ? ' aria-current="page"' : "") + "><b>" + (t.n > 999 ? "999+" : t.n) + "</b><span>" + t.name.replace(/^Pending /, "") + "</span></a>"; }).join("");
+    var html = tasks().filter(function (t) { return t.n || t.k === cur; }).map(function (t) { return '<a class="ls-tile ls-k ' + t.c + '" href="#leads.' + t.k + '"' + (t.k === cur ? ' aria-current="page"' : "") + "><b>" + (t.n > 999 ? "999+" : t.n) + "</b><span>" + window.UmangTileName(t.name) + "</span></a>"; }).join("");
     if (el._h !== html) { var f = el.contains(document.activeElement) && document.activeElement.getAttribute("href"); el.innerHTML = html; el._h = html; if (f) { var a = el.querySelector('a[href="' + f + '"]'); if (a) a.focus(); } }
     el.hidden = false;
   }

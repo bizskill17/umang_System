@@ -13,8 +13,6 @@
   #home-view .tile .name { font-size: 16px; }
   #home-view .home-user { position: static; margin: 20px 0 0; width: 100%; max-width: none; }
   .shell, .content, .master-view, .mv-form, .fu-form, .ld-card, .ops-table, .field, .mv-grid > * { min-width: 0; max-width: 100%; }
-  #ops-nav { flex-wrap: nowrap; overflow-x: auto; width: 100%; margin-bottom: 0; padding: 2px 0 8px; -webkit-overflow-scrolling: touch; }
-  #ops-nav .ops-dept { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; padding: 8px 12px; font-size: 13px; }
   .content h1 { font-size: 24px; overflow-wrap: anywhere; }
   .crumb { min-width: 0; flex-wrap: wrap; }
   .menu-btn { width: 100%; min-height: 44px; text-align: left; }

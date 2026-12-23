@@ -51,17 +51,6 @@
   var upload = U.upload;
   U.upload = function (file) { return working(async function () { return upload(await U.optimiseFile(file)); }, 'Optimising and uploading…'); };
 
-  function navigation() {
-    var bar = document.getElementById('ops-nav');
-    if (!bar) { bar = document.createElement('nav'); bar.id = 'ops-nav'; bar.setAttribute('aria-label', 'Departments'); document.querySelector('.crumb-row').before(bar); }
-    var auth = window.UmangAuth, current = location.hash.slice(1).split('.')[0];
-    var html = Object.keys(window.UmangMenus).filter(function (slug) { return auth && auth.ready && auth.modAllowed(slug); }).map(function (slug, i) {
-      return '<a href="#' + slug + '" class="ops-dept ops-c' + i % 8 + '"' + (slug === current ? ' aria-current="page"' : '') + '>' + E(window.UmangMenus[slug].name) + '</a>';
-    }).join('');
-    if (bar.innerHTML !== html) bar.innerHTML = html;
-  }
-  window.addEventListener('hashchange', navigation); U.onChange(navigation); navigation();
-
   // Respect inherited sources on every redraw and in U.read, not just visually.
   var fields = U.fields;
   U.fields = function (fs, v, prefix) {
@@ -373,7 +362,7 @@
     if(!pdf||pdf._xl!==button){head.parentElement.querySelectorAll('[data-ops="list-pdf"]').forEach(function(b){b.remove();});pdf=document.createElement('button');pdf.type='button';pdf.className=button.className;pdf.classList.remove('master-excel');pdf.classList.add('list-pdf');pdf.dataset.ops='list-pdf';pdf.title='Download PDF';pdf.setAttribute('aria-label','Download PDF');pdf.innerHTML=U.pdfIcon;pdf._xl=button;button.after(pdf);}
     if(pdf.disabled!==button.disabled&&!pdf.hasAttribute('aria-busy')&&!button.hasAttribute('aria-busy'))pdf.disabled=button.disabled;
   }
-  function enhance(){queued=false;navigation();
+  function enhance(){queued=false;
     document.querySelectorAll('.mv-table-wrap').forEach(function(w){if(w.dataset.mobileScroll)return;w.dataset.mobileScroll='1';w.setAttribute('tabindex','0');w.setAttribute('role','region');w.setAttribute('aria-label','Scrollable data table');var hint=document.createElement('p');hint.className='mobile-table-hint';hint.textContent='Swipe the table sideways to view all columns.';w.before(hint);});
     document.querySelectorAll('table.mv-table').forEach(function(t){if(t.closest('#master-view')||t.closest('#qi-wrap')||t.closest('#u-pform')||t.closest('[data-export]')||t.dataset.opsExport)return;t.dataset.opsExport='1';var holder=document.createElement('div');holder.innerHTML=U.excelButton();var b=holder.firstElementChild;excelTables.set(b,t);t.parentElement.prepend(b);});
     positionExcel();
