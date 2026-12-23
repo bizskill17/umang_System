@@ -18,19 +18,52 @@ on:
       - tests/*.py
       - tests/*.cjs
       - .github/workflows/deploy-hostinger.yml
+      - .github/workflows/upload-hostinger.yml
   pull_request:
     branches: [main]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: hostinger-production
   cancel-in-progress: true
 
 jobs:
+  # A small look-only change (colour, wording) may carry [quick] in its commit message: only the code check runs.
+  # It counts only when the version before it went live after its own checks; otherwise everything is checked.
+  size:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      quick: ${{ steps.q.outputs.quick }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Check that the code can be read
+        run: |
+          node tests/check-js.cjs
+          for f in api/*.php; do php -l "$f" > /dev/null; done
+      - name: Quick or full checks
+        id: q
+        env:
+          GH_TOKEN: ${{ github.token }}
+          MSG: ${{ github.event.head_commit.message }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          quick=false
+          if [ "$GITHUB_EVENT_NAME" = push ] && printf '%s' "$MSG" | grep -qF '[quick]'; then
+            last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-hostinger.yml/runs?head_sha=$BEFORE&per_page=1" -q '.workflow_runs[0].conclusion' || true)
+            if [ "$last" = success ]; then quick=true; else echo "The version before this one is not confirmed live ($last): running all checks."; fi
+          fi
+          echo "quick=$quick" | tee -a "$GITHUB_OUTPUT"
+
   verify:
+    needs: size
+    if: needs.size.outputs.quick != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     services:
@@ -74,35 +107,6 @@ jobs:
           python3 tests/migration_backend_test.py
           python3 -m pip install --quiet cryptography
           python3 tests/automigrate_backend_test.py
-      - name: Test application workflows in Chromium
-        timeout-minutes: 12
-        env:
-          UMANG_NODE_MODULES: ${{ runner.temp }}/umang-ui/node_modules
-        run: |
-          npm install --prefix "$RUNNER_TEMP/umang-ui" --no-audit --no-fund playwright pdf-lib
-          if command -v google-chrome >/dev/null 2>&1; then
-            export UMANG_CHROMIUM="$(command -v google-chrome)"
-          else
-            node "$UMANG_NODE_MODULES/playwright/cli.js" install chromium --only-shell
-          fi
-          node tests/operations_test.cjs
-          node tests/project_sheet_test.cjs
-          node tests/add_job_form_test.cjs
-          node tests/mobile_test.cjs
-          node tests/work_order_ui_test.cjs
-          node tests/quotation_mode_test.cjs
-          node tests/quotation_revise_test.cjs
-          node tests/job_types_test.cjs
-          node tests/proforma_test.cjs
-          node tests/receipts_test.cjs
-          node tests/parts_test.cjs
-          node tests/vendors_test.cjs
-          node tests/returns_test.cjs
-          node tests/live_fixes_test.cjs
-          node tests/migration_ui_test.cjs
-          node tests/pager_test.cjs
-          node tests/datefmt_test.cjs
-          node tests/spinner_test.cjs
       - name: Test database backend with disposable MySQL
         env:
           UMANG_TEST_DB_HOST: 127.0.0.1
@@ -118,118 +122,63 @@ jobs:
           fi
           cat backend-test.log
 
-  deploy:
-    needs: verify
-    if: github.event_name != 'pull_request'
+  # The screen tests, side by side in groups of about one minute each.
+  screens:
+    needs: size
+    if: needs.size.outputs.quick != 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    strategy:
+      fail-fast: true
+      matrix:
+        tests:
+          - vendors quotation_mode datefmt
+          - live_fixes add_job_form work_order_ui
+          - parts job_types project_sheet
+          - returns receipts
+          - operations proforma
+          - quotation_revise mobile migration_ui pager spinner
     steps:
-      - name: Get the code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           persist-credentials: false
-
-      - name: Prepare website files
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.3'
+          extensions: pdo_mysql, pdo_sqlite, fileinfo
+          coverage: none
+      - name: Test the screens
+        env:
+          UMANG_NODE_MODULES: ${{ runner.temp }}/umang-ui/node_modules
+          TESTS: ${{ matrix.tests }}
         run: |
-          mkdir -p deploy
-          cp index.html .user.ini deploy/
-          cp -R api assets deploy/
-          printf '%s\n' "$GITHUB_SHA" > deploy/umang-release.txt
-          sed -i 's/name="umang-release" content="development"/name="umang-release" content="'"$GITHUB_SHA"'"/' deploy/index.html
-          # Stamp each script and stylesheet link with a fingerprint of the file, so browsers can keep
-          # them for a long time (assets/.htaccess) and still get every update straight away.
-          for f in assets/*.js assets/*.css; do
-            h=$(sha1sum "$f" | cut -c1-10)
-            sed -i -E "s#(${f//./\\.})\?v=[^\"]*\"#\1?v=$h\"#g" deploy/index.html
-          done
-          grep -c '?v=' deploy/index.html
-          # Maintenance switch: while the repository has a MAINTENANCE file, every visit shows maintenance.html
-          # and the API refuses every request. Delete MAINTENANCE and push to bring the app back.
-          if [ -f MAINTENANCE ]; then
-            cp maintenance.html deploy/index.html
-            echo on > deploy/api/maintenance.txt
+          npm install --prefix "$RUNNER_TEMP/umang-ui" --no-audit --no-fund playwright pdf-lib
+          if command -v google-chrome >/dev/null 2>&1; then
+            export UMANG_CHROMIUM="$(command -v google-chrome)"
           else
-            echo off > deploy/api/maintenance.txt
+            node "$UMANG_NODE_MODULES/playwright/cli.js" install chromium --only-shell
           fi
+          for t in $TESTS; do node "tests/${t}_test.cjs"; done
 
-      # Hostinger's FTP often times out. Up to three tries; each one carries on from the last saved state.
-      - name: Upload to Hostinger by FTP
-        id: ftp1
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          port: ${{ secrets.FTP_PORT }}
-          protocol: ftp
-          local-dir: ./deploy/
-          server-dir: ./
-          state-name: .umang-deploy-state.json
-          dangerous-clean-slate: false
-          timeout: 90000
+  deploy:
+    needs: [size, verify, screens]
+    if: >-
+      !cancelled() && github.event_name != 'pull_request' && needs.size.result == 'success' &&
+      (needs.size.outputs.quick == 'true' || (needs.verify.result == 'success' && needs.screens.result == 'success'))
+    uses: ./.github/workflows/upload-hostinger.yml
+    secrets: inherit
 
-      - name: Wait before trying the upload again
-        if: steps.ftp1.outcome == 'failure'
-        run: sleep 20
+  # Hostinger did not answer: up to two more tries, each from a fresh machine.
+  deploy-second-try:
+    needs: deploy
+    if: "!cancelled() && needs.deploy.result == 'success' && needs.deploy.outputs.ok != 'true'"
+    uses: ./.github/workflows/upload-hostinger.yml
+    secrets: inherit
 
-      - name: Upload to Hostinger by FTP (second try)
-        id: ftp2
-        if: steps.ftp1.outcome == 'failure'
-        continue-on-error: true
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          port: ${{ secrets.FTP_PORT }}
-          protocol: ftp
-          local-dir: ./deploy/
-          server-dir: ./
-          state-name: .umang-deploy-state.json
-          dangerous-clean-slate: false
-          timeout: 90000
-
-      - name: Wait before trying the upload again
-        if: steps.ftp1.outcome == 'failure' && steps.ftp2.outcome == 'failure'
-        run: sleep 20
-
-      - name: Upload to Hostinger by FTP (third try)
-        if: steps.ftp1.outcome == 'failure' && steps.ftp2.outcome == 'failure'
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
-        with:
-          server: ${{ secrets.FTP_SERVER }}
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          port: ${{ secrets.FTP_PORT }}
-          protocol: ftp
-          local-dir: ./deploy/
-          server-dir: ./
-          state-name: .umang-deploy-state.json
-          dangerous-clean-slate: false
-          timeout: 90000
-
-      - name: Initialize private database configuration
-        run: |
-          python3 - <<'PY'
-          import json
-          import urllib.error
-          import urllib.request
-          url = 'https://system.umangcommunications.com/api/index.php?action=session'
-          try:
-              response = urllib.request.urlopen(url, timeout=30)
-          except urllib.error.HTTPError as error:
-              response = error
-          result = json.loads(response.read())
-          if response.status == 200:
-              print('Private configuration is present and the database is reachable.')
-          elif response.status == 503 and result.get('error', {}).get('code') == 'maintenance':
-              print('Maintenance switch is on: the app shows the maintenance page.')
-          elif response.status == 503 and result.get('error', {}).get('code') == 'not_configured':
-              message = result['error'].get('msg', '')
-              if 'permissions prevent creating' in message or 'Could not create' in message:
-                  raise SystemExit(message)
-              print('Private configuration file is present. Enter the database and administrator passwords in Hostinger.')
-          else:
-              raise SystemExit('API setup check failed (HTTP %s): %s' % (response.status, result.get('error', {}).get('msg', 'no message')))
-          PY
+  deploy-third-try:
+    needs: deploy-second-try
+    if: "!cancelled() && needs.deploy-second-try.result == 'success' && needs.deploy-second-try.outputs.ok != 'true'"
+    uses: ./.github/workflows/upload-hostinger.yml
+    with:
+      last: true
+    secrets: inherit
