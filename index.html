@@ -4073,6 +4073,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   U.title("recce.add", function () { var st = P.forms["recce.add"]; return st && st.v._id ? "Edit Recce" : "Add Recce"; });
   U.act("recce-edit", function (id) { var r = U.get("recce", id); if (!r) return; var v = Object.assign({}, r, { src: U.srcOf(r), _id: id }); P.forms["recce.add"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "recce.add"; });
+  // Update Recce. Sites completed: a PPT link or document is needed. Completed 0: no PPT, but remarks say why.
+  function rUpdErr(v, most, over) {
+    var c = +v.completed || 0, s = c + (+v.denied || 0) + (+v.cancel || 0);
+    if (s <= 0 && String(v.completed == null ? "" : v.completed).trim() === "") return "Enter how many sites were completed. Enter 0 if none.";
+    if (s > most) return over;
+    if (c > 0) return !String(v.ppt_link || "").trim() && !(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc)) && !v.__f_ppt_doc ? "Upload a link or document." : null;
+    return String(v.remarks || "").trim() ? null : "Completed is 0. Enter remarks.";
+  }
   U.act("recce-update", function (id) {
     var r = U.get("recce", id); if (!r) return; var pend = rPending(r);
     U.modal({ mod: "recce", title: "Update Recce", sub: esc(U.nm("customers", r.customer_id)) + " · Pending: <b>" + pend + "</b> of " + r.units,
@@ -4081,10 +4089,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "completed", label: "Completed", type: "number", min: 0, step: 1 }, { k: "denied", label: "Denied", type: "number", min: 0, step: 1 }, { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
-        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx" },
-        { k: "remarks", label: "Remarks", type: "textarea" }],
-      canSave: function (v) { return !!String(v.ppt_link || "").trim() || !!(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc)); },
-      validate: function (v) { var s = (+v.completed || 0) + (+v.denied || 0) + (+v.cancel || 0); if (s <= 0) return "Enter how many sites were completed, denied or canceled."; if (s > pend) return "Completed + Denied + Cancel can’t be more than the " + pend + " pending."; if (!String(v.ppt_link || "").trim() && !(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc))) return "Upload a link or document."; return null; },
+        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx", hint: "Link or document. Not needed if Completed is 0." },
+        { k: "remarks", label: "Remarks", type: "textarea", hint: "Required if Completed is 0." }],
+      validate: function (v) { return rUpdErr(v, pend, "Completed + Denied + Cancel can’t be more than the " + pend + " pending."); },
       save: async function (v) {
         var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, done = r.done || {};
         var nd = { completed: (+done.completed || 0) + c, denied: (+done.denied || 0) + d, cancel: (+done.cancel || 0) + x };
@@ -4105,17 +4112,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
-        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx" },
-        { k: "remarks", label: "Remarks", type: "textarea" }
+        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx", hint: "Link or document. Not needed if Completed is 0." },
+        { k: "remarks", label: "Remarks", type: "textarea", hint: "Required if Completed is 0." }
       ],
-      validate: function (v) {
-        var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, total = c + d + x;
-        var oldTotal = (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0);
-        if (total <= 0) return "Enter how many sites were completed, denied or canceled.";
-        if (total > rPending(r) + oldTotal) return "Completed + Denied + Cancel can’t be more than the pending sites.";
-        if (!String(v.ppt_link || "").trim() && !(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc))) return "Upload a link or document.";
-        return null;
-      },
+      validate: function (v) { return rUpdErr(v, rPending(r) + (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0), "Completed + Denied + Cancel can’t be more than the pending sites."); },
       save: async function (v) {
         var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, oldTotal = (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0);
         var nd = Object.assign({}, r.done || {});
@@ -4147,13 +4147,27 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: [{ k: "ppt", label: "PPT (as PDF)", type: "file", req: 1, accept: ".pdf" }],
       save: async function (v) { var fresh = U.get("recce", id); if (fresh && fresh.ppt) throw U.fail("A PPT is already uploaded for this recce."); await U.upd("recce", id, { ppt: Object.assign({}, v.ppt, { at: U.now() }) }); return "PPT uploaded for " + r.no + "."; } });
   });
-  U.act("recce-history", function (id) {
-    var r = U.get("recce", id); if (!r) return;
+  function rUpdTable(id) {
     var ups = U.by("recce_updates", "recce_id", id).filter(function (u) { return u.recce_id === id; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
     var h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Date</th><th>Completed</th><th>Denied</th><th>Cancel</th><th>Pending</th><th>By</th><th>Remarks</th><th>PPT</th></tr></thead><tbody>';
     if (!ups.length) h += '<tr><td colspan="8" class="mv-nomatch">No updates yet.</td></tr>';
     ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmyt(u.createdAt) + "</td><td>" + u.completed + "</td><td>" + u.denied + "</td><td>" + u.cancel + "</td><td>" + u.pending_after + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td><td>" + U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : "") + "</td></tr>"; });
-    U.info("History of " + r.no, esc(U.nm("customers", r.customer_id)) + " · No of Recce: " + r.units, h + "</tbody></table></div>", "recce");
+    return h + "</tbody></table></div>";
+  }
+  U.act("recce-history", function (id) {
+    var r = U.get("recce", id); if (!r) return;
+    U.info("History of " + r.no, esc(U.nm("customers", r.customer_id)) + " · No of Recce: " + r.units, rUpdTable(id), "recce");
+  });
+  // Recce In Progress: a click on a row shows the recce with its Recce Worked entries. Buttons, links and selecting text work as before.
+  U.act("recce-view", function (id) {
+    var r = U.get("recce", id); if (!r) return;
+    var show = ["lead", "proj", "date", "target", "who", "pptby", "units", "comp", "den", "can", "pend", "scon", "sadd", "remarks", "doc", "ppt"];
+    var h = '<dl class="q-meta">' + show.map(function (k) { var c = R_COLS[k], x = c[1](r); return "<div><dt>" + c[0] + "</dt><dd>" + (x === "" || x == null ? "—" : x) + "</dd></div>"; }).join("") + "</dl>";
+    U.info("Recce Details", esc(U.nm("customers", r.customer_id)), h + '<h3 class="mv-sub">Recce Worked</h3>' + rUpdTable(id), "recce");
+  });
+  document.addEventListener("click", function (e) {
+    var tr = e.target.closest && e.target.closest("tr.recce-row"); if (!tr || e.target.closest("button, a, input, select, label") || String(window.getSelection())) return;
+    var m = /(?:^| )rid-(\S+)/.exec(tr.className); if (m) P.acts["recce-view"](m[1]);
   });
   var R_COLS = {
     no: ["Recce No.", function (r) { return '<b class="nowrap">' + esc(r.no) + "</b>"; }],
@@ -4176,7 +4190,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     status: ["Status", function (r) { return U.pill(r.status, r.status === "Completed" ? "on" : "warn"); }],
     remarks: ["Remarks", function (r) { return esc(r.remarks); }]
   };
-  function recceList(filterFn, cols, actions) {
+  function recceList(filterFn, cols, actions, rowCls) {
     if (!U.base(["recce", "recce_updates", "leads", "projects"])) return U.loading;
     var st = U.st();
     var list = U.rows("recce").filter(filterFn).filter(function (r) {
@@ -4188,11 +4202,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var lp = ["lead", "proj"].filter(function (k) { return cols.indexOf(k) !== -1; }).concat(["date"]);
     var c = lp.concat(cols.filter(function (k) { return k !== "no" && lp.indexOf(k) === -1; })).map(function (k) { return R_COLS[k]; });
     if (actions && !U.ro()) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
-    return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: U.mact("users") }], true) + U.table(c, list, null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
+    return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: U.mact("users") }], true) + U.table(c, list, rowCls || null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
   }
   U.page("recce.in-progress", function () {
     return recceList(U.recceInProgress, ["no", "who", "pptby", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "scon", "sadd", "target", "doc", "ppt"],
-      function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; });
+      function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; }, function (r) { return "click-row recce-row rid-" + esc(r.id); });
   });
   // Leads › Recce Pending and Design Pending: open work given on a lead that has no project yet. Once the project is made it is followed there; Recce and Design always show everything.
   U.beforeProject = function (r) { return !!r.lead_id && !r.project_id && !U.by("projects", "lead_id", r.lead_id).length; };
