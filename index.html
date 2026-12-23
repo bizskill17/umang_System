@@ -4298,7 +4298,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: [{ k: "completed", label: "Completed", type: "number", min: 0, step: 1 }, { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "remarks", label: "Update Remarks", type: "textarea", req: 1 }],
-      validate: function (v) { var s = (+v.completed || 0) + (+v.cancel || 0); if (s <= 0) return "Enter how many designs were completed or canceled."; if (s > pend) return "Completed + Cancel can’t be more than the " + pend + " pending."; return null; },
+      validate: function (v) { var s = (+v.completed || 0) + (+v.cancel || 0); if (s <= 0 && String(v.completed == null ? "" : v.completed).trim() === "") return "Enter how many designs were completed. Enter 0 if none."; if (s > pend) return "Completed + Cancel can’t be more than the " + pend + " pending."; return null; },
       save: async function (v) {
         var c = +v.completed || 0, x = +v.cancel || 0, done = dD(d), nd = { completed: (+done.completed || 0) + c, cancel: (+done.cancel || 0) + x, approved: +done.approved || 0 };
         await U.add("design_updates", { design_id: d.id, kind: "work", completed: c, cancel: x, by: v.by, remarks: v.remarks });
@@ -4325,7 +4325,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var ups = U.by("design_updates", "design_id", id).filter(function (u) { return u.design_id === id; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
     var h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Date</th><th>Type</th><th>Completed</th><th>Cancel</th><th>Approved</th><th>By</th><th>Remarks</th></tr></thead><tbody>';
     if (!ups.length) h += '<tr><td colspan="7" class="mv-nomatch">No updates yet.</td></tr>';
-    ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmy(u.createdAt.slice(0, 10)) + "</td><td>" + (u.kind === "approval" ? "Client approval" : "Work") + "</td><td>" + (u.completed || "") + "</td><td>" + (u.cancel || "") + "</td><td>" + (u.approved || "") + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td></tr>"; });
+    ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmy(u.createdAt.slice(0, 10)) + "</td><td>" + (u.kind === "approval" ? "Client approval" : "Work") + "</td><td>" + (u.kind === "approval" ? "" : u.completed || 0) + "</td><td>" + (u.kind === "approval" ? "" : u.cancel || 0) + "</td><td>" + (u.approved || "") + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td></tr>"; });
     U.info("Design", esc(U.nm("customers", d.customer_id)) + " · No. of Designs: " + d.count, '<section class="ld-card"><div class="ld-grid">' + [["Status", d.status], ["Due Date", U.dmy(d.due)], ["Designer", U.user(d.designer) || U.nm("vendors",d.vendor_id)], ["Lead", U.leadNo(d.lead_id)], ["Project", U.projNo(d.project_id)], ["Remarks", d.remarks]].map(function(x) { return '<div class="ld-field"><span>' + esc(x[0]) + "</span><b>" + esc(x[1]) + "</b></div>"; }).join("") + "</div>" + U.fileLinks([d.doc].filter(Boolean), "Design Document") + "</section>" + h + "</tbody></table></div>", "design");
   });
   var D_COLS = {
