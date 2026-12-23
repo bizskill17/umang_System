@@ -2552,6 +2552,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function ldPlus(l, kind, name) { return ro() || !isActive(l) ? "" : icoBtn("plus", "ld-add:" + kind, l.id, l.assigned_to ? "Add " + name : "Assign someone before adding " + name, !l.assigned_to); }
   function ldRow(kind, a, id, title) { return icoBtn(kind, "", id, title).replace('data-act=""', 'data-a="' + a + '"'); }
   function ldTable(title, head, rows, plus) {
+    // The row icons come first, so they are seen without scrolling a wide table; the column is left out when no row has any.
+    if (head[head.length - 1] === "Action") { var any = rows.some(function (r) { return /<button/.test(r[r.length - 1]); }); head = (any ? ["Action"] : []).concat(head.slice(0, -1)); rows = rows.map(function (r) { return (any ? [r[r.length - 1] || " "] : []).concat(r.slice(0, -1)); }); }
     if (!rows.length && !plus) return "";
     var top = '<section class="ld-card"><div class="ld-card-title"><span>' + esc(title) + "</span><b>" + rows.length + "</b>" + (plus || "") + "</div>";
     if (!rows.length) return top + "</section>";
