@@ -1,6 +1,7 @@
 // Stage 4 against the real PHP API: receipts split over invoices, TDS, advances, opening balances, Tally posting, reversal and the ledger.
 const root=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=root?require(root+'/playwright'):require('playwright');
+const fresh=require('./fresh.cjs');
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),assert=require('assert'),{spawn}=require('child_process');
 (async()=>{const temp=fs.mkdtempSync(path.join(os.tmpdir(),'umang-rc-ui-')),web=path.join(temp,'public_html');fs.mkdirSync(web);fs.mkdirSync(path.join(temp,'config'));fs.cpSync('api',path.join(web,'api'),{recursive:true});fs.copyFileSync('index.html',path.join(web,'index.html'));fs.cpSync('assets',path.join(web,'assets'),{recursive:true});
 const pass='UI-test-only-password-123';fs.writeFileSync(path.join(temp,'config/database.php'),"<?php return json_decode('"+JSON.stringify({driver:'sqlite',host:'localhost',database:'umang_test',username:'test',password:'REPLACE_UNUSED',admin_username:'admin',admin_password:pass})+"',true);");
@@ -13,7 +14,7 @@ const D=await page.evaluate(()=>U.today());
   await a('projects','p1',{no:'26-27/1',seq:1,fy:'26-27',date:'2026-06-02',due:'2026-12-30',quotation_id:'q1',customer_id:'c1',firm_id:'f1',owner:'u1',status:'In Progress'});
   const I=(id,no,date,before,x)=>a('invoices',id,Object.assign({no,date,project_id:'p1',customer_id:'c1',firm_id:'f1',bill_type:'Part',before,gst:before*.18,after:before*1.18,follow_required:'Yes',paid:0,payment:'Not Yet Paid',status:'Active',sent:{date,by:'u1'}},x||{}));
   await I('i1','UC/101','2026-06-10',50000);await I('i2','UC/102','2026-07-05',20000);await I('i3','UC/103','2026-08-01',10000);await I('i9','JB/1','2026-06-01',1000,{firm_id:'f2',project_id:''});
-  await a('proformas','a1',{type:'Advance',no:'PI-UM-26/27-0009',seq:9,fy:'26-27',date:'2026-08-05',project_id:'p1',customer_id:'c1',firm_id:'f1',lines:[],subtotal:0,gst:0,round_off:0,total:25000,status:'Sent',sent:{date:'2026-08-05',by:'u1'}});await window.UmangServer.pollNow();},D);
+  await a('proformas','a1',{type:'Advance',no:'PI-UM-26/27-0009',seq:9,fy:'26-27',date:'2026-08-05',project_id:'p1',customer_id:'c1',firm_id:'f1',lines:[],subtotal:0,gst:0,round_off:0,total:25000,status:'Sent',sent:{date:'2026-08-05',by:'u1'}});},D);await fresh(page);
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(450);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
  const text=()=>page.innerText('#mod-live');const shot=async(n,full)=>{if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/'+n+'.png',fullPage:!!full});};
  const save=async()=>{await page.click('#u-pform button[type=submit]');await page.waitForTimeout(900);};const msave=async()=>{await page.click('#u-mform button[type=submit]');await page.waitForTimeout(900);};

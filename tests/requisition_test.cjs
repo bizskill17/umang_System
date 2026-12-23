@@ -1,6 +1,7 @@
 // Material Requisition: the project list and what is sent to the Inventory system (its replies are made up here).
 const root=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=root?require(root+'/playwright'):require('playwright');
+const fresh=require('./fresh.cjs');
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),assert=require('assert'),{spawn}=require('child_process');
 (async()=>{const temp=fs.mkdtempSync(path.join(os.tmpdir(),'umang-fix-ui-')),web=path.join(temp,'public_html');fs.mkdirSync(web);fs.mkdirSync(path.join(temp,'config'));fs.cpSync('api',path.join(web,'api'),{recursive:true});fs.copyFileSync('index.html',path.join(web,'index.html'));fs.cpSync('assets',path.join(web,'assets'),{recursive:true});
 const pass='UI-test-only-password-123';fs.writeFileSync(path.join(temp,'config/database.php'),"<?php return json_decode('"+JSON.stringify({driver:'sqlite',host:'localhost',database:'umang_test',username:'test',password:'REPLACE_UNUSED',admin_username:'admin',admin_password:pass})+"',true);");
@@ -16,7 +17,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   await m('uom','n1',{name:'Nos'});await m('items','i1',{name:'Glow Sign Board'});await m('items','i9',{name:'UV BACKLIT FLEX WITH IRON FRAME & ACP BORDER 4 WITH ACRYLIC GLOW BOX'});await m('uom','n2',{name:'Foot'});await m('lead-category','lc',{name:'Signage'});await m('lead-subcategory','ls',{name:'Board',lead_category_id:'lc'});await m('lead-sources','lr',{name:'Walk in'});await m('send-mode','sm',{name:'By Hand'});
   const L=(id,n,fu)=>a('leads',id,{lead_no:'26-27/'+n,seq:n,fy:'26-27',date:D,firm_id:'f1',customer_id:'c1',lead_category_id:'lc',lead_subcategory_id:'ls',lead_source_id:'lr',owner_id:'u1',assigned_to:'u1',priority:'High',status:'Active',last_fu:fu});
   const auto={status:'Pending Follow Up',date:'',next_date:'',remarks:'1st Follow-up',auto:true};await L('l1',1,auto);await L('l2',2,auto);await L('l3',3,{status:'Follow Up Again',date:'2026-01-01',next_date:'2026-01-02',remarks:'Call'});
-  await window.UmangServer.pollNow();},D);
+  },D);await fresh(page);
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(600);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
 
 
