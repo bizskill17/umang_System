@@ -97,6 +97,18 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   await page.evaluate(async()=>{const o=U.rows('projects');U.__p=U.rows;U.rows=c=>c==='projects'?o.concat([{id:'zz',lead_id:'l2'}]):U.__p(c);U.paint();});await page.waitForTimeout(300);assert.equal(await page.locator('[data-a$="-history"]').count(),0,'gone once the project is made');
   await go(main);assert(await rows()>=1,'the main section still shows it');await page.evaluate(()=>{U.rows=U.__p;});
  }
+ // Lead view: a plus on each heading opens the follow-up with that work ticked; open rows have Update and Edit; finished rows do not.
+ {await go('leads.in-progress');const open=async()=>{await page.evaluate(()=>{const r=document.querySelector('tr[data-lid="l2"]');r.querySelector('td').click();});await page.waitForTimeout(700);assert.equal(await page.locator('#ld-modal').count(),1);};await open();
+  const L=s=>page.locator('#ld-modal '+s);
+  assert.deepEqual([await L('[data-a="recce-update"]').count(),await L('[data-a="recce-edit"]').count(),await L('[data-a="design-update"]').count(),await L('[data-a="design-edit"]').count(),await L('[data-a="q-prepare"]').count(),await L('.ico-plus').count()],[1,1,1,1,1,2]);await shot('p4-lead-view');
+  await L('[data-a="recce-update"]').click();await page.waitForTimeout(400);assert((await page.innerText('#u-modal')).includes('Update Recce'),'opens over the lead view');await page.keyboard.press('Escape');await page.waitForTimeout(300);assert.equal(await page.locator('#ld-modal').count(),1,'lead view stays');
+  const n1=await nrec();await L('[data-act="ld-add:recce"]').click();await page.waitForTimeout(500);assert.equal(await page.isChecked('[data-give="recce"]'),true);assert.equal(await page.isChecked('[data-give="designs"]'),false);
+  await sel('#fu_by','u1');await page.fill('#fu_recce0_due',T);await sel('#fu_recce0_who','v:v9');await sel('#fu_recce0_ppt','u1');await page.fill('#fu_remarks','One more');await page.click('#fu-form button[type=submit]');await page.waitForTimeout(2500);await page.evaluate(()=>window.UmangServer.fresh());assert.equal(await nrec(),n1+1);assert.equal(await L('[data-a="recce-update"]').count(),2,'the new one is in the view at once');
+  // The lead waits for all its open work, also a design given in an earlier follow-up.
+  await page.evaluate(async()=>{for(const r of U.rows('recce').filter(x=>x.lead_id==='l2'&&U.recceInProgress(x)))await U.upd('recce',r.id,{done:{completed:r.units},status:'Completed'});await window.UmangServer.pollNow();});assert.equal(await page.evaluate(()=>window.UmangLeadFuDue(U.get('leads','l2'))),false);
+  assert.equal(await L('[data-a="recce-edit"]').count(),0,'finished recce has no edit');
+  await L('[data-a="design-edit"]').click();await page.waitForTimeout(900);assert.equal(await page.evaluate(()=>location.hash),'#design.add');assert.equal(await page.locator('#ld-modal').count(),0);assert((await text()).includes('26-27/2')||await page.locator('#u-pform').count()===1);
+ }
  // Once a quotation exists it is not offered again.
  await page.evaluate(()=>{location.hash='leads.in-progress';});await page.waitForTimeout(500);
  // Quotation follow-up: Revise Quotation notes the reason, opens the quotation, and it goes back to checking as R1.

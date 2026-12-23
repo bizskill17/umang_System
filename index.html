@@ -918,6 +918,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ld-card { border: 1.5px solid color-mix(in srgb, var(--c) 35%, white); border-radius: 14px; padding: 14px; background: var(--surface); display: flex; flex-direction: column; gap: 10px; }
 .ld-card .mv-table-wrap { box-shadow: none; }
 .ld-card-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+.ld-card-title .ico-act { margin-left: auto; } .ld-modal .ico-plus, .ld-modal .ico-upd { background: var(--c); }
 .ld-card-title b { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--t); color: var(--c); font-size: 12px; display: grid; place-items: center; }
 .ld-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
 @media (min-width: 720px) { .ld-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -2358,6 +2359,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function fuWork(f) { return f.status === "Assign Quotation" || (f.work || []).indexOf("quotation") !== -1 ? [] : f.work && f.work.length ? f.work : FU_WORK[f.status] || []; }
   function fuBack(l) {
     var U = window.U, cs = fuWork(l.last_fu || {}); if (!cs.length || !U || !U.rows) return false;
+    cs = ["recce", "designs"]; // all open recce and design of the lead counts, also work given in an earlier follow-up
     if (U.watch) cs.forEach(function (c) { U.watch(c); });
     return cs.every(function (c) { return U.data && U.data[c] && !U.rows(c).some(function (r) { return r.lead_id === l.id && !r.project_id && (c === "recce" ? U.recceInProgress(r) : U.designInProgress(r)); }); });
   }
@@ -2516,6 +2518,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     fu: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7A8.38 8.38 0 0 1 4 11.5a8.5 8.5 0 0 1 4.7-7.6A8.38 8.38 0 0 1 12.5 3h.5A8.48 8.48 0 0 1 21 11v.5z"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 16 0v1"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>',
+    upd: '<path d="M20 6 9 17l-5-5"/>',
     est: '<path d="M6 4h12M6 9h12M14 20 7 9h2a4 4 0 0 0 0-5"/>',
     recce: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     design: '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/>',
@@ -2543,9 +2547,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* ---------- lead details (opens on row click) ---------- */
   var LD = null;
   function ldVal(label, v) { v = v == null ? "" : String(v).trim(); return v ? '<div class="ld-field"><span>' + esc(label) + "</span><b>" + esc(v).replace(/\n/g, "<br>") + "</b></div>" : ""; }
-  function ldTable(title, head, rows) {
-    if (!rows.length) return "";
-    return '<section class="ld-card"><div class="ld-card-title"><span>' + esc(title) + "</span><b>" + rows.length + '</b></div><div class="mv-table-wrap"><table class="mv-table"><thead><tr>' + head.map(function (x) { return "<th>" + esc(x) + "</th>"; }).join("") + "</tr></thead><tbody>" +
+  // Plus on a heading of the lead view gives more of that work; the pencil and the tick on a row open the same forms as the row's own section. Each shows only to people who may open that view.
+  function ldCan(key) { var A = window.UmangAuth; var k = key.split("."); return !ro() && (!A || !A.allow || A.allow(k[0], k[1])); }
+  function ldPlus(l, kind, name) { return ro() || !isActive(l) ? "" : icoBtn("plus", "ld-add:" + kind, l.id, l.assigned_to ? "Add " + name : "Assign someone before adding " + name, !l.assigned_to); }
+  function ldRow(kind, a, id, title) { return icoBtn(kind, "", id, title).replace('data-act=""', 'data-a="' + a + '"'); }
+  function ldTable(title, head, rows, plus) {
+    if (!rows.length && !plus) return "";
+    var top = '<section class="ld-card"><div class="ld-card-title"><span>' + esc(title) + "</span><b>" + rows.length + "</b>" + (plus || "") + "</div>";
+    if (!rows.length) return top + "</section>";
+    return top + '<div class="mv-table-wrap"><table class="mv-table"><thead><tr>' + head.map(function (x) { return "<th>" + esc(x) + "</th>"; }).join("") + "</tr></thead><tbody>" +
       rows.map(function (r) { return "<tr>" + r.map(function (c) { return "<td>" + (c === "" || c == null ? '<span class="dim">—</span>' : c) + "</td>"; }).join("") + "</tr>"; }).join("") + "</tbody></table></div></section>";
   }
   function ldHtml() {
@@ -2562,17 +2572,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       (l.status === "Canceled" ? ldVal("Cancel Reason", l.cancel_reason) : "") + "</div></section>";
     if (U) {
       var rec = U.by("recce", "lead_id", l.id).filter(function (x) { return x.lead_id === l.id; });
-      h += ldTable("Related Recce", ["Assignee", "Units Assigned", "Units Completed", "Units Denied", "Cancel", "Pending", "Assignment Date", "Target Date", "Remarks", "PPT"], rec.map(function (x) {
+      h += ldTable("Related Recce", ["Assignee", "Units Assigned", "Units Completed", "Units Denied", "Cancel", "Pending", "Assignment Date", "Target Date", "Remarks", "PPT", "Action"], rec.map(function (x) {
         var d = x.done || {}, p = Math.max(0, num(x.units) - num(d.completed) - num(d.denied) - num(d.cancel));
-        return [esc(x.assigned_to ? nm("users", x.assigned_to) : U.nm("vendors", x.vendor_id)), num(x.units), num(d.completed), num(d.denied), num(d.cancel), "<b>" + p + "</b>", dmy(x.date), dmy(x.target), esc(x.remarks), U.fileLink(x.ppt, "PPT")]; }));
+        return [esc(x.assigned_to ? nm("users", x.assigned_to) : U.nm("vendors", x.vendor_id)), num(x.units), num(d.completed), num(d.denied), num(d.cancel), "<b>" + p + "</b>", dmy(x.date), dmy(x.target), esc(x.remarks), U.fileLink(x.ppt, "PPT"),
+          U.recceInProgress(x) ? '<span class="ico-acts">' + (ldCan("recce.in-progress") ? ldRow("upd", "recce-update", x.id, "Update recce") : "") + (ldCan("recce.add") ? ldRow("edit", "recce-edit", x.id, "Edit recce") : "") + "</span>" : ""]; }), ldPlus(l, "recce", "Recce"));
       var des = U.by("designs", "lead_id", l.id).filter(function (x) { return x.lead_id === l.id; });
-      h += ldTable("Related Design", ["Assignee", "Assignment Date", "Design Assigned", "Designs Completed", "Designs Canceled", "Designs Approved", "Pending Completion", "Pending Approval", "Remarks"], des.map(function (x) {
+      h += ldTable("Related Design", ["Assignee", "Assignment Date", "Design Assigned", "Designs Completed", "Designs Canceled", "Designs Approved", "Pending Completion", "Pending Approval", "Remarks", "Action"], des.map(function (x) {
         var d = x.done || {}, pc = Math.max(0, num(x.count) - num(d.completed) - num(d.cancel)), pa = x.approval_required ? Math.max(0, num(d.completed) - num(d.approved)) : 0;
-        return [esc(x.designer ? nm("users", x.designer) : U.nm("vendors", x.vendor_id)), dmy(x.date), num(x.count), num(d.completed), num(d.cancel), num(d.approved), "<b>" + pc + "</b>", pa, esc(x.remarks)]; }));
+        return [esc(x.designer ? nm("users", x.designer) : U.nm("vendors", x.vendor_id)), dmy(x.date), num(x.count), num(d.completed), num(d.cancel), num(d.approved), "<b>" + pc + "</b>", pa, esc(x.remarks),
+          U.designInProgress(x) ? '<span class="ico-acts">' + (ldCan("design.in-progress") ? ldRow("upd", "design-update", x.id, "Update design") : "") + (ldCan("design.add") ? ldRow("edit", "design-edit", x.id, "Edit design") : "") + "</span>" : ""]; }), ldPlus(l, "design", "Design"));
     }
     var qs = qAll(l).slice();
-    h += ldTable("Quotation", ["Quotation No.", "Assignment Date", "Quotation Amount", "Status", "Quotation PDF"], qs.map(function (q) {
-      return [q.no ? "<b>" + esc(q.no) + "</b>" : "", dmy(q.assigned_date), q.total ? inr(q.total) : "", esc(q.status), q.no && window.U && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">PDF</button>' : ""]; }));
+    h += ldTable("Quotation", ["Quotation No.", "Assignment Date", "Quotation Amount", "Status", "Quotation PDF", "Action"], qs.map(function (q) {
+      return [q.no ? "<b>" + esc(q.no) + "</b>" : "", dmy(q.assigned_date), q.total ? inr(q.total) : "", esc(q.status), q.no && window.U && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">PDF</button>' : "",
+        window.U && q.status !== "Canceled" && ldCan("quotations.add") ? '<span class="ico-acts">' + (q.status === "Pending Prepare Quotation" ? ldRow("edit", "q-prepare", q.id, "Prepare quotation") : ldRow("edit", "q-edit", q.id, "Edit quotation")) + "</span>" : ""]; }), latestQ(l) ? "" : ldPlus(l, "quotation", "Quotation"));
     var fus = (LD.fu || []).filter(function (f) { return !f.auto; }).map(function (f) { return { date: f.date, q: "", status: f.status, remarks: f.remarks, next: f.next_date, by: f.by, at: f.createdAt }; });
     if (U) U.by("quote_followups", "lead_id", l.id).filter(function (f) { return f.lead_id === l.id; }).forEach(function (f) { var q = U.get("quotations", f.quotation_id) || {}; fus.push({ date: f.date, q: q.no, status: f.status, remarks: f.remarks, next: f.next_date, by: f.by, at: f.createdAt }); });
     var HIDE = ['Quotation Approved', 'Quotation Sent', 'Assign Quotation'], seen = {};
@@ -2603,12 +2616,22 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!LD) return;
     var el = document.getElementById("ld-modal"); if (!el || !el.contains(e.target)) return;
     if (e.target.closest('[data-ld="close"]')) { closeLD(); return; }
+    var ra = e.target.closest("[data-a]"); if (ra && window.U && U.P.acts[ra.getAttribute("data-a")]) { U.P.acts[ra.getAttribute("data-a")](ra.getAttribute("data-id"), ra); return; }
     var b = e.target.closest("[data-act]"); if (!b) return;
     var a = b.getAttribute("data-act"), id = b.getAttribute("data-id");
+    if (a.indexOf("ld-add:") === 0) { ldAdd(a.slice(7), id); return; }
     if (a === "edit") closeLD();
     if (a === "add-recce" || a === "add-design") closeLD();
     doAct(a, id, b);
   });
+  // The page changed (an edit form opened), so the lead view closes.
+  window.addEventListener("hashchange", function () { closeLD(); });
+  // The plus opens the follow-up form with that work ticked, where more rows can be added. While a quotation waits for the client the follow-up is about the quotation, so the recce or design form opens instead.
+  function ldAdd(kind, id) {
+    var l = leads.find(function (x) { return x.id === id; }); if (!l) return;
+    if (fuOptions(l).indexOf("Assign Work") === -1) { if (window.U && U.newFor) { closeLD(); U.newFor(kind, id); } return; }
+    ui.msg = ""; openFu(id); if (modal) { modal.v.status = "Assign Work"; modal.give[kind === "design" ? "designs" : kind] = true; drawFu(true); }
+  }
   function doAct(a, id) {
     var l = leads.find(function (x) { return x.id === id; });
     if (a === "view") { openLD(id); return; }
