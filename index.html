@@ -3197,7 +3197,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         fuField(p + "due", (rec ? "Target Date" : "Due Date") + req, '<input type="date" id="fu_' + p + 'due" name="' + p + 'due" value="' + esc(r.due) + '">') +
         fuField(p + "who", (rec ? "Recce By" : "Designer") + req, '<select id="fu_' + p + 'who" name="' + p + 'who">' + opts(who, r.who, "Person or vendor") + "</select>") +
         (rec ? fuField(p + "ppt", "Recce Follower &amp; PPT Maker" + req, '<select id="fu_' + p + 'ppt" name="' + p + 'ppt">' + opts(users, r.ppt, "Choose a person") + "</select>") +
-            '<div class="fu-site">' + fuField(p + "contact", "Site Contact" + req, '<input type="text" id="fu_' + p + 'contact" name="' + p + 'contact" value="' + esc(r.contact || "") + '">') +
+            '<div class="fu-site">' + fuField(p + "contact", "Site Contact" + req, '<input type="text" data-m10 inputmode="numeric" placeholder="10 digits" id="fu_' + p + 'contact" name="' + p + 'contact" value="' + esc(r.contact || "") + '">') +
             fuField(p + "address", "Site Address" + req, '<textarea id="fu_' + p + 'address" name="' + p + 'address" rows="2">' + esc(r.address || "") + "</textarea>") + "</div>"
           : '<label class="fu-ok"><input type="checkbox" name="' + p + 'ok"' + (r.ok ? " checked" : "") + "> Client approval required</label>") +
         '<button type="button" class="fu-row-del" data-fu-del="' + c + ":" + i + '" title="Remove this row" aria-label="Remove ' + nm1 + " " + (i + 1) + '"' + (rows.length < 2 ? " disabled" : "") + '><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M6 6l1 15h10l1-15M10 11v6M14 11v6"/></svg></button></div>';
@@ -3251,7 +3251,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (!r.due) errs[p + "due"] = "Choose the date."; else if (r.due < v.date) errs[p + "due"] = "This is before the follow-up date.";
       if (!r.who) errs[p + "who"] = "Choose who does it.";
       if (c === "recce" && !r.ppt) errs[p + "ppt"] = "Choose who follows the recce and makes the PPT.";
-      if (c === "recce" && !r.contact) errs[p + "contact"] = "Enter the site contact.";
+      if (c === "recce" && !/^\d{10}$/.test(r.contact)) errs[p + "contact"] = "Enter a 10-digit mobile number.";
       if (c === "recce" && !r.address) errs[p + "address"] = "Enter the site address.";
     }); });
     if (v.status && fuOptions(l).indexOf(v.status) === -1) errs.status = "This status isn\u2019t available at the current quotation stage.";
@@ -3586,7 +3586,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         h += '<div class="' + cls + '">' + lab + '<input type="file" id="' + id + '" name="' + f.k + '" accept="' + U.esc(f.accept || ".pdf,.jpg,.jpeg,.png,.webp") + '"' + dis + ">" + cur + picked + hint + err + "</div>"; return;
       }
       var t = f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "time" ? "time" : "text";
-      var ex = (f.min != null ? ' min="' + f.min + '"' : "") + (f.max != null ? ' max="' + f.max + '"' : "") + (f.type === "number" ? ' inputmode="decimal" step="' + (f.step || "any") + '"' : "") + (f.live ? ' data-live="1"' : "") + (f.oninput ? ' data-oninput="' + f.oninput + '"' : "") + (f.ph ? ' placeholder="' + U.esc(f.ph) + '"' : "");
+      var ex = (f.min != null ? ' min="' + f.min + '"' : "") + (f.max != null ? ' max="' + f.max + '"' : "") + (f.type === "number" ? ' inputmode="decimal" step="' + (f.step || "any") + '"' : "") + (f.type === "mobile" ? ' data-m10 inputmode="numeric" placeholder="10 digits"' : "") + (f.live ? ' data-live="1"' : "") + (f.oninput ? ' data-oninput="' + f.oninput + '"' : "") + (f.ph ? ' placeholder="' + U.esc(f.ph) + '"' : "");
       h += '<div class="' + cls + '">' + lab + '<input type="' + t + '" id="' + id + '" name="' + f.k + '" value="' + U.esc(val == null ? "" : val) + '"' + ex + dis + ">" + hint + err + "</div>";
     });
     return h + "</div>";
@@ -3620,6 +3620,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     return out;
   };
+  // Mobile boxes keep digits only; a pasted +91 or 0 in front goes. More digits after 91 or 0 stay in the box until the number is complete, so it is never cut wrongly.
+  U.mobile10 = function (t) { var d = String(t || "").replace(/\D/g, ""); if (d.length === 12 && d.slice(0, 2) === "91") return d.slice(2); if (d.length === 11 && d[0] === "0") return d.slice(1); return /^(91|0)/.test(d) ? d.slice(0, 12) : d.slice(0, 10); };
+  document.addEventListener("input", function (e) { var x = e.target; if (!x.matches || !x.matches("input[data-m10]")) return; var c = U.mobile10(x.value); if (c !== x.value) x.value = c; }, true);
   U.check = function (fs, v) {
     var errs = {};
     fs.forEach(function (f) {
@@ -3631,6 +3634,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         else if (f.type === "multi") { if (!U.multiVal(val).length) errs[f.k] = "Choose at least one."; }
         else if (val === "" || val == null || val === false) errs[f.k] = (f.type === "select" || f.type === "yesno" ? "Choose " : "Enter ") + f.label.toLowerCase() + ".";
       }
+      if (f.type === "mobile" && val && !/^\d{10}$/.test(val)) errs[f.k] = "Enter a 10-digit mobile number.";
       if (f.type === "number" && val !== "" && val != null && isNaN(Number(val))) errs[f.k] = "Enter a number.";
       if (f.type === "number" && val !== "" && f.min != null && Number(val) < f.min) errs[f.k] = "Enter " + f.min + " or more.";
     });
@@ -4037,7 +4041,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1 },
       { k: "target", label: "Target Date", type: "date", req: 1 },
       { k: "assigned_to", label: "Assigned To", type: "select", live: 1, opts: function () { return U.mact("users"); }, first: "Choose a person", show: function (v) { return !v.vendor_id || !!v.assigned_to; } },
-      { k: "site_contact", label: "Site Contact", type: "text", req: 1 },
+      { k: "site_contact", label: "Site Contact", type: "mobile", req: 1 },
       { k: "site_address", label: "Site Address", type: "textarea", req: 1, wide: false },
       { k: "vendor_id", label: "Outsourced To", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: function (v) { return !v.assigned_to; } },
       { k: "ppt_by", label: "Recce Follower & PPT Maker", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
@@ -4166,6 +4170,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     target: ["Target", function (r) { var late = U.isOpen(r) && r.target < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(r.target) + "</span>"; }],
     doc: ["Doc", function (r) { return U.fileLink(r.doc, "Open"); }],
     ppt: ["PPT", function (r) { return U.fileLink(r.ppt, "PPT"); }],
+    scon: ["Site Contact", function (r) { return '<span class="nowrap">' + esc(r.site_contact) + "</span>"; }],
+    sadd: ["Site Address", function (r) { return r.site_address ? '<span class="cell-wrap">' + esc(r.site_address) + "</span>" : ""; }],
     pptby: ["Recce Follower & PPT Maker", function (r) { return esc(U.user(r.ppt_by)); }],
     status: ["Status", function (r) { return U.pill(r.status, r.status === "Completed" ? "on" : "warn"); }],
     remarks: ["Remarks", function (r) { return esc(r.remarks); }]
@@ -4175,7 +4181,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var st = U.st();
     var list = U.rows("recce").filter(filterFn).filter(function (r) {
       if (st.who && r.assigned_to !== st.who) return false;
-      return U.match(st, [r.no, U.nm("customers", r.customer_id), U.leadNo(r.lead_id), U.projNo(r.project_id), r.remarks, r.site_address].join(" "), r.date);
+      return U.match(st, [r.no, U.nm("customers", r.customer_id), U.leadNo(r.lead_id), U.projNo(r.project_id), r.remarks, r.site_contact, r.site_address].join(" "), r.date);
     }).sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
     // Recce No. is not shown in the recce lists.
     // Lead No., Project No. and Assign Date come first in every recce list.
@@ -4185,7 +4191,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: U.mact("users") }], true) + U.table(c, list, null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
   }
   U.page("recce.in-progress", function () {
-    return recceList(U.recceInProgress, ["no", "who", "pptby", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "doc", "ppt"],
+    return recceList(U.recceInProgress, ["no", "who", "pptby", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "scon", "sadd", "target", "doc", "ppt"],
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; });
   });
   // Leads › Recce Pending and Design Pending: open work given on a lead that has no project yet. Once the project is made it is followed there; Recce and Design always show everything.
@@ -5260,7 +5266,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function sheetFields() {
     return [
       { k: "sheet_contact_person", label: "Contact Person", type: "text", hint: "For this sheet. Starts with the customer's contact." },
-      { k: "sheet_contact_number", label: "Contact Number", type: "text" },
+      { k: "sheet_contact_number", label: "Contact Number", type: "mobile" },
       { k: "billing_name", label: "Billing Name & Details", type: "textarea" },
       { k: "outsource", label: "Outsource Applicable", type: "yesno", first: "Select Yes or No" },
       { k: "vendor_ids", label: "Vendor Name", type: "multi", drop: 1, first: "Select vendors", opts: function () { return U.mact("vendors"); }, hint: "Tick one or more vendors." },

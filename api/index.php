@@ -550,6 +550,11 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         foreach ($user['allowed_views'] as $view) if (str_starts_with($view, 'projects.')) $hasProjects = true;
         if (!$hasProjects && ($old || empty($body['quotation_id']))) businessError('This permission allows creating projects from successful quotations only.');
     }
+    // Exactly 10 digits. Only a number that is new or changed is checked, so other work on an old record never stops.
+    foreach (['recce'=>['site_contact','Site Contact'],'projects'=>['sheet_contact_number','Contact Number'],'masters/users/rows'=>['mobile','Mobile'],'masters/vendors/rows'=>['mobile','Mobile'],'masters/transporters/rows'=>['mobile','Mobile']] as $where => [$key, $label]) {
+        $number = (string)($body[$key] ?? '');
+        if ($path === $where && $number !== '' && $number !== (string)($old[$key] ?? '') && !preg_match('/^\d{10}$/D', $number)) businessError($label . ': enter a 10-digit mobile number.');
+    }
     if ($path === 'masters/customers/rows') {
         foreach (['name'=>'Customer name','category_id'=>'Category','city_id'=>'City','mobile'=>'Mobile'] as $key=>$label) if (trim((string)($body[$key] ?? '')) === '') businessError($label . ' is mandatory.');
         if (empty($body['subcategory_ids']) || !is_array($body['subcategory_ids'])) businessError('Choose at least one subcategory.');
