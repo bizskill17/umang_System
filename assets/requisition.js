@@ -39,25 +39,42 @@ U.act('mr-del',function(i){var f=P.forms[FK];if(!f)return;U.render();f=P.forms[F
 // ---------- raise ----------
 // No department is asked here; the IMS needs one, so it is set from the request type.
 function autoDept(type){var want=type==='Vendor'?'vendor':'signage',d=(M.departments||[]).find(function(x){return low(x.name)===want;});return d?d.name:(type==='Vendor'?'VENDOR':'SIGNAGE');}
+/* The project list shows this app's own open projects first, then the older ones kept in the Inventory system.
+   The IMS accepts only a project it already has, so for one of ours that it does not have, the project and customer go in the remarks it receives. */
+function ourProject(v){var id=String(v||'');return id.indexOf('u:')===0?U.get('projects',id.slice(2)):null;}
+function custName(p){return U.nm('customers',p.customer_id)||'';}
+function imsProject(p){return(M.projects||[]).find(function(x){return low(x.name)===low(p.no);})||null;}
+function imsCustomer(p){var n=low(custName(p));return n?(M.customers||[]).find(function(c){return low(c.name)===n;})||null:null;}
+function projectOpts(v,cust){
+ var ours=U.rows('projects').filter(function(p){return('u:'+p.id===v.ims_proj)||(p.no&&p.status!=='Completed'&&p.status!=='Canceled'&&(!cust||low(custName(p))===low(cust.name)));}).sort(function(a,b){return String(b.fy||'').localeCompare(String(a.fy||''))||num(b.seq)-num(a.seq);});
+ var have={};U.rows('projects').forEach(function(p){have[low(p.no)]=1;});
+ return ours.map(function(p){return{id:'u:'+p.id,name:p.no+(custName(p)?' · '+custName(p):'')};}).concat(opts((M.projects||[]).filter(function(p){return!have[low(p.name)]&&(!cust||low(p.clientName)===low(cust.name));})));}
 var TYPES=[{id:'Inhouse',name:'Inhouse'},{id:'Vendor',name:'Vendor'}];
-U.page(FK,function(){if(!ready())return U.loading;
+U.page(FK,function(){U.watch('projects');U.watch(U.m('customers'));if(!ready())return U.loading;
  if(!M){if(!MLOAD&&!MERR)loadMasters();return MERR?'<div class="mv-note warn"><p>'+E(MERR)+'</p><p><button type="button" class="mv-btn primary" data-a="mr-reload" data-id="">Try again</button></p></div>':'<p class="mv-note">Loading items and masters from the Inventory system…</p>';}
  return U.formPage(FK,{init:function(){return{date:U.today(),request_type:'Inhouse',items:[{specs:{}}]};},title:function(){return'';},submit:'Request Material',
-  fields:function(v){var cust=by(M.customers,v.ims_cust);if(!v.ims_firm&&!v._firmTouched){var f0=(M.firms||[])[0];if(f0)v.ims_firm=String(f0.id);}var fs=(M.stores||[]).filter(function(s){return String(s.firmId)===String(v.ims_firm);});// No store is asked here: the IMS needs one, so the firm's first store is sent; the store team picks the real store when issuing.
+  fields:function(v){
+  // Picking one of our projects fills its customer; picking another customer afterwards clears the project.
+  var mine=ourProject(v.ims_proj);
+  if(mine&&v._proj!==v.ims_proj){var ic=imsCustomer(mine);v.ims_cust=ic?String(ic.id):'';v._cust=v.ims_cust;}
+  else if(mine&&v._cust!==(v.ims_cust||'')){v.ims_proj='';mine=null;}
+  v._proj=v.ims_proj||'';v._cust=v.ims_cust||'';
+  var cust=by(M.customers,v.ims_cust);if(!v.ims_firm&&!v._firmTouched){var f0=(M.firms||[])[0];if(f0)v.ims_firm=String(f0.id);}var fs=(M.stores||[]).filter(function(s){return String(s.firmId)===String(v.ims_firm);});// No store is asked here: the IMS needs one, so the firm's first store is sent; the store team picks the real store when issuing.
   v.ims_store=fs.length?String(fs[0].id):'';v._firmTouched=1;if(!v.request_type)v.request_type='Inhouse';return[
    {k:'date',label:'Date',type:'date'},
    {k:'ims_firm',label:'Firm',type:'select',live:1,opts:function(){return opts(M.firms);}},
-   {k:'ims_cust',label:'Customer',type:'select',live:1,opts:function(){return opts(M.customers);}},
-   {k:'ims_proj',label:'Project',type:'select',opts:function(){return opts((M.projects||[]).filter(function(p){return!cust||low(p.clientName)===low(cust.name);}));}},
+   {k:'ims_cust',label:'Customer',type:'select',live:1,hint:mine&&!v.ims_cust&&custName(mine)?custName(mine)+' is not in the Inventory system yet. The name goes with the requisition in the remarks.':'',opts:function(){return opts(M.customers);}},
+   {k:'ims_proj',label:'Project',type:'select',live:1,opts:function(){return projectOpts(v,cust);}},
    {k:'request_type',label:'Request By Type',type:'select',live:1,opts:function(){return TYPES;}},
    {k:'requested_by',label:v.request_type==='Vendor'?'Requested By (Vendor)':'Requested By',type:'select',req:1,opts:function(){return v.request_type==='Vendor'?opts((M.suppliers||[]).filter(function(s){return s.isVendor===undefined||s.isVendor===null||!!+s.isVendor||s.isVendor===true;})):opts(M.users);}},
    {k:'entered_by',label:'Entered By',type:'select',req:1,opts:function(){return opts(M.users);}}];},
   extra:itemsHtml,readExtra:readItems,
   validate:function(v){if(!v.date)return'Enter the date.';if(!v.ims_firm)return'Choose the firm — the Inventory system needs it.';if(!v.ims_store)return'This firm has no store in the Inventory system. Add one there first.';var l=(v.items||[]).filter(function(r){return r.item_name_id||num(r.qty);});if(!l.length)return'Add at least one item.';for(var i=0;i<l.length;i++){var r=l[i],n=nm(M.itemNames,r.item_name_id);if(!r.item_name_id)return'Choose the item on every row that has a quantity.';if(!resolveItem(r))return'Fill all specifications of '+n+' (or pick values that exist in the Inventory).';if(!(num(r.qty)>0))return'Enter a quantity above zero for '+n+'.';}},
   save:async function(v){var rows=(v.items||[]).filter(function(r){return r.item_name_id;}).map(function(r){var it=resolveItem(r);return{itemId:String(it.id),quantity:num(r.qty),specification:specText(it),name:nm(M.itemNames,r.item_name_id),unit:(by(M.itemNames,r.item_name_id)||{}).unitName||''};});
-   var dept=autoDept(v.request_type),req={date:v.date,firmId:v.ims_firm,storeId:v.ims_store,department:dept,customerId:v.ims_cust||'',projectId:v.ims_proj||'',requestByType:v.request_type,requestByUserId:v.request_type==='Inhouse'?v.requested_by:'',requestBySupplierId:v.request_type==='Vendor'?v.requested_by:'',enteredByUserId:v.entered_by,remarks:v.remarks||'',items:rows.map(function(r){return{itemId:r.itemId,quantity:r.quantity,specification:r.specification};})};
+   var mine=ourProject(v.ims_proj),there=mine&&imsProject(mine),note=mine&&!there?'Project: '+mine.no+(custName(mine)?', '+custName(mine):''):'';
+   var dept=autoDept(v.request_type),req={date:v.date,firmId:v.ims_firm,storeId:v.ims_store,department:dept,customerId:v.ims_cust||'',projectId:mine?(there?String(there.id):''):v.ims_proj||'',requestByType:v.request_type,requestByUserId:v.request_type==='Inhouse'?v.requested_by:'',requestBySupplierId:v.request_type==='Vendor'?v.requested_by:'',enteredByUserId:v.entered_by,remarks:[String(v.remarks||'').trim(),note].filter(Boolean).join('\n'),items:rows.map(function(r){return{itemId:r.itemId,quantity:r.quantity,specification:r.specification};})};
    var reqBy=v.request_type==='Vendor'?nm(M.suppliers,v.requested_by):nm(M.users,v.requested_by);
-   var added=await U.add(C,{no:'',ims_ref:req,date:v.date,firm:nm(M.firms,v.ims_firm),store:nm(M.stores,v.ims_store),department:dept,customer:nm(M.customers,v.ims_cust),project:nm(M.projects,v.ims_proj),request_type:v.request_type,requested_by:reqBy,entered_by:nm(M.users,v.entered_by),remarks:v.remarks||'',
+   var added=await U.add(C,{no:'',ims_ref:req,date:v.date,firm:nm(M.firms,v.ims_firm),store:nm(M.stores,v.ims_store),department:dept,customer:nm(M.customers,v.ims_cust)||(mine?custName(mine):''),project:mine?mine.no:nm(M.projects,v.ims_proj),project_id:mine?mine.id:'',customer_id:mine?mine.customer_id||'':'',request_type:v.request_type,requested_by:reqBy,entered_by:nm(M.users,v.entered_by),remarks:v.remarks||'',
     items:rows.map(function(r){return{ims_item_id:r.itemId,name:r.name,specification:r.specification,qty:r.quantity,unit:r.unit,issued:0};}),status:'Not Sent'});
    // Saved here first; the IMS then gives the one requisition number used in both places.
    try{var res=await ims('send',{id:added.id});return{go:'requisition.pending',msg:'Requisition '+res.requestNo+' sent to the Inventory system.'};}
