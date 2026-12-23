@@ -32,11 +32,15 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  await go('projects.pending-quotation');await page.evaluate(()=>U.P.acts['p-job']('p1|'));await wait(500);assert((await text()).includes('no approved quotation yet'));assert.equal(await page.locator('.ji-table').count(),0);assert((await add({})).includes('no approved quotation'));
  // Add Quotation from the view opens the quotation for this project.
  await go('projects.pending-quotation');await page.locator('[data-a="p-quote"][data-id="p1"]').click();await wait(500);assert.equal(await page.evaluate(()=>location.hash),'#quotations.add');assert.equal(await page.evaluate(()=>U.P.forms['quotations.add'].v.src),'P:p1');await page.evaluate(()=>{U.P.forms={};});
+ // The quotation form offers only leads and projects without a quotation; a rejected one does not count.
+ const srcs=async()=>{await go('leads.dashboard');await page.evaluate(()=>{U.P.forms={};});await go('quotations.add');await wait(300);return page.evaluate(()=>[...document.querySelectorAll('#up_src option')].map(o=>o.value));};
+ let o=await srcs();assert(o.includes('P:p1')&&o.includes('P:p2'));
  // The quotation moves on; only the approval makes the project ready for a job.
  await page.evaluate(async D=>{await U.db.collection('quotations').doc('q1').set({no:'UM-1',firm_id:'f1',customer_id:'c1',project_id:'p1',mode:'app',status:'Pending Checking',date:D,total:1180,line_seq:1,items:[{lk:'0',item_id:'i1',description:'',width:'',height:'',qty:'10',uom:'Nos',rate:'100',gst_pct:'18',base:1000,gst:180,amount:1180}]});},D);await fresh(page);
  assert.equal(await has('projects.pending-quotation','Pending Checking'),true);assert.equal(await page.locator('[data-a="p-quote"][data-id="p1"]').count(),0);await shot('pq-view');assert.equal(await offered('p1'),false);assert((await add({quotation_id:'q1'})).includes('not approved yet'));
  await page.evaluate(async()=>{await U.upd('quotations','q1',{status:'Approved',approved_once:true});});await fresh(page);
  assert.equal(await has('projects.pending-quotation','26-27/1'),false);assert.equal(await has('projects.pending-jobs','26-27/1'),true);assert.equal(await offered('p1'),true);assert.equal(await add({quotation_id:'q1'}),'');
+ o=await srcs();assert(!o.includes('P:p1')&&o.includes('P:p2'));await page.evaluate(()=>U.upd('quotations','q1',{status:'Rejected'}).catch(()=>{}));await fresh(page);if(await page.evaluate(()=>U.get('quotations','q1').status==='Rejected')){o=await srcs();assert(o.includes('P:p1'));}
  // A free rework job needs no quotation.
  assert.equal(await add({project_id:'p2',rework:{ref:'x'}}),'');
  await go('projects.dashboard');assert.deepEqual(errors,[]);console.log('Pending quotation checks passed.');

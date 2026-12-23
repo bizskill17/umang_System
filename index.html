@@ -4644,13 +4644,19 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("q-del-row", function (i) { U.render(); var st = P.forms["quotations.add"]; if (st.v.items.length > 1) st.v.items.splice(+i, 1); U.paint(); });
 
   /* ---------- add / prepare / edit ---------- */
+  // A lead or project with a quotation is not offered again (extra items: edit that quotation). Rejected and canceled ones do not count.
+  function qSrcOpts(v) {
+    var has = {}, own = v._id && U.get("quotations", v._id), keep = own ? U.srcOf(own) : "";
+    U.rows("quotations").forEach(function (q) { if (q.status === "Rejected" || q.status === "Canceled") return; has["Q:" + q.id] = 1; if (q.lead_id) has["L:" + q.lead_id] = 1; if (q.project_id) has["P:" + q.project_id] = 1; });
+    return U.srcOpts().filter(function (o) { if (o.id === keep) return true; if (has[o.id]) return false; if (o.id[0] !== "P") return true; var p = U.get("projects", o.id.slice(2)) || {}; return !(p.quotation_id && has["Q:" + p.quotation_id]); });
+  }
   function qFields(v) {
     if (v.firm_id && v._termsFirm !== v.firm_id) { var f = U.mrows("firm").find(function (x) { return x.id === v.firm_id; }); if (f && !v.terms) v.terms = f.terms_conditions || ""; v._termsFirm = v.firm_id; }
     qFixMode(v); var up = v.mode === "upload";
     var fs = [];
     fs.push({ k: "date", label: "Date", type: "date", req: 1 });
     if (v._fixedSrc) fs.push({ k: "srcv", label: "Lead or Project", type: "static", value: function (v) { return esc(srcLabel(v.src)); } });
-    else fs.push({ k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: U.srcOpts, first: "Choose a lead or project" });
+    else fs.push({ k: "src", label: "Lead or Project", type: "select", req: 1, live: 1, opts: function () { return qSrcOpts(v); }, first: "Choose a lead or project", hint: "Only those without a quotation. To add items, edit the quotation already made." });
     return fs.concat([
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(U.nm("customers", U.srcCustomer(v.src))) || '<span class="dim">Shown after you choose a lead or project</span>'; } },
       { k: "firm_id", label: "Firm", type: "select", req: 1, live: 1, opts: function () { return U.mact("firm"); }, first: "Choose a firm", hint: "The firm’s short name starts the quotation number." },
