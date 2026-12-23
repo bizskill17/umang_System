@@ -32,7 +32,7 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  # A small look-only change (colour, wording) may carry [quick] in its commit message: only the code check runs.
+  # A small look-only change (colour, wording) may end the first line of its commit message with [quick]: only the code check runs.
   # It counts only when the version before it went live after its own checks; otherwise everything is checked.
   size:
     runs-on: ubuntu-latest
@@ -55,7 +55,7 @@ jobs:
           BEFORE: ${{ github.event.before }}
         run: |
           quick=false
-          if [ "$GITHUB_EVENT_NAME" = push ] && printf '%s' "$MSG" | grep -qF '[quick]'; then
+          if [ "$GITHUB_EVENT_NAME" = push ] && printf '%s\n' "$MSG" | head -n 1 | grep -qE '\[quick\]$'; then
             last=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/deploy-hostinger.yml/runs?head_sha=$BEFORE&per_page=1" -q '.workflow_runs[0].conclusion' || true)
             if [ "$last" = success ]; then quick=true; else echo "The version before this one is not confirmed live ($last): running all checks."; fi
           fi
