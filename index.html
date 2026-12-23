@@ -5258,7 +5258,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var fs = [{ k: "date", label: "Date", type: "date", req: 1 }, { k: "due", label: "Target Date", type: "date", req: 1 },
       { k: "firm_id", label: "Firm Name", type: "select", req: 1, opts: function () { return U.mact("firm"); }, first: "Select Firm Name" },
       { k: "lead_category_id", label: "Category", type: "select", req: 1, live: 1, opts: function () { return U.mact("lead-category"); }, first: "Select Category" },
-      { k: "lead_subcategory_id", label: "Sub Category", type: "select", req: 1, opts: function (v) { return U.mact("lead-subcategory").filter(function (s) { return s.lead_category_id === v.lead_category_id; }); }, first: v.lead_category_id ? "Select Sub Category" : "Select a category first" },
+      { k: "lead_subcategory_id", label: "Sub Category", type: "select", opts: function (v) { return U.mact("lead-subcategory").filter(function (s) { return s.lead_category_id === v.lead_category_id; }); }, first: v.lead_category_id ? "Select Sub Category" : "Select a category first" },
       { k: "lead_source_id", label: "Source", type: "select", req: 1, opts: function () { return U.mact("lead-sources"); }, first: "Select Source" },
       { k: "customer_id", label: "Customer", type: "select", req: 1, opts: function () { return U.mact("customers"); }, first: "Select Customer" },
       { k: "owner", label: "Project Owner", type: "select", req: 1, opts: USERS, first: "Select Project Owner" },
