@@ -919,18 +919,18 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ld-card .mv-table-wrap { box-shadow: none; }
 .ld-card-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 /* Leads In Progress: a tile for each status */
-.ls-tiles { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.ls-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
 .ls-k { --k: #334155; --s: #f1f5f9; }
-.ls-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 12px; min-height: 64px; padding: 10px 14px; border-radius: 14px; background: #fff; color: #1e293b; border: 2px solid transparent; box-shadow: 0 8px 18px -12px rgba(15, 23, 42, .55); transition: transform .12s, box-shadow .12s; }
+.ls-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 11px; border-radius: 14px; background: #fff; color: #1e293b; border: 2px solid transparent; box-shadow: 0 8px 18px -12px rgba(15, 23, 42, .55); transition: transform .12s, box-shadow .12s; }
 .ls-tile b { flex: none; min-width: 42px; height: 42px; padding: 0 8px; box-sizing: border-box; border-radius: 11px; display: grid; place-items: center; background: var(--s); color: var(--k); font-size: 19px; font-variant-numeric: tabular-nums; }
 .ls-tile span { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
-.ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; }
+.ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; } .ls-k.k10 { --k: #3f6212; --s: #e2f3ae; }
 .pill.ls-k { background: var(--s); color: var(--k); border-color: transparent; } .pill.ls-k .late { color: #b91c1c; }
 .ls-tile:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -12px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ls-tile[aria-pressed="true"] { background: var(--k); color: #fff; border-color: #fff; } .ls-tile[aria-pressed="true"] b { background: #fff; }
 .ls-tile.zero:not([aria-pressed="true"]) span { color: #64748b; }
-@media (max-width: 1100px) { .ls-tiles { grid-template-columns: repeat(3, minmax(0, 1fr)); } } @media (max-width: 640px) { .ls-tiles { grid-template-columns: 1fr 1fr; gap: 8px; } .ls-tile { padding: 8px 10px; gap: 9px; } .ls-tile span { font-size: 12.5px; } .ls-tile b { min-width: 36px; height: 36px; font-size: 16px; } }
-.ld-card-title .ico-act { margin-left: auto; } .ld-modal .ico-plus, .ld-modal .ico-upd { background: var(--c); }
+@media (max-width: 1100px) { .ls-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } } @media (max-width: 640px) { .ls-tiles { grid-template-columns: 1fr 1fr; gap: 8px; } .ls-tile { padding: 8px 10px; gap: 9px; } .ls-tile span { font-size: 12.5px; } .ls-tile b { min-width: 36px; height: 36px; font-size: 16px; } }
+.ld-card-title .ico-act { margin-left: auto; } .work-acts { align-items: center; } .ld-modal .ico-plus { background: var(--c); }
 .ld-card-title b { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--t); color: var(--c); font-size: 12px; display: grid; place-items: center; }
 .ld-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
 @media (min-width: 720px) { .ld-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
@@ -2323,7 +2323,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var PRIORITIES = ["Urgent", "High", "Medium", "Low"];
   var QMAP = { "Pending Prepare Quotation": "Pending Quotation", "Pending Checking": "Pending Quotation Checking", "Pending Sending": "Pending Quotation Sending", "Pending Approval": "Pending Client Approval", "Rejected": "Pending Quotation Revision" };
   // Where a lead is now, in the owner's words. Each has its tile on Leads In Progress.
-  var STATUS_TILES = [["Pending First Follow Up", "k1"], ["Pending Next Follow Up", "k2"], ["Pending Recce", "k3"], ["Pending Design", "k4"], ["Pending Quotation", "k5"], ["Pending Quotation Checking", "k6"], ["Pending Quotation Sending", "k7"], ["Pending Client Approval", "k8"], ["Pending Quotation Revision", "k9"]];
+  var STATUS_TILES = [["Pending First Follow Up", "k1"], ["Pending Next Follow Up", "k2"], ["Pending Recce", "k3"], ["Pending Design", "k4"], ["Pending Design Approval", "k10"], ["Pending Quotation", "k5"], ["Pending Quotation Checking", "k6"], ["Pending Quotation Sending", "k7"], ["Pending Client Approval", "k8"], ["Pending Quotation Revision", "k9"]];
   var STATUS_ORDER = ["Pending Assignee"].concat(STATUS_TILES.map(function (t) { return t[0]; }));
 
   var db = null, dbState = "loading", canWrite = null;
@@ -2364,6 +2364,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var U = extU(); if (U && U.by && U.recceInProgress) {
       if (U.by("recce", "lead_id", l.id).some(function (r) { return !r.project_id && U.recceInProgress(r); })) add("Pending Recce");
       else if (U.by("designs", "lead_id", l.id).some(function (d) { return !d.project_id && U.designInProgress(d); })) add("Pending Design");
+      // Finished designs that the client has still to approve.
+      if (U.by("designs", "lead_id", l.id).some(function (d) { return !d.project_id && d.approval_required && U.designPendingApproval(d); })) add("Pending Design Approval");
     }
     qOf(l).forEach(function (q) { if (QMAP[q.status]) add(QMAP[q.status]); });
     var f = l.last_fu;
@@ -2547,7 +2549,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     fu: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7A8.38 8.38 0 0 1 4 11.5a8.5 8.5 0 0 1 4.7-7.6A8.38 8.38 0 0 1 12.5 3h.5A8.48 8.48 0 0 1 21 11v.5z"/>',
     user: '<circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 16 0v1"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
-    upd: '<path d="M20 6 9 17l-5-5"/>',
     est: '<path d="M6 4h12M6 9h12M14 20 7 9h2a4 4 0 0 0 0-5"/>',
     recce: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>',
     design: '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/>',
@@ -2579,6 +2580,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function ldCan(key) { var A = window.UmangAuth; var k = key.split("."); return !ro() && (!A || !A.allow || A.allow(k[0], k[1])); }
   function ldPlus(l, kind, name) { return ro() || !isActive(l) ? "" : icoBtn("plus", "ld-add:" + kind, l.id, l.assigned_to ? "Add " + name : "Assign someone before adding " + name, !l.assigned_to); }
   function ldRow(kind, a, id, title) { return icoBtn(kind, "", id, title).replace('data-act=""', 'data-a="' + a + '"'); }
+  function ldUpd(a, id, title) { return '<button type="button" class="mv-btn primary sm" data-a="' + a + '" data-id="' + esc(id) + '" aria-label="' + esc(title) + '">Update</button>'; }
+  // Update and the pencil for one open recce or design, the same in the lead view and in Leads › Recce Pending and Design Pending.
+  window.UmangWorkActs = function (kind, id) {
+    var h = (ldCan(kind + ".in-progress") ? ldUpd(kind + "-update", id, "Update " + kind) : "") + (ldCan(kind + ".add") ? ldRow("edit", kind + "-edit", id, "Edit " + kind) : "");
+    return h ? '<span class="ico-acts work-acts">' + h + "</span>" : "";
+  };
   function ldTable(title, head, rows, plus) {
     // The row icons come first, so they are seen without scrolling a wide table; the column is left out when no row has any.
     if (head[head.length - 1] === "Action") { var any = rows.some(function (r) { return /<button/.test(r[r.length - 1]); }); head = (any ? ["Action"] : []).concat(head.slice(0, -1)); rows = rows.map(function (r) { return (any ? [r[r.length - 1] || " "] : []).concat(r.slice(0, -1)); }); }
@@ -2605,12 +2612,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       h += ldTable("Related Recce", ["Assignee", "Units Assigned", "Units Completed", "Units Denied", "Cancel", "Pending", "Assignment Date", "Target Date", "Remarks", "PPT", "Action"], rec.map(function (x) {
         var d = x.done || {}, p = Math.max(0, num(x.units) - num(d.completed) - num(d.denied) - num(d.cancel));
         return [esc(x.assigned_to ? nm("users", x.assigned_to) : U.nm("vendors", x.vendor_id)), num(x.units), num(d.completed), num(d.denied), num(d.cancel), "<b>" + p + "</b>", dmy(x.date), dmy(x.target), esc(x.remarks), U.fileLink(x.ppt, "PPT"),
-          U.recceInProgress(x) ? '<span class="ico-acts">' + (ldCan("recce.in-progress") ? ldRow("upd", "recce-update", x.id, "Update recce") : "") + (ldCan("recce.add") ? ldRow("edit", "recce-edit", x.id, "Edit recce") : "") + "</span>" : ""]; }), ldPlus(l, "recce", "Recce"));
+          U.recceInProgress(x) ? window.UmangWorkActs("recce", x.id) : ""]; }), ldPlus(l, "recce", "Recce"));
       var des = U.by("designs", "lead_id", l.id).filter(function (x) { return x.lead_id === l.id; });
       h += ldTable("Related Design", ["Assignee", "Assignment Date", "Design Assigned", "Designs Completed", "Designs Canceled", "Designs Approved", "Pending Completion", "Pending Approval", "Remarks", "Action"], des.map(function (x) {
         var d = x.done || {}, pc = Math.max(0, num(x.count) - num(d.completed) - num(d.cancel)), pa = x.approval_required ? Math.max(0, num(d.completed) - num(d.approved)) : 0;
         return [esc(x.designer ? nm("users", x.designer) : U.nm("vendors", x.vendor_id)), dmy(x.date), num(x.count), num(d.completed), num(d.cancel), num(d.approved), "<b>" + pc + "</b>", pa, esc(x.remarks),
-          U.designInProgress(x) ? '<span class="ico-acts">' + (ldCan("design.in-progress") ? ldRow("upd", "design-update", x.id, "Update design") : "") + (ldCan("design.add") ? ldRow("edit", "design-edit", x.id, "Edit design") : "") + "</span>" : ""]; }), ldPlus(l, "design", "Design"));
+          U.designInProgress(x) ? window.UmangWorkActs("design", x.id) : ""]; }), ldPlus(l, "design", "Design"));
     }
     var qs = qAll(l).slice();
     h += ldTable("Quotation", ["Quotation No.", "Assignment Date", "Quotation Amount", "Status", "Quotation PDF", "Action"], qs.map(function (q) {
@@ -4115,7 +4122,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.beforeProject = function (r) { return !!r.lead_id && !r.project_id && !U.rows("projects").some(function (p) { return p.lead_id === r.lead_id; }); };
   U.leadRecce = function (r) { return U.recceInProgress(r) && U.beforeProject(r); };
   U.leadDesign = function (d) { return U.designInProgress(d) && U.beforeProject(d); };
-  U.page("leads.recce-pending", function () { return recceList(U.leadRecce, ["no", "cust", "who", "pptby", "units", "comp", "pend", "lead", "target"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
+  U.page("leads.recce-pending", function () { return recceList(U.leadRecce, ["no", "cust", "who", "pptby", "units", "comp", "pend", "lead", "target"], function (r) { return '<span class="row-acts">' + window.UmangWorkActs("recce", r.id) + U.btn("recce-history", r.id, "History") + "</span>"; }); });
   U.page("recce.completed", function () { return recceList(function (r) { return r.status === "Completed"; }, ["no", "date", "who", "units", "comp", "den", "can", "lead", "proj", "cust", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
   U.page("recce.master", function () { return recceList(function () { return true; }, ["no", "date", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "status"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
   U.page("recce.worked", function () {
@@ -4277,7 +4284,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (actions && !U.ro()) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
     return U.bar(st, [{ k: "who", label: "Designer", first: "All designers", opts: U.mact("users") }], true) + U.table(c, list, null, U.rows("designs").length ? "No designs match." : "No designs yet.") + U.count(list.length, "design");
   }
-  U.page("leads.design-pending", function () { return designList(U.leadDesign, ["no", "cust", "who", "count", "comp", "pend", "lead", "due"], function (d) { return U.btn("design-history", d.id, "History"); }); });
+  U.page("leads.design-pending", function () { return designList(U.leadDesign, ["no", "cust", "who", "count", "comp", "pend", "lead", "due"], function (d) { return '<span class="row-acts">' + window.UmangWorkActs("design", d.id) + U.btn("design-history", d.id, "History") + "</span>"; }); });
   U.page("design.in-progress", function () {
     return designList(U.designInProgress, ["no", "who", "count", "comp", "can", "pend", "appr", "lead", "proj", "cust", "due", "ppt", "doc"],
       function (d) { return '<span class="row-acts">' + '<button type="button" class="ico-act design-view" data-a="design-history" data-id="' + esc(d.id) + '" title="View design" aria-label="View design">' + '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12Z"/><circle cx="12" cy="12" r="3"/></svg></button>' + U.btn("design-update", d.id, "Update", true) + U.btn("design-edit", d.id, "Edit") + "</span>"; });
