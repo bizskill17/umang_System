@@ -130,6 +130,22 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   assert.equal(await L('[data-a="recce-edit"]').count(),0,'finished recce has no edit');
   await L('[data-a="design-edit"]').click();await page.waitForTimeout(900);assert.equal(await page.evaluate(()=>location.hash),'#design.add');assert.equal(await page.locator('#ld-modal').count(),0);assert((await text()).includes('26-27/2')||await page.locator('#u-pform').count()===1);
  }
+ // Leads › Pending Tasks: the eleven task views are tiles there and not in the left menu. Only tiles with work show; the counts are the lists' own.
+ {const menu=()=>page.evaluate(()=>[...document.querySelectorAll('#side-nav a.nav-item')].filter(a=>!a.closest('[hidden]')).map(a=>a.getAttribute('href').slice(1)));
+  await page.evaluate(()=>{location.hash='leads.in-progress';});await page.waitForTimeout(400);let mn=await menu();assert.deepEqual(mn.slice(0,4),['leads.dashboard','leads.in-progress','leads.pending-tasks','leads.master'],mn.join());assert(!mn.some(x=>/checking|recce-pending|pending-estimate/.test(x)));
+  assert(await page.locator('#task-tiles').isHidden(),'only on the task views');
+  await page.evaluate(()=>{location.hash='leads.pending-tasks';});await page.waitForTimeout(900);const tl=await page.evaluate(()=>[...document.querySelectorAll('#task-tiles a')].map(a=>[a.getAttribute('href').slice(7),+a.querySelector('b').textContent]));
+  assert(tl.length>=3&&tl.every(x=>x[1]>0),JSON.stringify(tl));assert.equal(await page.evaluate(()=>location.hash),'#leads.'+tl[0][0],'opens the first that has work');assert.equal(await page.locator('#side-nav [aria-current=page]').getAttribute('href'),'#leads.pending-tasks');
+  assert.equal(+(await page.evaluate(()=>document.querySelector('#side-nav a[href="#leads.pending-tasks"] .nav-count').textContent)),tl.reduce((s,x)=>s+x[1],0));await shot('p8-tasks');
+  for(const[k,n]of tl){await page.click('#task-tiles a[href="#leads.'+k+'"]');await page.waitForTimeout(450);assert.equal(await page.locator('#task-tiles a[aria-current]').getAttribute('href'),'#leads.'+k);assert.equal(await page.evaluate(()=>[...document.querySelectorAll('#leads-live tbody tr,#mod-live tbody tr')].filter(r=>r.offsetParent&&!r.querySelector('.mv-nomatch')).length),n,k);}
+  await shot('p8-tasks-2');
+  // Follow-ups are two kinds: never followed up, and followed up before. Together they are the whole list.
+  {await page.evaluate(async()=>{const l=Object.assign({},U.get('leads','l3'));delete l.id;l.lead_no='26-27/9';l.seq=9;l.status='Active';l.last_fu={status:'Pending Follow Up',date:'',next_date:'',remarks:'1st Follow-up',auto:true};await U.db.collection('leads').doc('l9').set(l);await window.UmangServer.pollNow();});
+  const ids=async k=>{await page.evaluate(k=>{location.hash='leads.'+k;},k);await page.waitForTimeout(500);return page.evaluate(()=>[...document.querySelectorAll('#leads-live tr[data-lid]')].map(r=>r.dataset.lid).sort());};
+  const f1=await ids('first-follow-ups'),f2=await ids('repeat-follow-ups');await shot('p8-followups');const al=await ids('pending-follow-ups');assert.deepEqual(f1,['l9']);assert(f2.includes('l3')&&!f2.includes('l9'),f2.join());assert.deepEqual([...f1,...f2].sort(),al);assert(await page.locator('#task-tiles').isVisible());assert.equal(await page.locator('#task-tiles a[href="#leads.first-follow-ups"] b').innerText(),'1');await page.evaluate(async()=>{await U.upd('leads','l9',{status:'Canceled'});await window.UmangServer.pollNow();});}
+  // A person who may open one of them sees only that one.
+  await page.evaluate(()=>{const A=UmangAuth;window.__a=[A.full,A.allowed];A.full=false;A.allowed=['leads.design-pending'];A.ver++;location.hash='leads';});await page.waitForTimeout(900);assert.deepEqual((await menu()).filter(x=>!/\.m-/.test(x)),['leads.pending-tasks']);assert.equal(await page.evaluate(()=>location.hash),'#leads.design-pending');assert.deepEqual(await page.locator('#task-tiles a').count(),1);
+  await page.evaluate(()=>{const A=UmangAuth;[A.full,A.allowed]=window.__a;A.ver++;location.hash='leads.in-progress';});await page.waitForTimeout(500);}
  // Once a quotation exists it is not offered again.
  await page.evaluate(()=>{location.hash='leads.in-progress';});await page.waitForTimeout(500);
  // Quotation follow-up: Revise Quotation notes the reason, opens the quotation, and it goes back to checking as R1.
