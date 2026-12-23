@@ -15,7 +15,8 @@ const D=await page.evaluate(()=>U.today());
   await a('projects','p1',{no:'26-27/1',seq:1,fy:'26-27',date:D,due:'2027-12-30',quotation_id:'q1',customer_id:'c1',firm_id:'f1',owner:'u1',status:'In Progress'});await window.UmangServer.pollNow();},D);
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(450);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
  const text=()=>page.innerText('#mod-live');const shot=async(n,full)=>{if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/'+n+'.png',fullPage:!!full});};const err=()=>page.innerText('.mv-form-err');
- const save=async()=>{await page.click('#u-pform button[type=submit]');await page.waitForTimeout(900);};const msave=async()=>{await page.click('#u-mform button[type=submit]');await page.waitForTimeout(900);};
+ // Waits for the save itself (the form closes, or says what is wrong), not for a fixed time: a busy machine can be slower.
+ const save=async()=>{await page.click('#u-pform button[type=submit]');await page.waitForTimeout(150);await page.waitForFunction(()=>{const f=document.getElementById('u-pform');if(!f)return true;const b=f.querySelector('button[type=submit]');return !!b&&!b.disabled&&!/Saving/.test(b.textContent);},null,{timeout:15000});await page.evaluate(()=>window.UmangServer.pollNow());await page.waitForTimeout(600);};const msave=async()=>{await page.click('#u-mform button[type=submit]');await page.waitForTimeout(900);};
  const poll=()=>page.evaluate(()=>window.UmangServer.pollNow());const job=()=>page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0])));
  const bad=(fn,arg)=>page.evaluate(async([f,a])=>{try{await (new Function('a','return ('+f+')(a)'))(a);return'';}catch(e){return e.msg||e.message||String(e);}},[fn.toString(),arg]);
  const st=(s,i,p)=>`[name="ji_st_${s}_${i}_${p}"]`;
