@@ -4790,8 +4790,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       c.y = Math.min(left, c.y) - 14;
       // Items. Size and area are shown only when some line has them.
       var calc = items.map(U.qCalc), sized = items.some(function (it) { return has(it.width) || has(it.height); }), areaOn = calc.some(function (k) { return k.area !== ""; }), tax = calc.some(function (k) { return k.gst; }), disc = calc.some(function (k) { return k.disc; });
-      var cols = [["No.", 26], ["Item", 0]].concat(sized ? [["Size", 62]] : [], [["Qty", 48, 1]], areaOn ? [["Area\n(sq ft)", 46, 1]] : [], [["Rate", 60, 1]], disc ? [["Disc.", 36, 1]] : [], tax ? [["GST", 36, 1]] : [], [["Amount before GST", 76, 1]]);
-      if (!tax) cols[cols.length - 1][0] = "Amount";
+      var cols = [["No.", 26], ["Item", 0]].concat(sized ? [["Size", 62]] : [], [["Qty", 48, 1]], areaOn ? [["Area\n(sq ft)", 46, 1]] : [], [["Rate", 60, 1]], disc ? [["Disc.", 36, 1]] : [], tax ? [["GST", 36, 1]] : [], [["Amount before GST", tax ? 62 : 76, 1]], tax ? [["Amount with GST", 62, 1]] : []);
+      if (!tax) cols[cols.length - 1][0] = "Amount"; if (tax) cols.forEach(function (k) { var w = { "Size": 52, "Qty": 42, "Rate": 52, "GST": 34, "Disc.": 34 }[k[0]]; if (w) k[1] = w; });
       cols[1][1] = TW - cols.reduce(function (t, k) { return t + k[1]; }, 0);
       function put(ln, x, k, o) { c.text(ln, k[2] ? x + k[1] - 5 : x + 5, Object.assign({ right: k[2] }, o)); }
       function thead() { var x = X, h = cols.map(function (k) { return c.wrap(k[0], c.B, 8.5, k[1] - 10); }), n = Math.max.apply(null, h.map(function (a) { return a.length; })); cols.forEach(function (k, i) { h[i].forEach(function (ln, z) { put(ln, x, k, { size: 8.5, bold: 1, color: NAVY, y: c.y - (n - h[i].length + z) * 11 }); }); x += k[1]; }); c.y -= (n - 1) * 11 + 8; c.hline(X, R, c.y, 1.6, NAVY); }
@@ -4804,7 +4804,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           "Qty": lump(it) ? ["Lumpsum"] : [U.num(it.qty)].concat(uom && !(has(it.width) || has(it.height)) ? [uom] : []), "Area\n(sq ft)": [k.area === "" ? "" : U.num(k.area)],
           "Rate": [rs(it.rate)].concat(k.area === "" ? [] : ["per sq ft"]), "Disc.": [Number(it.disc_pct) ? U.num(it.disc_pct) + "%" : ""], "GST": [Number(it.gst_pct) ? U.num(it.gst_pct) + "%" : ""] };
         // A long description runs on to the next page.
-        var cells = cols.map(function (g, z) { return z === 1 ? null : cell[g[0]] || [rs(k.base - k.disc)]; }), need = Math.max(work.length, 2) * 12.5 + 12, first = true, from = 0;
+        var cells = cols.map(function (g, z) { return z === 1 ? null : cell[g[0]] || [rs(g[0] === "Amount with GST" ? k.amount : k.base - k.disc)]; }), need = Math.max(work.length, 2) * 12.5 + 12, first = true, from = 0;
         if (need < 600) { if (c.need(need + 4)) thead(); }
         while (first || from < work.length) {
           var fit = Math.max(3, Math.floor((c.y - M - 16) / 12.5)), part = work.slice(from, from + fit), rows = first ? Math.max(part.length, Math.max.apply(null, cells.map(function (a) { return a ? a.filter(Boolean).length : 0; }))) : part.length, h = rows * 12.5 + 12, y0 = c.y - 16, x = X;
