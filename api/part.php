@@ -1,0 +1,104 @@
+<?php
+/* User Role "Employee": the person gets only their own part of the records. One place decides it, for every list, count, dashboard and export.
+   Each record sent to an Employee carries _p when it is not their own:
+     1 = under their own lead or project (shown there), 2 = needed for a screen that is open to all who have its view right, or for the quantities of their own work,
+     3 = only the number, customer and links, so that their own record can name its lead or project.
+   Records that are none of these are not sent at all. Masters are not limited. */
+if (!defined('UMANG_VENDOR_FINANCE')) { http_response_code(404); exit; }
+const PART_PATHS = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_assign','qc','dispatches','installations','wastage','complaints','complaint_updates',
+    'proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','material_requisitions','work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
+const PART_MONEY = ['proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','bill_waivers'];
+const PART_VENDOR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
+const PART_STUB = ['no','lead_no','fy','seq','ym','status','customer_id','firm_id','lead_id','project_id','quotation_id','job_id','dispatch_id','owner_id','assigned_to','owner','controller','order_canceled','lead_category_id','lead_subcategory_id'];
+const PART_LINKS = ['lead_id'=>'leads','project_id'=>'projects','quotation_id'=>'quotations','job_id'=>'jobs','dispatch_id'=>'dispatches','recce_id'=>'recce','design_id'=>'designs','complaint_id'=>'complaints','proforma_id'=>'proformas','invoice_id'=>'invoices','receipt_id'=>'receipts','installation_id'=>'installations'];
+
+function partUser(): bool {
+    global $user; static $is = null; if ($is !== null) return $is;
+    if (!$user || !empty($user['owner'])) return $is = false;
+    $roleId = $user['role_id'] ?? ''; if (!is_string($roleId) || $roleId === '') return $is = false;
+    $role = document('masters/user-roles/rows', $roleId);
+    return $is = $role && strcasecmp(trim((string)($role['name'] ?? '')), 'Employee') === 0;
+}
+/* Has the person the view right for one of these screens? A name ending in "." means any screen of that section. No View Permissions set = all screens. */
+function partRight(array $views): bool {
+    global $user; $have = $user['allowed_views'] ?? null; if (!is_array($have)) return true;
+    foreach ($views as $v) foreach ($have as $h) if ($h === $v || (str_ends_with($v, '.') && str_starts_with((string)$h, $v))) return true;
+    return false;
+}
+/* path => [id => record as this person may see it] */
+function partScope(): array {
+    global $user; $me = (string)$user['id'];
+    $D = array_fill_keys(PART_PATHS, []); $L = array_fill_keys(PART_PATHS, []);
+    foreach (query('SELECT collection_path,id,body FROM umang_documents WHERE collection_path IN (' . implode(',', array_fill(0, count(PART_PATHS), '?')) . ') ORDER BY collection_path,id', PART_PATHS)->fetchAll(PDO::FETCH_ASSOC) as $r) $D[$r['collection_path']][$r['id']] = json_decode($r['body'], true, 64, JSON_THROW_ON_ERROR);
+    $set = function (string $p, string $id, int $level) use (&$L, &$D): void { if (isset($D[$p][$id]) && (!isset($L[$p][$id]) || $L[$p][$id] > $level)) $L[$p][$id] = $level; };
+    $at = function (string $p, $id, int $max) use (&$L): bool { return is_string($id) && $id !== '' && ($L[$p][$id] ?? 9) <= $max; };
+    // 1. Their own work
+    $own = ['leads'=>['assigned_to','owner_id','entered_by'], 'recce'=>['assigned_to','ppt_by'], 'designs'=>['designer'], 'quotations'=>['assigned_to','made_by','sales_person'], 'projects'=>['owner','controller'], 'job_assign'=>['assignee'], 'installations'=>['assignee'], 'complaints'=>['assigned_to']];
+    foreach ($own as $p => $keys) foreach ($D[$p] as $id => $b) foreach ($keys as $k) if (($b[$k] ?? '') === $me) { $set($p, (string)$id, 0); break; }
+    foreach ($D['leads'] as $id => $b) if (empty($b['entered_by']) && ($b['rec_by'] ?? '') === $me) $set('leads', (string)$id, 0);
+    // 2. What belongs to their own leads and projects
+    foreach ($D['projects'] as $id => $b) { if ($at('leads', $b['lead_id'] ?? '', 0)) $set('projects', (string)$id, 1); if ($at('projects', (string)$id, 0) && !empty($b['quotation_id'])) $set('quotations', (string)$b['quotation_id'], 1); }
+    foreach (['quotations','recce','designs','complaints'] as $p) foreach ($D[$p] as $id => $b) if ($at('leads', $b['lead_id'] ?? '', 0) || $at('projects', $b['project_id'] ?? '', 0)) $set($p, (string)$id, 1);
+    // A designer opens the recce PPT of the same lead or project.
+    $forL = $forP = []; foreach ($D['designs'] as $id => $b) if ($at('designs', (string)$id, 0)) { if (!empty($b['project_id'])) $forP[$b['project_id']] = 1; elseif (!empty($b['lead_id'])) $forL[$b['lead_id']] = 1; }
+    foreach ($D['recce'] as $id => $b) if (!empty($b['ppt']) && (!empty($b['project_id']) ? isset($forP[$b['project_id']]) : isset($forL[$b['lead_id'] ?? '']))) $set('recce', (string)$id, 1);
+    foreach ($D['jobs'] as $id => $b) if ($at('projects', $b['project_id'] ?? '', 0)) $set('jobs', (string)$id, 1);
+    // The project a record belongs to, found through its job, quotation, delivery or bill.
+    $mine = function (array $b, int $deep = 0) use (&$mine, &$D, $at): bool {
+        if ($at('projects', $b['project_id'] ?? '', 0)) return true; if ($deep > 3) return false;
+        foreach (['job_id'=>'jobs','dispatch_id'=>'dispatches','quotation_id'=>'quotations','proforma_id'=>'proformas','invoice_id'=>'invoices','receipt_id'=>'receipts'] as $k => $p) { $x = $b[$k] ?? ''; if (is_string($x) && $x !== '' && isset($D[$p][$x]) && $mine($D[$p][$x], $deep + 1)) return true; }
+        if ($deep === 0) foreach (['lines','items','allocations'] as $k) if (is_array($b[$k] ?? null)) foreach ($b[$k] as $l) if (is_array($l) && $mine($l, 1)) return true;
+        return false;
+    };
+    foreach (array_merge(['job_assign','qc','dispatches','installations','wastage','sales_returns','material_requisitions'], PART_MONEY, PART_VENDOR) as $p) foreach ($D[$p] as $id => $b) if ($mine($b)) $set($p, (string)$id, 1);
+    // 3. The job behind their own stage or installation, with its other records, so that quantities are right
+    foreach (['job_assign','installations'] as $p) foreach ($D[$p] as $id => $b) if ($at($p, (string)$id, 0)) { $set('jobs', (string)($b['job_id'] ?? ''), 2); $set('dispatches', (string)($b['dispatch_id'] ?? ''), 2); }
+    // 4. Screens that show everything to those who have the view right
+    $all = function (array $paths) use (&$D, $set): void { foreach ($paths as $p) foreach ($D[$p] as $id => $b) $set($p, (string)$id, 2); };
+    foreach (['Pending Prepare Quotation'=>['quotations.prepare','leads.prepare-quotation'], 'Pending Checking'=>['quotations.checking','leads.checking'], 'Pending Sending'=>['quotations.sending','leads.sending']] as $status => $views) if (partRight($views)) foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') === $status) $set('quotations', (string)$id, 2);
+    $goods = ['projects','jobs','job_assign','qc','dispatches','installations','sales_returns'];
+    if (partRight(['projects.quality-check-due','projects.pending-delivery','projects.add-delivery','projects.delivered','projects.delivery-items','projects.sales-returns'])) $all($goods);
+    if (partRight(['invoices.'])) $all(array_merge($goods, ['quotations','wastage'], PART_MONEY, PART_VENDOR));
+    if (partRight(['outsource.'])) $all(array_merge($goods, PART_VENDOR));
+    if (partRight(['requisition.'])) $all(['projects','jobs','material_requisitions']);
+    foreach (['job_assign','qc','dispatches','installations'] as $p) foreach ($D[$p] as $id => $b) if ($at('jobs', $b['job_id'] ?? '', 2)) $set($p, (string)$id, 2);
+    foreach ($D['dispatches'] as $id => $b) foreach ((array)($b['items'] ?? []) as $x) if (is_array($x) && $at('jobs', $x['job_id'] ?? '', 2)) { $set('dispatches', (string)$id, 2); break; }
+    // 5. Updates and follow-ups go with their record
+    foreach (['quote_followups'=>['quotation_id','quotations'],'recce_updates'=>['recce_id','recce'],'design_updates'=>['design_id','designs'],'complaint_updates'=>['complaint_id','complaints']] as $p => [$k, $parent]) foreach ($D[$p] as $id => $b) if (isset($L[$parent][$b[$k] ?? ''])) $set($p, (string)$id, $L[$parent][$b[$k]]);
+    // 6. Names only: what the records above point to
+    $out = array_fill_keys(PART_PATHS, []); $todo = [];
+    foreach ($L as $p => $ids) foreach ($ids as $id => $level) { $b = $D[$p][$id]; $todo[] = $b; if ($level) $b['_p'] = $level; $out[$p][$id] = $b; }
+    // A quotation or lead of theirs that already has a project must not look as if it had none.
+    $known = []; foreach (['recce','designs','quotations'] as $p) foreach ($L[$p] as $id => $level) if (!empty($D[$p][$id]['lead_id'])) $known[$D[$p][$id]['lead_id']] = 1;
+    foreach ($D['projects'] as $id => $b) if (!isset($out['projects'][$id]) && (isset($L['quotations'][$b['quotation_id'] ?? '']) || isset($known[$b['lead_id'] ?? '']))) $todo[] = ['project_id' => (string)$id];
+    while ($todo) {
+        $b = array_pop($todo);
+        foreach (PART_LINKS as $k => $p) { $id = $b[$k] ?? ''; if (!is_string($id) || $id === '' || isset($out[$p][$id]) || !isset($D[$p][$id])) continue; $s = array_intersect_key($D[$p][$id], array_flip(PART_STUB)); $s['_p'] = 3; $out[$p][$id] = $s; $todo[] = $s; }
+    }
+    foreach ($out as &$rows) ksort($rows, SORT_STRING); unset($rows);
+    return $out;
+}
+function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
+/* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list. */
+function partBatch(array $paths, array $tokens, int $cur): array {
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail; $lists = $vers = []; $scope = null;
+    foreach ($paths as $p) {
+        $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
+        $scope ??= partScope(); $rows = partRows($scope[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);
+        if (!preg_match('/^e\d+c\d+-([0-9a-f]{16})$/', $had, $m) || $m[1] !== $mark) $lists[$p] = $rows;
+        $vers[$p] = $now . '-' . $mark;
+    }
+    return [$lists, $vers];
+}
+/* May this Employee see (or change) the record? Follow-ups of a lead go with the lead. */
+function partFind(string $path, string $id): ?array { static $scope = null; $scope ??= partScope(); return $scope[$path][$id] ?? null; }
+function partLeadOf(string $path): ?string { return preg_match('#^leads/([a-zA-Z0-9_-]{1,96})/followups$#', $path, $m) ? $m[1] : null; }
+/* The next number must also pass the numbers of records the person does not see. */
+function partCounter(string $id, ?array $body): ?array {
+    foreach (['recce'=>'recce','design'=>'designs','project'=>'projects','job'=>'jobs','dsp'=>'dispatches','lead'=>'leads','cmp'=>'complaints','quote'=>'quotations','pi'=>'proformas'] as $pre => $p) {
+        if (!str_starts_with($id, $pre . '-')) continue; $rest = substr($id, strlen($pre) + 1); $top = 0;
+        foreach (query('SELECT body FROM umang_documents WHERE collection_path=?', [$p])->fetchAll(PDO::FETCH_COLUMN) as $j) { $b = json_decode($j, true); $k = $p === 'complaints' ? ($b['ym'] ?? '') : (in_array($p, ['quotations','proformas'], true) ? ($b['firm_id'] ?? '') . '-' : '') . ($b['fy'] ?? ''); if ($k === $rest) $top = max($top, (int)($b['seq'] ?? 0)); }
+        if ($top + 1 > (int)($body['next'] ?? 1)) $body = array_merge($body ?? [], ['next' => $top + 1]);
+    }
+    return $body;
+}

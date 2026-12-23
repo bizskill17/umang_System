@@ -91,7 +91,7 @@
         var result;
         try { result = await request('batch', { paths: paths.join(','), vers: vers.join(',') }, true); }
         finally { if (busyT) { clearTimeout(busyT); if (window.UmangBusy) window.UmangBusy(false); } }
-        var lists = result.lists || {}, delta = result.delta || {}, sv = result.vers || {}, changed = {};
+        server.part = !!result.part; var lists = result.lists || {}, delta = result.delta || {}, sv = result.vers || {}, changed = {};
         paths.forEach(function (p) {
           var has = Object.prototype.hasOwnProperty;
           if (has.call(lists, p)) { cache[p] = { v: sv[p] || '', rows: lists[p] || [] }; changed[p] = true; }

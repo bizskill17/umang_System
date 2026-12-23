@@ -95,6 +95,7 @@ jobs:
           php -l api/proforma.php
           php -l api/receipts.php
           php -l api/credits.php
+          php -l api/part.php
           php -l config/database.example.php
           node tests/check-js.cjs
           node tests/adapter_test.cjs
@@ -135,7 +136,7 @@ jobs:
           - vendors quotation_mode datefmt
           - live_fixes add_job_form work_order_ui
           - parts job_types project_sheet
-          - returns receipts list_tools requisition pending_quotation
+          - returns receipts list_tools requisition pending_quotation employee
           - operations proforma
           - quotation_revise mobile migration_ui pager spinner
     steps:

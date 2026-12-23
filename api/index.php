@@ -413,6 +413,7 @@ require __DIR__ . '/messaging.php';
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';
 require __DIR__ . '/credits.php';
+require __DIR__ . '/part.php'; // User Role Employee: only their own part
 function seedLostReasons(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='lost-reasons-v1'")->fetchColumn()) return;
     $have = [];
@@ -475,6 +476,14 @@ if ($action === 'batch') {
     $pruned = (int)(query("SELECT v FROM umang_versions WHERE path='#pruned'")->fetchColumn() ?: 0);
     // MySQL can finish an earlier save after a later one, so look back a little; repeats are harmless.
     $back = lite() ? 0 : 25;
+    // An Employee's lists of records come from part.php; masters and settings follow the usual way below.
+    $partLists = $partVers = [];
+    if (partUser()) {
+        $tokens = []; foreach ($origPaths as $i => $p) $tokens[$p] ??= $known[$i] ?? '';
+        $limited = array_values(array_intersect($paths, PART_PATHS)); if ($limited) [$partLists, $partVers] = partBatch($limited, $tokens, $cur);
+        foreach ($paths as $p) if (($lead = partLeadOf($p)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) { $partLists[$p] = []; $partVers[$p] = ''; }
+        $paths = array_values(array_diff($paths, array_keys($partVers)));
+    }
     $since = []; foreach ($paths as $i => $p) { $t = $known[array_search($p, $origPaths, true)] ?? ''; if (preg_match('/^([mv]):(\d+)$/', $t, $m) && $m[1] === $shape && (int)$m[2] >= $pruned && (int)$m[2] <= $cur) $since[$p] = max(0, (int)$m[2] - $back); }
     $full = array_values(array_diff($paths, array_keys($since))); $delta = []; $changed = [];
     if ($since) {
@@ -506,18 +515,23 @@ if ($action === 'batch') {
     $vers = []; foreach ($paths as $p) $vers[$p] = $shape . ':' . $cur;
     // Keep the change log small: old entries are dropped now and then; devices that fell further behind reload in full.
     if ($cur > 300000 && random_int(1, 200) === 1) { $cut = $cur - 200000; query('DELETE FROM umang_changes WHERE seq<=?', [$cut]); db()->prepare(lite() ? "INSERT INTO umang_versions(path,v) VALUES('#pruned',?) ON CONFLICT(path) DO UPDATE SET v=excluded.v" : "INSERT INTO umang_versions(path,v) VALUES('#pruned',?) ON DUPLICATE KEY UPDATE v=VALUES(v)")->execute([$cut]); }
-    reply(['lists' => (object)$lists, 'delta' => (object)$deltas, 'vers' => $vers]);
+    reply(['lists' => (object)($lists + $partLists), 'delta' => (object)$deltas, 'vers' => (object)($vers + $partVers), 'part' => partUser()]);
 }
 $path = (string)($input['path'] ?? $_GET['path'] ?? '');
 if (!validPath($path)) reject('Unknown collection.');
 $id = (string)($input['id'] ?? $_GET['id'] ?? '');
 if ($action !== 'list' && !preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id)) reject('Invalid record ID.');
 if ($action === 'list') {
+    if (partUser() && in_array($path, PART_PATHS, true)) reply(['docs' => partRows(partScope()[$path])]);
+    if (partUser() && ($lead = partLeadOf($path)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) reply(['docs' => []]);
     $rows = query('SELECT id,body FROM umang_documents WHERE collection_path=? ORDER BY id', [$path])->fetchAll(PDO::FETCH_ASSOC);
     $out = []; foreach ($rows as $row) { $body = json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR); if ($path === 'masters/users/rows') { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); } $out[] = ['id' => $row['id'], 'data' => $body]; }
     reply(['docs' => $out]);
 }
 if ($action === 'get') {
+    if (partUser() && in_array($path, PART_PATHS, true)) { $body = partFind($path, $id); reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]); }
+    if (partUser() && ($lead = partLeadOf($path)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) reply(['id' => $id, 'exists' => false, 'data' => null]);
+    if (partUser() && $path === 'counters') { $body = partCounter($id, document($path, $id)); reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]); }
     $body = document($path, $id); if ($path === 'masters/users/rows' && $body) { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); }
     reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]);
 }
@@ -527,6 +541,9 @@ if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 if (!permittedWrite($path)) reject('You do not have permission to save here. Contact the administrator.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
+// An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
+if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }
+if (is_array($input['data'] ?? null)) unset($input['data']['_p']);
 if ($action === 'acquire') {
     if ($path !== 'counters') reject('Only counters support leases.');
     $holder = hash('sha256', session_id() . ':' . (string)($input['holder'] ?? ''));

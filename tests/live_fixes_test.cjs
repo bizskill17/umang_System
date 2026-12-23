@@ -111,8 +111,8 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  for(const [pg,c,main] of [['recce-pending','recce','recce.in-progress'],['design-pending','designs','design.in-progress']]){
   const rows=()=>page.locator('main tbody tr').count(),nav=()=>page.evaluate(p=>document.querySelector('#task-tiles a[href="#leads.'+p+'"] b').textContent,pg);
   await go('leads.'+pg);await shot('p3-'+pg);{const k=c==='recce'?'recce':'design';assert.equal(await page.locator('[data-a="'+k+'-update"]').innerText(),'Update');assert.equal(await page.locator('[data-a="'+k+'-edit"]').count(),1);await page.click('[data-a="'+k+'-update"]');await page.waitForTimeout(300);assert(/Update (Recce|Design)/.test(await page.innerText('#u-modal')));await page.keyboard.press('Escape');await page.waitForTimeout(200);}assert.equal(await page.locator('[data-a$="-history"]').count(),1,pg+(await text()).slice(0,1200));assert(/1/.test(await nav()),'menu number');await shot('p3-'+pg);
-  await page.evaluate(async()=>{const o=U.rows('projects');U.__p=U.rows;U.rows=c=>c==='projects'?o.concat([{id:'zz',lead_id:'l2'}]):U.__p(c);U.paint();});await page.waitForTimeout(300);assert.equal(await page.locator('[data-a$="-history"]').count(),0,'gone once the project is made');
-  await go(main);assert(await rows()>=1,'the main section still shows it');await page.evaluate(()=>{U.rows=U.__p;});
+  await page.evaluate(async()=>{U.__p=U.data.projects;U.data.projects=U.__p.concat([{id:'zz',lead_id:'l2'}]);U.paint();});await page.waitForTimeout(300);assert.equal(await page.locator('[data-a$="-history"]').count(),0,'gone once the project is made');
+  await go(main);assert(await rows()>=1,'the main section still shows it');await page.evaluate(()=>{U.data.projects=U.__p;});
  }
  // Lead view: a plus on each heading opens the follow-up with that work ticked; open rows have Update and Edit; finished rows do not.
  // Leads In Progress: Status is the first column and names every stage the lead is at.

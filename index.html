@@ -2422,8 +2422,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (subs[c]) return;
       subs[c] = db.collection("masters/" + c + "/rows").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; M[c] = s.docs.map(doc2obj); rerender(); }, lost);
     });
-    if (!subs.leads) subs.leads = db.collection("leads").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; leads = s.docs.map(doc2obj); rerender(); }, lost);
-    if (!subs.quotes) subs.quotes = db.collection("quotations").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; quotes = s.docs.map(doc2obj); rerender(); }, lost);
+    if (!subs.leads) subs.leads = db.collection("leads").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; leads = s.docs.map(doc2obj).filter(function (l) { return !(l._p > 1); }); rerender(); }, lost);
+    if (!subs.quotes) subs.quotes = db.collection("quotations").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; quotes = s.docs.map(doc2obj).filter(function (q) { return !(q._p > 1); }); rerender(); }, lost);
   }
   function doc2obj(d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; }
   function lost() { dbState = "error"; rerender(); }
@@ -3401,12 +3401,22 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       U.data[path] = s.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; }); emit();
     }, function () { U.state = "error"; emit(); });
   };
-  U.rows = function (p) { return U.data[p] || []; };
+  /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
+     A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(quotations\.(prepare|checking|sending)|leads\.(prepare-quotation|checking|sending)|projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|invoices\..*|outsource\..*|requisition\..*)$/;
+  var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
+  U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
+  function partRows(p, a) {
+    var i = CTX ? CTX.indexOf(".") : -1, slug = CTX ? CTX.slice(0, i) : "", max = !CTX || OPEN.test(CTX) ? 2 : HOME[slug] && HOME[slug].test(p) && !/\.add$/.test(CTX) ? 0 : 1;
+    var all = PARTS.get(a); if (!all) PARTS.set(a, all = {});
+    return all[max] || (all[max] = a.some(function (r) { return (r._p || 0) > max; }) ? a.filter(function (r) { return (r._p || 0) <= max; }) : a);
+  }
+  U.rows = function (p) { var a = U.data[p] || []; return a.length && window.UmangServer && p.indexOf("masters/") !== 0 ? partRows(p, a) : a; };
   U.has = function () { for (var i = 0; i < arguments.length; i++) if (U.data[arguments[i]] === undefined) return false; return true; };
   // Lookups are indexed per loaded copy of a collection (a new array arrives whenever the data changes).
   var IDX = new WeakMap();
   U.idx = function (p, name, keyFn) {
-    var a = U.rows(p), all = IDX.get(a); if (!all) { all = {}; IDX.set(a, all); }
+    var a = U.data[p] || [], all = IDX.get(a); if (!all) { all = {}; IDX.set(a, all); }
     if (!all[name]) { var m = new Map(); a.forEach(function (r) { var k = keyFn(r); if (k == null) return; var l = m.get(k); if (!l) m.set(k, l = []); l.push(r); }); all[name] = m; }
     return all[name];
   };
@@ -3893,7 +3903,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var h = U.notes();
     U._tblDone = false; U._onlyN = null; U._tblIdx = 0;
     U._inPage = true; U._ownF = null;
-    if (U.state === "ready") { try { h += U.ownFilters(P.pages[P.cur]()); } catch (e) { console.error(e); h += '<p class="mv-note warn">Something went wrong showing this screen.</p>'; } }
+    if (U.state === "ready") { try { h += U.onScreen(P.cur, function () { return U.ownFilters(P.pages[P.cur]()); }); } catch (e) { console.error(e); h += '<p class="mv-note warn">Something went wrong showing this screen.</p>'; } }
     U._inPage = false;
     var focusId = document.activeElement && box.contains(document.activeElement) ? document.activeElement.id : null;
     var caret = focusId === "uf-q" ? document.activeElement.selectionStart : null;
@@ -6784,7 +6794,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* Leads › Pending Tasks: a tile with its count for each kind of task that has something pending and that the person may open */
   var taskKept = null;
   function tasks() { return taskKept || (taskKept = countTasks()); }
-  function countTasks() { var A = window.UmangAuth; return window.UmangLeadTasks.filter(function (t) { return !A || !A.allow || A.allow("leads", t[0]); }).map(function (t) { return { k: t[0], name: t[1], c: t[2], n: C.leads[t[0]]() }; }); }
+  function countTasks() { var A = window.UmangAuth; return window.UmangLeadTasks.filter(function (t) { return !A || !A.allow || A.allow("leads", t[0]); }).map(function (t) { return { k: t[0], name: t[1], c: t[2], n: U.onScreen("leads." + t[0], C.leads[t[0]]) }; }); }
   function tasksReady() { WATCH.leads.forEach(U.watch); return U.has.apply(null, WATCH.leads); }
   C.leads["pending-tasks"] = function () { return tasks().reduce(function (s, t) { return s + t.n; }, 0); };
   U.page("leads.pending-tasks", function () {
@@ -6817,7 +6827,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       else if (C[slug] && C[slug][key]) { (WATCH[slug] || []).forEach(U.watch); fn = C[slug][key]; }
       var b = a.querySelector(".nav-count");
       if (!fn) { if (b) b.remove(); return; }
-      var v = null; try { v = fn(); } catch (e) { v = null; }
+      var v = null; try { v = U.onScreen(slug + "." + key, fn); } catch (e) { v = null; }
       if (v == null || (!path && !U.has.apply(null, WATCH[slug] || []))) { if (b) b.remove(); return; }
       if (!b) { b = document.createElement("span"); b.className = "nav-count"; a.appendChild(b); }
       b.textContent = v > 999 ? "999+" : String(v);
