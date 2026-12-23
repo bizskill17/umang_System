@@ -135,7 +135,7 @@ jobs:
           - vendors quotation_mode datefmt
           - live_fixes add_job_form work_order_ui
           - parts job_types project_sheet
-          - returns receipts list_tools requisition
+          - returns receipts list_tools requisition pending_quotation
           - operations proforma
           - quotation_revise mobile migration_ui pager spinner
     steps:

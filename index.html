@@ -1337,6 +1337,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     projects: { name: "Projects", add: ["add", "Add Project", "Create a project directly, or from an approved quotation, with its owner, controller and project sheet."], start: "in-progress", items: [
       ["dashboard", "Project Dashboard", "Projects by status and owner at a glance."],
       ["pending-create", "Pending Create Project", "Approved quotations that don't have a project yet."],
+      ["pending-quotation", "Projects Pending Quotation", "Projects without an approved quotation. A job can be made only after the quotation is approved."],
       ["pending-jobs", "Pending Job Creation", "Active projects with quotation items still to be put in a job."],
       ["pending-sheet", "Pending Sheet", "Projects waiting for their project sheet to be submitted."],
       ["in-progress", "Projects In Progress", "Open projects. Raise recce or design work against a project from here."],
@@ -5468,8 +5469,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function goodsLeft(p) { if (p.order_canceled) return []; return quoteLines(p.id).filter(function (l) { return l.max > 1e-6; }); }
   function hasLiveJob(p) { return U.by("jobs", "project_id", p.id).some(function (j) { return j.project_id === p.id && j.status !== "Canceled"; }); }
   function onlyCharges(p) { var qs = projQuotes(p.id); return qs.length > 0 && !revQuotes(p.id).length && qs.every(function (q) { return q.mode !== "upload" && (q.items || []).length > 0 && q.items.every(U.isCharge); }); }
-  function pendJob(p) { return p.status === "In Progress" && !p.order_canceled && !sheetFirst(p) && (goodsLeft(p).length > 0 || (!hasLiveJob(p) && !onlyCharges(p))); }
-  function working(p) { return p.status === "In Progress" && (hasLiveJob(p) || (!pendJob(p) && !sheetFirst(p))); }
+  // A job needs an approved quotation. Until then the project waits in Projects Pending Quotation; a quotation being revised after approval waits there too.
+  function needQuote(p) { return p.status === "In Progress" && !p.order_canceled && !projQuotes(p.id).length; }
+  function pendJob(p) { return p.status === "In Progress" && !p.order_canceled && !sheetFirst(p) && !needQuote(p) && (goodsLeft(p).length > 0 || (!hasLiveJob(p) && !onlyCharges(p))); }
+  function working(p) { return p.status === "In Progress" && (hasLiveJob(p) || (!pendJob(p) && !sheetFirst(p) && !needQuote(p))); }
   function leftText(p) { var l = goodsLeft(p); return l.length ? l.map(function (x) { return "<div class=\"nowrap\">" + esc(U.nm("items", x.item_id) || x.description || "Item") + ": <b>" + U.num(x.max) + "</b>" + (x.done ? " of " + U.num(x.qq) : "") + "</div>"; }).join("") : revNote(p.id) ? '<span class="dim">Quotation being revised</span>' : '<span class="dim">No item list</span>'; }
   function pQty(p) { var tq = 0, dq = 0; liveJobs().filter(function (j) { return j.project_id === p.id; }).forEach(function (j) { (j.items || []).forEach(function (it) { tq += n(it.qty); dq += dispatched(j.id, it.lid); }); }); return { job: q3(tq), disp: q3(dq), pend: q3(Math.max(0, tq - dq)) }; }
   function pPipe(coll, p, total, doneFn) { var list = U.rows(coll).filter(function (x) { return (x.project_id === p.id || (p.lead_id && x.lead_id === p.lead_id)) && x.status !== "Canceled"; }); if (!list.length) return ""; var t = 0, d = 0; list.forEach(function (x) { t += n(x[total]); d += doneFn(x); }); return d + "/" + t; }
@@ -5482,7 +5485,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pActs(p, view) {
     if (U.ro()) return "";
     var h = "", s = projState(p), open = p.status === "In Progress";
-    if (open && view === "ip") { h += pIco("recce", "p-recce", p.id, "Assign Recce") + pIco("design", "p-design", p.id, "Assign Design") + (sheetFirst(p) ? "" : pIco("job", "p-job", p.id, "Add Job")); if (s.jobs && s.pending_delivery > 0 && dlines(p.id).length) h += pIco("truck", "p-deliver", p.id, "Update Delivery"); }
+    if (open && view === "ip") { h += pIco("recce", "p-recce", p.id, "Assign Recce") + pIco("design", "p-design", p.id, "Assign Design") + (sheetFirst(p) || needQuote(p) ? "" : pIco("job", "p-job", p.id, "Add Job")); if (s.jobs && s.pending_delivery > 0 && dlines(p.id).length) h += pIco("truck", "p-deliver", p.id, "Update Delivery"); }
     if (open && (s.jobs || onlyCharges(p) || p.order_canceled) && !s.active && s.pending_delivery <= 0 && !pendJob(p)) h += pIco("done", "p-complete", p.id, "Complete Project");
     if (p.status !== "Canceled") h += pIco("edit", "p-edit", p.id, "Edit") + (view === "ip" ? '<span class="ico-acts"><button type="button" class="mv-btn primary sm" data-a="p-sheet" data-id="' + esc(p.id) + '">Update Sheet</button><button type="button" class="mv-btn ghost sm" data-ops="project-sheet" data-id="' + esc(p.id) + '">Sheet PDF</button></span>' : U.btn("p-sheet", p.id, "Update Sheet"));
     if (open && view === "master") h += pIco("cancel", "p-cancel", p.id, "Cancel Project");
@@ -5524,13 +5527,27 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pendCombos() {
     var out2 = [];
     U.rows("projects").filter(pendJob).forEach(function (p) {
-      var qs = projQuotes(p.id), any = false;
+      var qs = projQuotes(p.id);
       qs.forEach(function (q) { var left = quoteLines(p.id, q.id).filter(function (l) { return l.max > 1e-6; }), up = q.mode === "upload" || !(q.items || []).length;
-        if (left.length || (up && !hasLiveJob(p))) { out2.push({ p: p, q: q, left: left }); any = true; } });
-      if (!any && !qs.length) out2.push({ p: p, q: null, left: [] });
+        if (left.length || (up && !hasLiveJob(p))) out2.push({ p: p, q: q, left: left }); });
     });
     return out2;
   }
+  U.page("projects.pending-quotation", function () {
+    if (!base(["recce", "designs"])) return U.loading;
+    var st = U.st(), open = function (p) { return pQuotes(p).filter(function (q) { return q.status !== "Approved"; }); };
+    var rows = U.rows("projects").filter(needQuote).filter(function (p) { if (st.who && p.owner !== st.who && p.controller !== st.who) return false; return U.match(st, [p.no, cust(p), open(p).map(function (q) { return q.no; }).join(" "), U.leadNo(p.lead_id)].join(" "), p.date); })
+      .sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
+    var cols = [["Serial No", function (p, i) { return i + 1; }],
+      ["Project No", function (p) { return '<button type="button" class="link-no" data-a="p-view" data-id="' + esc(p.id) + '">' + esc(p.no) + "</button>"; }],
+      ["Customer Name", function (p) { return esc(cust(p)); }, "strong"],
+      ["Start Date", function (p) { return '<span class="nowrap">' + U.dmy(p.date) + "</span>"; }],
+      ["Target Date", function (p) { return '<span class="nowrap' + (p.due < U.today() ? " late" : "") + '">' + U.dmy(p.due) + "</span>"; }],
+      ["Quotation", function (p) { var l = open(p); return l.length ? l.map(function (q) { return '<div class="nowrap"><b>' + esc(q.no || "No number yet") + "</b> " + U.pill(U.qRevising(q) ? "Being revised" : q.status === "Pending Approval" ? "Pending Client Approval" : q.status, q.status === "Rejected" ? "off" : "warn") + "</div>"; }).join("") : '<span class="late">Not made</span>'; }],
+      ["Project Owner", function (p) { return esc(U.user(p.owner)); }],
+      ["Action", function (p) { return !open(p).length && canQuote() ? U.btn("p-quote", p.id, "Add Quotation", true) : ""; }, "act"]];
+    return U.bar(st, [{ k: "who", label: "Owner or controller", first: "All people", opts: U.mact("users") }], true) + U.table(cols, rows, null, "Every project has an approved quotation.") + U.count(rows.length, "project");
+  });
   U.page("projects.pending-jobs", function () {
     if (!base(["recce", "designs"])) return U.loading;
     var st = U.st(), all = pendCombos(), rows = all.filter(function (r) { var p = r.p; if (st.who && p.owner !== st.who && p.controller !== st.who) return false; return U.match(st, [p.no, cust(p), r.q ? r.q.no : "", U.leadNo(p.lead_id)].join(" "), p.date); })
@@ -5657,6 +5674,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* ================= Jobs ================= */
   function projQuotes(pid) { var p = proj(pid); return pid ? U.rows("quotations").filter(function (q) { return q.status === "Approved" && (q.id === p.quotation_id || q.project_id === pid); }) : []; }
   function revQuotes(pid) { var p = proj(pid); return pid ? U.rows("quotations").filter(function (q) { return U.qRevising(q) && (q.id === p.quotation_id || q.project_id === pid); }) : []; }
+  var NOQ = "This project has no approved quotation yet. A job can be made after its quotation is approved. See Projects Pending Quotation.";
   function revNote(pid) { var l = revQuotes(pid); return l.length ? "Quotation " + l.map(function (q) { return q.no; }).join(", ") + " is being revised. New jobs from it can be made after it is approved again." : ""; }
   function quoteLines(pid, qid, exclJ) {
     var qs = projQuotes(pid).filter(function (q) { return !qid || q.id === qid; }), out2 = [];
@@ -5698,6 +5716,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!v.project_id) return '<p class="mf-hint">Choose a project to see its quotation items.</p>';
     var hasQ = !v.rework && projQuotes(v.project_id).length > 0, rn = v._id || v.rework ? "" : revNote(v.project_id);
     if (rn && !hasQ) return '<p class="mv-note warn">' + esc(rn) + "</p>";
+    if (!hasQ && !v._id && !v.rework) return '<p class="mv-note warn">' + NOQ + "</p>";
     if (hasQ && !v.quotation_id) return '<p class="mf-hint">Choose a quotation to see its items.</p>';
     var selQ = v.quotation_id && U.get("quotations", v.quotation_id), upQ = !!(selQ && (selQ.mode === "upload" || !(selQ.items || []).length));
     var lines = jiLines(v), uoms = U.mact("uom"), others = hasQ && !upQ ? [] : U.mact("items");
@@ -5890,7 +5909,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
       { k: "owner_v", label: "Project Owner", type: "static", value: function () { return esc(U.user(proj(v.project_id).owner)) || '<span class="dim">Not set on the project</span>'; } }];
     return [JF_DATE, JF_NO,
-    { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function (v) { return U.rows("projects").filter(function (p) { return p.status === "In Progress" && !p.order_canceled && (!sheetFirst(p) || (v && (v._id || v.rework) && p.id === v.project_id)); }).sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Choose a project" },
+    { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function (v) { return U.rows("projects").filter(function (p) { return p.status === "In Progress" && !p.order_canceled && ((!sheetFirst(p) && !needQuote(p)) || (v && (v._id || v.rework) && p.id === v.project_id)); }).sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Choose a project" },
     { k: "quotation_id", label: "Quotation No.", type: "select", req: 1, live: 1, hint: v.quotation_id && U.get("quotations", v.quotation_id) ? jqPencil(U.get("quotations", v.quotation_id), 1) : "", opts: function () { return qs.map(function (q) { return { id: q.id, name: [q.no || "Quotation", q.date ? U.dmy(q.date) : ""].filter(Boolean).join(" \u00b7 ") }; }); }, first: "Choose a quotation", show: function () { return qs.length > 0; } },
     { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
     { k: "owner_v", label: "Project Owner", type: "static", value: function (v) { return v.project_id ? esc(U.user(proj(v.project_id).owner)) || '<span class="dim">Not set on the project</span>' : '<span class="dim">Shown after you choose a project</span>'; } }]; };
@@ -5900,7 +5919,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       init: function () { return { date: U.today() }; }, title: function (v) { return v._id ? "Edit Job " + ((U.get("jobs", v._id) || {}).no || "") : v.rework ? "Free Rework Job" : "Add Job"; }, intro: function (v) { return v.rework ? '<p class="mv-note">This job is free for the client. It goes through production, Quality Check and delivery, but nothing is billed.</p>' : ""; },
       fields: J_FIELDS, extra: jiHtml, readExtra: jiRead,
       validate: function (v) {
-        if (!v._id && !v.rework && v.project_id && !projQuotes(v.project_id).length && revNote(v.project_id)) return revNote(v.project_id);
+        if (!v._id && !v.rework && v.project_id && !projQuotes(v.project_id).length) return revNote(v.project_id) || NOQ;
         if (!v._id) v.date = U.today();
         var on = v.jitems || [], used = {}, sum = {};
         if (!on.length) return "Add at least one job item.";
@@ -6317,7 +6336,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function loadThumbs() { document.querySelectorAll("img[data-thumb]:not([src])").forEach(function (im) { var id = im.getAttribute("data-thumb"); if (THUMBS[id]) { im.src = THUMBS[id]; return; } im.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAAAAACw="); fetch(window.UmangBlobURL(id)).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { THUMBS[id] = URL.createObjectURL(b); document.querySelectorAll('img[data-thumb="' + id + '"]').forEach(function (x) { x.src = THUMBS[id]; }); }).catch(function () { im.alt = "Photo"; im.classList.add("w-thumb-x"); }); }); }
   new MutationObserver(loadThumbs).observe(document.body, { childList: true, subtree: true });
   U.dispatched = dispatched; U.liveJobs = liveJobs;
-  U.PJ = { pendCombos: pendCombos, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
+  U.PJ = { needQuote: needQuote, pendCombos: pendCombos, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
 })();
 </script>
 <script>
@@ -6711,7 +6730,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     },
     projects: {
       "pending-sheet": function () { return U.PJ ? cnt("projects", U.PJ.sheetPending) : 0; },
-      "pending-create": function () { return U.PJ ? U.PJ.approvedFree().length : 0; }, "pending-jobs": function () { return U.PJ ? (U.PJ.pendCombos ? U.PJ.pendCombos().length : cnt("projects", U.PJ.pendJob)) : 0; }, "in-progress": function () { return U.PJ ? cnt("projects", U.PJ.working) : 0; },
+      "pending-create": function () { return U.PJ ? U.PJ.approvedFree().length : 0; }, "pending-quotation": function () { return U.PJ ? cnt("projects", U.PJ.needQuote) : 0; }, "pending-jobs": function () { return U.PJ ? (U.PJ.pendCombos ? U.PJ.pendCombos().length : cnt("projects", U.PJ.pendJob)) : 0; }, "in-progress": function () { return U.PJ ? cnt("projects", U.PJ.working) : 0; },
       "job-work-orders": function () { return U.WO && U.WO.pendingCount ? U.WO.pendingCount() : 0; },
       "jobs-in-progress": function () { return cnt("jobs", function (j) { return j.status === "Pending" || j.status === "In Progress"; }); },
       "quality-check-due": function () { return U.PJ ? U.PJ.jobItemsFlat(function (r) { return U.PJ.qcPendingItem(r.j, r.it); }).length : 0; },

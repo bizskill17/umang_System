@@ -32,7 +32,8 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  assert.deepEqual(x.items.map(i=>[i.lk,i.item_id,i.qty]),[['1','i1','12'],['2','i3','2']]);assert.equal(x.versions.length,1);assert.equal(x.versions[0].total,64900);assert.equal(x.versions[0].items.length,2);assert.equal(x.versions[0].reason,'Customer wants 12 boards');
  // Project value stays at the approved version, no second project is offered, new jobs wait and the running job stays.
  assert.equal(await page.evaluate(()=>U.projValue(U.get('projects','p1'))),64900);assert.equal(await page.evaluate(()=>U.PJ.approvedFree().length),0);
- await go('projects.add-job');await page.selectOption('#up_project_id','p1');await page.waitForTimeout(300);assert((await page.locator('#u-pform').innerText()).includes('is being revised'));if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/paused.png'});assert.equal(await page.locator('.ji-table').count(),0);
+ await go('projects.add-job');assert(!(await page.evaluate(()=>[...document.querySelectorAll('#up_project_id option')].some(o=>o.value==='p1'))),'not offered while the quotation is being revised');
+ await go('projects.pending-quotation');assert((await page.locator('#mod-live').innerText()).includes('Being revised'));
  await go('projects.jobs-in-progress');assert((await page.locator('body').innerText()).includes('456'));
  // Checking offers "Go back to approved", never "Cancel".
  await go('quotations.checking');assert.equal(await page.locator('[data-a="q-cancel"]').count(),0);assert.equal(await page.locator('[data-a="q-restore"]').count(),1);

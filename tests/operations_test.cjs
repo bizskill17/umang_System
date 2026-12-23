@@ -11,6 +11,7 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  await a('leads','l1',{lead_no:'L1',date:'2026-10-01',customer_id:'c1',firm_id:'f1',owner_id:'u1',assigned_to:'u1',status:'In Progress'});
  await a('quotations','q1',{no:'Q1',date:'2026-10-01',status:'Approved',lead_id:'l1',customer_id:'c1',firm_id:'f1',sales_person:'u1',total:1200});
  await a('projects','p1',{no:'P1',date:'2026-10-01',due:'2026-10-10',customer_id:'c1',firm_id:'f1',lead_id:'l1',owner:'u1',controller:'u1',status:'In Progress'});
+ await a('quotations','q9',{no:'Q9',date:'2026-10-01',status:'Approved',mode:'upload',project_id:'p1',customer_id:'c1',firm_id:'f1',sales_person:'u1',total:100});
  await a('projects','p2',{no:'P2',date:'2026-10-01',due:'2026-10-10',customer_id:'c1',owner:'u1',status:'In Progress'});
  await a('jobs','j1',{no:'J1',date:'2026-10-01',target:'2026-10-12',project_id:'p2',customer_id:'c1',status:'Completed',items:[{lid:'li1',item_id:'i1',description:'Front Sign',qty:10,uom:'Nos',steps:[]}]});
  await a('qc','qc1',{job_id:'j1',lid:'li1',passed:10});await a('dispatches','ds1',{no:'D1',date:'2026-10-15',project_id:'p2',items:[{job_id:'j1',lid:'li1',qty:4}]});

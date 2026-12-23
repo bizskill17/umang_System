@@ -600,8 +600,10 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !document('masters/items/rows', $id)) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
+    if ($path === 'jobs' && !$old && empty($body['rework']) && empty($body['quotation_id']) && ($body['status'] ?? '') !== 'Canceled') businessError('This project has no approved quotation yet. A job can be made after its quotation is approved.');
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
         $q = document('quotations', (string)$body['quotation_id'], true);
+        if (empty($body['rework']) && (!$q || (($q['status'] ?? '') !== 'Approved' && empty($q['approved_once'])))) businessError('This quotation is not approved yet. A job can be made after it is approved.');
         if ($q && !empty($q['approved_once']) && ($q['status'] ?? '') !== 'Approved') businessError('This quotation is being revised. New jobs can be made after it is approved again.');
     }
     if ($path === 'projects' && !empty($body['quotation_id']) && (!$old || ($old['quotation_id'] ?? '') !== $body['quotation_id'])) {
