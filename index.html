@@ -4046,10 +4046,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "units", label: "No of Recce", type: "number", req: 1, min: 1, step: 1 },
       { k: "target", label: "Target Date", type: "date", req: 1 },
       { k: "assigned_to", label: "Assigned To", type: "select", live: 1, opts: function () { return U.mact("users"); }, first: "Choose a person", show: function (v) { return !v.vendor_id || !!v.assigned_to; } },
-      { k: "site_contact", label: "Site Contact", type: "text" },
-      { k: "site_address", label: "Site Address", type: "textarea", wide: false },
+      { k: "site_contact", label: "Site Contact", type: "text", req: 1 },
+      { k: "site_address", label: "Site Address", type: "textarea", req: 1, wide: false },
       { k: "vendor_id", label: "Outsourced To", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: function (v) { return !v.assigned_to; } },
-      { k: "ppt_by", label: "PPT Assigned To", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
+      { k: "ppt_by", label: "Recce Follower & PPT Maker", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
       { k: "doc", label: "Document", type: "file" },
       { k: "remarks", label: "Recce Remarks", type: "textarea" }
     ];
