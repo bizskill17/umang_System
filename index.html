@@ -857,8 +857,10 @@ body.in-module { --mst: #9a6f00; --mst-t: #fcf1cc; }
 /* ---------- Show / hide left menu (computers) ---------- */
 .crumb-row { display: flex; align-items: center; gap: 12px; }
 .side-toggle { all: unset; box-sizing: border-box; cursor: pointer; flex: none; width: 36px; height: 36px; border-radius: 10px; display: none; place-items: center; background: rgba(255,255,255,.18); border: 1px solid rgba(255,255,255,.45); color: #fff; }
-.list-add { margin: 0 0 12px; display: flex; justify-content: flex-end; } .list-add .mv-btn { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
-body.in-module .list-add .mv-btn.primary { background: #c81e1e; border-color: #c81e1e; color: #fff; } body.in-module .list-add .mv-btn.primary:hover { background: #a61717; }
+/* Add Lead: a red plus to the right of the filter on every lead list */
+.bar-add { box-sizing: border-box; flex: none; width: 42px; height: 42px; display: grid; place-items: center; border-radius: 10px; order: 1; } .mv-bar > .app-excel { order: 2; } .mv-bar > .mv-fchips { order: 3; }
+.bar-add:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; } @media (max-width: 719px) { .bar-add { width: 44px; height: 44px; } }
+.bar-add, body.in-module .bar-add { background: #c81e1e; color: #fff; } .bar-add:hover, body.in-module .bar-add:hover { background: #a61717; }
 .fu-card.work { width: min(860px, calc(100vw - 24px)); max-width: none; }
 .fu-work { grid-column: 1 / -1; display: grid; gap: 10px; justify-items: start; } .fu-work h3 { margin: 0; font-size: 14px; } .fu-work-row.q { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fu-work-row { width: 100%; display: grid; grid-template-columns: 110px 150px minmax(0, 1.2fr) minmax(0, 1fr) 40px; gap: 12px; align-items: start; }
@@ -919,19 +921,19 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ld-card .mv-table-wrap { box-shadow: none; }
 .ld-card-title { display: flex; align-items: center; gap: 8px; font-weight: 600; }
 /* Leads In Progress: a tile for each status */
-.ls-tiles { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin: 0 0 14px; }
+.ls-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 0; }
 .ls-k { --k: #334155; --s: #f1f5f9; }
-.ls-tile { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 10px; min-height: 64px; padding: 10px 11px; border-radius: 14px; background: #fff; color: #1e293b; border: 2px solid transparent; box-shadow: 0 8px 18px -12px rgba(15, 23, 42, .55); transition: transform .12s, box-shadow .12s; }
-.ls-tile b { flex: none; min-width: 42px; height: 42px; padding: 0 8px; box-sizing: border-box; border-radius: 11px; display: grid; place-items: center; background: var(--s); color: var(--k); font-size: 19px; font-variant-numeric: tabular-nums; }
-.ls-tile span { font-size: 13.5px; font-weight: 600; line-height: 1.25; }
+.ls-tile { all: unset; box-sizing: border-box; cursor: pointer; display: inline-flex; align-items: center; gap: 7px; min-height: 38px; padding: 4px 11px 4px 5px; border-radius: 11px; background: #fff; color: #1e293b; border: 2px solid transparent; box-shadow: 0 5px 12px -9px rgba(15, 23, 42, .6); transition: transform .12s, box-shadow .12s; }
+.ls-tile b { flex: none; min-width: 26px; height: 26px; padding: 0 6px; box-sizing: border-box; border-radius: 8px; display: grid; place-items: center; background: var(--s); color: var(--k); font-size: 14.5px; font-variant-numeric: tabular-nums; }
+.ls-tile span { font-size: 13px; font-weight: 600; line-height: 1.2; white-space: nowrap; }
 .ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; } .ls-k.k10 { --k: #3f6212; --s: #e2f3ae; }
 .pill.ls-k { background: var(--s); color: var(--k); border-color: transparent; } .pill.ls-k .late { color: #b91c1c; }
-.ls-tile:hover { transform: translateY(-2px); box-shadow: 0 12px 22px -12px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
+.ls-tile:hover { transform: translateY(-1px); box-shadow: 0 8px 16px -10px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .ls-k.k11 { --k: #57534e; --s: #e7e5e4; } .ls-k.k12 { --k: #0f766e; --s: #b9f3e6; } .ls-k.k13 { --k: #9f1239; --s: #ffe0e4; } .ls-k.k14 { --k: #334155; --s: #dbe2ea; }
 .ls-tiles[hidden] { display: none; } a.ls-tile[aria-current] { background: var(--k); color: #fff; border-color: #fff; } a.ls-tile[aria-current] b { background: #fff; }
 .ls-tile[aria-pressed="true"] { background: var(--k); color: #fff; border-color: #fff; } .ls-tile[aria-pressed="true"] b { background: #fff; }
 .ls-tile.zero:not([aria-pressed="true"]) span { color: #64748b; }
-@media (max-width: 1100px) { .ls-tiles { grid-template-columns: repeat(4, minmax(0, 1fr)); } } @media (max-width: 640px) { .ls-tiles { grid-template-columns: 1fr 1fr; gap: 8px; } .ls-tile { padding: 8px 10px; gap: 9px; } .ls-tile span { font-size: 12.5px; } .ls-tile b { min-width: 36px; height: 36px; font-size: 16px; } }
+@media (max-width: 640px) { .ls-tiles { gap: 7px; } .ls-tile { min-height: 44px; padding: 5px 10px 5px 6px; gap: 7px; } .ls-tile span { font-size: 12.5px; } }
 .ld-card-title .ico-act { margin-left: auto; } .work-acts { align-items: center; } .ld-modal .ico-plus { background: var(--c); }
 .ld-card-title b { min-width: 24px; height: 22px; padding: 0 7px; border-radius: 999px; background: var(--t); color: var(--c); font-size: 12px; display: grid; place-items: center; }
 .ld-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px 18px; }
@@ -1277,7 +1279,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["completed", "Completed Leads", "Leads whose quotation was approved."],
       ["canceled", "Canceled Leads", "Leads that were canceled, with the reason recorded at the time."],
       ["dashboard-settings", "Dashboard Settings", "Choose which sections the Lead Dashboard shows."],
-      ["group:lead-masters", "Master Data"],
+      ["group:lead-masters", "Masters"],
       ["m-firm", "Firm", "Your firms, with short name, GST, address, bank details, logo and quotation terms.", 1],
       ["m-customers", "Customers", "Customers with address, GSTIN, PAN, mobile, email and contact persons.", 1],
       ["m-state", "State", "States used in customer addresses.", 1],
@@ -1507,7 +1509,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var m = MENUS[slug], root = [], stack = [{ depth: -1, children: root }];
     var mg = null; // "Master" is a section that opens on a click; other headings stay as they are
     m.items.forEach(function (it) {
-      if (/^label:Masters?$/.test(it[0])) { mg = { key: "group:sec-master-" + slug, title: it[0].slice(6), children: [] }; if (groupOpen["sec-master-" + slug] === undefined) groupOpen["sec-master-" + slug] = false; root.push(mg); stack = [{ depth: -1, children: mg.children }]; return; }
+      if (/^label:Masters?$/.test(it[0])) { mg = { key: "group:sec-master-" + slug, title: slug === "leads" ? "Leads" : it[0].slice(6), children: [] }; if (groupOpen["sec-master-" + slug] === undefined) groupOpen["sec-master-" + slug] = false; root.push(mg); stack = [{ depth: -1, children: mg.children }]; return; }
       if (mg && it[0].indexOf("group:") === 0 && !(it[3] || 0)) { mg = null; stack = [{ depth: -1, children: root }]; }
       if (it[0].indexOf("label:") === 0) { mg = null; root.push({ label: it[0].slice(6) }); stack = [{ depth: -1, children: root }]; return; }
       var depth = it[3] || 0;
@@ -2463,6 +2465,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function filterBar(withStatus, extra, grp) {
     var f = ui.f, h = '<div class="mv-bar">';
     h += '<label class="mv-search"><span class="sr-only">Search leads</span><input type="search" id="lf-q" data-f="lf-q" placeholder="Search lead no, customer, remarks" value="' + esc(f["lf-q"] || "") + '"></label>';
+    var sa = document.getElementById("side-add"); if (sa && !sa.hidden && !ro()) h += '<a class="bar-add" href="#leads.add" title="Add Lead" aria-label="Add Lead"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></a>';
     if (grp) h += grp;
     h += sel("lf-firm", "Firm", act("firm"), f["lf-firm"], "All firms");
     h += sel("lf-owner", "Owner", act("users"), f["lf-owner"], "All owners");
@@ -2514,9 +2517,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function statusTiles(list) {
     var cur = ui.f["lf-status"] || "", n = {}; ui.f["lf-status"] = ""; var base = applyFilters(list); ui.f["lf-status"] = cur;
     base.forEach(function (l) { statuses(l).forEach(function (x) { n[x] = (n[x] || 0) + 1; }); });
-    return '<div class="ls-tiles" role="group" aria-label="Leads by status">' + [["", "all"]].concat(STATUS_TILES).map(function (t) {
+    // Only statuses that have leads show, and the chosen one. The tiles leave out the word Pending, which every one of them would repeat.
+    return '<div class="ls-tiles" role="group" aria-label="Leads by pending status">' + [["", "all"]].concat(STATUS_TILES.filter(function (t) { return n[t[0]] || cur === t[0]; })).map(function (t) {
       var c = t[0] ? n[t[0]] || 0 : base.length;
-      return '<button type="button" class="ls-tile ls-k ' + t[1] + (c ? "" : " zero") + '" data-act="st-tile" data-id="' + esc(t[0]) + '" aria-pressed="' + (cur === t[0]) + '"><b>' + c + "</b><span>" + esc(t[0] || "All Leads") + "</span></button>";
+      return '<button type="button" class="ls-tile ls-k ' + t[1] + (c ? "" : " zero") + '" data-act="st-tile" data-id="' + esc(t[0]) + '" aria-pressed="' + (cur === t[0]) + '"><b>' + c + "</b><span>" + esc(t[0].replace(/^Pending /, "") || "All Leads") + "</span></button>";
     }).join("") + "</div>";
   }
   var C_NO = ["Lead No.", function (l) { return '<button type="button" class="link-no" data-act="view" data-id="' + esc(l.id) + '" title="Open lead details">' + esc(l.lead_no) + "</button>"; }];
@@ -3306,7 +3310,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (dbState === "ready" && !ready()) h += '<p class="mv-note">Loading leads…</p>';
     else if (dbState === "ready") {
       // Add Lead on top of the lead lists, for users who may add leads.
-      if (/^(in-progress|pending-assignee|pending-estimate|(?:pending|first|repeat)-follow-ups|master|completed|canceled)$/.test(page)) { var sa = document.getElementById("side-add"); if (sa && !sa.hidden && !ro()) h += '<p class="list-add"><a class="mv-btn primary" href="#leads.add">+ Add Lead</a></p>'; }
       if (page === "dashboard") h += pDashboard();
       else if (page === "add") h += pForm();
       else if (page === "pending-assignee") h += pAssignee();
@@ -6747,7 +6750,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var el = document.getElementById("task-tiles"), h = location.hash.slice(1), cur = h.indexOf("leads.") === 0 ? h.slice(6) : "", A = window.UmangAuth;
     if (!el) return;
     if (!(cur === "pending-follow-ups" || window.UmangLeadTasks.some(function (t) { return t[0] === cur; })) || (A && A.allow && !A.allow("leads", cur)) || !tasksReady()) { el.hidden = true; el.innerHTML = ""; el._h = ""; return; }
-    var html = tasks().filter(function (t) { return t.n || t.k === cur; }).map(function (t) { return '<a class="ls-tile ls-k ' + t.c + '" href="#leads.' + t.k + '"' + (t.k === cur ? ' aria-current="page"' : "") + "><b>" + (t.n > 999 ? "999+" : t.n) + "</b><span>" + t.name + "</span></a>"; }).join("");
+    var html = tasks().filter(function (t) { return t.n || t.k === cur; }).map(function (t) { return '<a class="ls-tile ls-k ' + t.c + '" href="#leads.' + t.k + '"' + (t.k === cur ? ' aria-current="page"' : "") + "><b>" + (t.n > 999 ? "999+" : t.n) + "</b><span>" + t.name.replace(/^Pending /, "") + "</span></a>"; }).join("");
     if (el._h !== html) { var f = el.contains(document.activeElement) && document.activeElement.getAttribute("href"); el.innerHTML = html; el._h = html; if (f) { var a = el.querySelector('a[href="' + f + '"]'); if (a) a.focus(); } }
     el.hidden = false;
   }
