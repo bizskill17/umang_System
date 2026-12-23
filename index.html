@@ -4633,7 +4633,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     U.rows("quotations").forEach(function (q) { if (q.status === "Rejected" || q.status === "Canceled") return; has["Q:" + q.id] = 1; if (q.lead_id) has["L:" + q.lead_id] = 1; if (q.project_id) has["P:" + q.project_id] = 1; });
     return U.srcOpts().filter(function (o) { if (o.id === keep) return true; if (has[o.id]) return false; if (o.id[0] !== "P") return true; var p = U.get("projects", o.id.slice(2)) || {}; return !(p.quotation_id && has["Q:" + p.quotation_id]); });
   }
+  // Choosing a lead or project fills its firm (it can still be changed). The terms follow, unless they were edited.
+  function qSrcFirm(v) {
+    if (v._id || v._fixedSrc || v._firmSrc === (v.src || "")) return; v._firmSrc = v.src || ""; if (!v.src) return;
+    var fid = (U.get(v.src[0] === "P" ? "projects" : "leads", v.src.slice(2)) || {}).firm_id; if (!fid || fid === v.firm_id || !U.mact("firm").some(function (x) { return x.id === fid; })) return;
+    var was = U.mrows("firm").find(function (x) { return x.id === v.firm_id; }); if (was && v.terms === (was.terms_conditions || "")) v.terms = "";
+    v.firm_id = fid;
+  }
   function qFields(v) {
+    qSrcFirm(v);
     if (v.firm_id && v._termsFirm !== v.firm_id) { var f = U.mrows("firm").find(function (x) { return x.id === v.firm_id; }); if (f && !v.terms) v.terms = f.terms_conditions || ""; v._termsFirm = v.firm_id; }
     qFixMode(v); var up = v.mode === "upload";
     var fs = [];
