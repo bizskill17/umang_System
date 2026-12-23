@@ -1,6 +1,7 @@
 // Stage 6 against the real PHP API: installation after the challan, and vendor money: accepted work, advances, TDS, opening balances and material.
 const root=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=root?require(root+'/playwright'):require('playwright');
+const fresh=require('./fresh.cjs');
 const fs=require('fs'),path=require('path'),os=require('os'),http=require('http'),assert=require('assert'),{spawn}=require('child_process');
 (async()=>{const temp=fs.mkdtempSync(path.join(os.tmpdir(),'umang-ven-ui-')),web=path.join(temp,'public_html');fs.mkdirSync(web);fs.mkdirSync(path.join(temp,'config'));fs.cpSync('api',path.join(web,'api'),{recursive:true});fs.copyFileSync('index.html',path.join(web,'index.html'));fs.cpSync('assets',path.join(web,'assets'),{recursive:true});
 const pass='UI-test-only-password-123';fs.writeFileSync(path.join(temp,'config/database.php'),"<?php return json_decode('"+JSON.stringify({driver:'sqlite',host:'localhost',database:'umang_test',username:'test',password:'REPLACE_UNUSED',admin_username:'admin',admin_password:pass})+"',true);");
@@ -16,11 +17,11 @@ const D=await page.evaluate(()=>U.today());
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(450);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
  const text=()=>page.innerText('#mod-live');const shot=async(n,full)=>{if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/'+n+'.png',fullPage:!!full});};const err=()=>page.innerText('.mv-form-err');
  // Waits for the save itself (the form closes, or says what is wrong) and for the new data, not only a fixed time.
- const settled=async f=>{await page.waitForTimeout(300);await page.waitForFunction(f=>{const x=document.querySelector(f);if(!x)return true;const e=document.querySelector('.mv-form-err');return !!(e&&e.textContent.trim());},f,{timeout:20000}).catch(()=>{});await page.evaluate(()=>window.UmangServer.pollNow());await page.waitForTimeout(600);};
+ const settled=async f=>{await page.waitForTimeout(300);await page.waitForFunction(f=>{const x=document.querySelector(f);if(!x)return true;const e=document.querySelector('.mv-form-err');return !!(e&&e.textContent.trim());},f,{timeout:20000}).catch(()=>{});await fresh(page);await page.waitForTimeout(300);};
  const save=async()=>{await page.click('#u-pform button[type=submit]');await settled('#u-pform');};const msave=async()=>{await page.click('#u-mform button[type=submit]');await settled('#u-mform');};const sel=async(id,v)=>{await page.selectOption(id,v,{force:true});await page.waitForTimeout(200);};
- const rows=p=>page.evaluate(p=>JSON.parse(JSON.stringify(U.rows(p).slice().sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt))))),p);
+ const rows=async p=>{await fresh(page);return page.evaluate(p=>JSON.parse(JSON.stringify(U.rows(p).slice().sort((a,b)=>String(a.createdAt).localeCompare(String(b.createdAt))))),p);};
  const bad=(fn,arg)=>page.evaluate(async([f,a])=>{try{await (new Function('a','return ('+f+')(a)'))(a);return'';}catch(e){return e.msg||e.message||String(e);}},[fn.toString(),arg]);
- const vf=(command,b)=>page.evaluate(async([c,b,D])=>{try{const r=await U.WO.send(c,Object.assign({vendor_id:'v1',firm_id:'f1',date:D},b));return'ok:'+(r.id||'');}catch(e){return e.msg||e.message;}},[command,b,D]);const W=(f,id)=>page.evaluate(([f,id])=>U.WO[f](U.get('work_orders',id)),[f,id]);
+ const vf=(command,b)=>page.evaluate(async([c,b,D])=>{try{const r=await U.WO.send(c,Object.assign({vendor_id:'v1',firm_id:'f1',date:D},b));return'ok:'+(r.id||'');}catch(e){return e.msg||e.message;}},[command,b,D]);const W=async(f,id)=>{await fresh(page);return page.evaluate(([f,id])=>U.WO[f](U.get('work_orders',id)),[f,id]);};
  // Work Order 10 x 1,000 + 18% GST = 11,800, one lumpsum line for a second task.
  assert.equal((await vf('save_order',{status:'Issued',tax_mode:'CGST/SGST',round_off:'0',lines:[{kind:'job_assign',source_id:'a1',rate:'1000',gst_pct:'18'}]})).slice(0,3),'ok:');let w=(await rows('work_orders'))[0];assert.equal(w.total_cents,1180000);assert.equal(await W('payNow',w.id),0);
  // Nothing is accepted yet, so paying is an advance and must be confirmed. TDS 1% is taken before GST.
