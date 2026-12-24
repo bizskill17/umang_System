@@ -20,7 +20,7 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  });
  const go=async(hash)=>{await page.evaluate(h=>location.hash=h,hash);await page.waitForTimeout(350);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),hash);};
  await go('projects.pending-jobs');assert((await page.locator('#mod-live').innerText()).includes('P1'));assert(!(await page.locator('#mod-live tbody').innerText()).includes('P2'));
- await go('projects.in-progress');{const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('P2')&&t.includes('P1'),'a project is in progress before its first job too');}assert.deepEqual(await page.evaluate(()=>[U.PJ.workOf(U.get('projects','p1')),U.PJ.workOf(U.get('projects','p2'))]),[['Pending Job Creation','In Recce','In Design'],['In Delivery']]);
+ await go('projects.in-progress');{const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('P2')&&t.includes('P1'),'a project is in progress before its first job too');}assert.deepEqual(await page.evaluate(()=>[U.PJ.workOf(U.get('projects','p1')),U.PJ.workOf(U.get('projects','p2'))]),[['Pending Sheet','Pending Job Creation','In Recce','In Design'],['Pending Sheet','Pending Quotation','In Delivery']]);
  await go('projects.pending-delivery');assert.equal(await page.locator('#mod-live tbody tr').count(),1);assert((await page.locator('#mod-live tbody').innerText()).includes('6'));
  for(const slug of ['leads','recce','design','quotations','projects']){await go(slug+'.dashboard');assert(await page.locator('#mod-live .kpi').count()>=4,slug);assert(await page.locator('#mod-live [data-ops="excel"]').count()>=3,slug);}
  await page.screenshot({path:'/tmp/umang-dashboard.png',fullPage:true});

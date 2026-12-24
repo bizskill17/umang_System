@@ -1,4 +1,4 @@
-// Projects In Progress: a project is there as soon as its project sheet is submitted, and the tiles on top count what is still open.
+// Projects In Progress: every open project is there from the day it is created, and the tiles on top count what is still open.
 const moduleRoot=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=moduleRoot?require(moduleRoot+'/playwright'):require('playwright');
 const fs=require('fs'),assert=require('assert/strict'),path=require('path');
@@ -14,7 +14,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
   let g=0;const G=(id,stage,done,o)=>a('job_assign','g'+(++g),Object.assign({job_id:'j'+id,lid:'L1',stage:stage,qty:10,date:D,target:N,completed:done,closed:done>=10,log:[],machine_id:'mc'},o));
   const QC=(id,passed)=>a('qc','c'+id,{job_id:'j'+id,lid:'L1',passed:passed,hold:0,date:D,by:'u1',createdAt:D}),X=(id,p,qty,o)=>a('dispatches','d'+id,Object.assign({no:'DC-'+id,seq:n,date:D,project_id:p,customer_id:'c1',items:[{job_id:'j'+id,lid:'L1',qty:qty}]},o));
   const F=(p,status)=>a('proformas','f'+p,{type:'Bill',no:'PI-'+p,seq:n,date:D,project_id:p,customer_id:'c1',firm_id:'f1',lines:[{src:'q'+p+':0',base:1000,qty:10}],subtotal:1000,gst:180,total:1180,status:status});
-  await P('nosheet',{sheet_status:'Pending'});await P('draft',{sheet_status:'Draft'});await P('noquote',{},null);await P('nojob');
+  await P('nosheet',{sheet_status:'Pending'});await P('draft',{sheet_status:'Draft'});await P('noquote',{},null);await P('newborn',{sheet_status:'Pending'},null);await P('nojob');
   await P('half');await a('jobs','jhalf',{no:'J-half',project_id:'half',quotation_id:'qhalf',date:D,target:N,fy:'26-27',seq:1,customer_id:'c1',status:'In Progress',items:[{lid:'L1',item_id:'i1',type:'Production',qty:4,uom:'Nos',src:'qhalf:0',steps:S}]});
   await P('newjob');await J('newjob','newjob',S);                                                   // nobody assigned yet: the next step only
   await P('printing',{customer_id:'c2'});await J('printing','printing',S);await G('printing','Printing',4);
@@ -38,31 +38,41 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
   await P('approve');await a('designs','d2',{no:'DSN-2',project_id:'approve',date:D,due:N,customer_id:'c1',count:2,done:{completed:2},designer:'u1',approval_required:true,status:'In Progress'});
   await P('done',{status:'Completed',completion:{date:D,by:'u1'}});await P('gone',{status:'Canceled'});
  });await page.waitForTimeout(700);
- const J='Pending Job Creation',WANT={noquote:[],nojob:[J],half:[J,'In Printing'],newjob:['In Printing'],printing:['In Printing'],two:['In Printing','In Fabrication'],laser:['In Laser'],cutting:['In Cutting','In Quality Check'],assembly:['In Assembly'],check:['In Quality Check'],mixed:['In Printing','In Quality Check'],deliver:['In Delivery'],partly:['In Delivery','Pending Billing'],install:['In Installation'],bill:['Pending Billing'],tally:['Pending Billing'],ready:['Pending Completion'],charge:['Pending Billing'],recce:['In Recce','In Printing'],leadrecce:[J,'In Recce'],design:[J,'In Design'],approve:[J,'In Design']};
+ const J='Pending Job Creation',WANT={nosheet:['Pending Sheet'],draft:['Pending Sheet'],noquote:['Pending Quotation'],newborn:['Pending Sheet','Pending Quotation'],nojob:[J],half:[J,'In Printing'],newjob:['In Printing'],printing:['In Printing'],two:['In Printing','In Fabrication'],laser:['In Laser'],cutting:['In Cutting','In Quality Check'],assembly:['In Assembly'],check:['In Quality Check'],mixed:['In Printing','In Quality Check'],deliver:['In Delivery'],partly:['In Delivery','Pending Billing'],install:['In Installation'],bill:['Pending Billing'],tally:['Pending Billing'],ready:['Pending Completion'],charge:['Pending Billing'],recce:['In Recce','In Printing'],leadrecce:[J,'In Recce'],design:[J,'In Design'],approve:[J,'In Design']};
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(500);};
  const tiles=()=>page.evaluate(()=>[...document.querySelectorAll('#mod-live .ls-tile')].map(t=>[t.querySelector('span').innerText.replace(/\s+/g,' ').trim(),+t.querySelector('b').textContent,t.getAttribute('aria-pressed')]));
  const list=()=>page.evaluate(()=>[...document.querySelectorAll('#mod-live tbody tr')].map(r=>(r.querySelector('[data-a="p-view"]')||{}).textContent).filter(Boolean).map(x=>x.toLowerCase()).sort());
  const tile=async w=>{await page.evaluate(w=>[...document.querySelectorAll('#mod-live .ls-tile')].find(t=>t.dataset.id===w).click(),w);await page.waitForTimeout(250);};
  await go('projects.in-progress');
- // the list: every project whose sheet is submitted, with or without a job
+ // the list: every open project, with or without a sheet, a quotation or a job
  assert.deepEqual(await list(),Object.keys(WANT).sort());
  const got=await page.evaluate(ids=>Object.fromEntries(ids.map(id=>[id,U.PJ.workOf(U.get('projects',id))])),Object.keys(WANT));assert.deepEqual(got,WANT);
  // the tiles: name, count, order; nothing with zero
- const names=[J,'In Recce','In Design','In Printing','In Laser','In Fabrication','In Cutting','In Assembly','In Quality Check','In Delivery','In Installation','Pending Billing','Pending Completion'],count=w=>Object.values(WANT).filter(l=>l.includes(w)).length;
+ const names=['Pending Sheet','Pending Quotation',J,'In Recce','In Design','In Printing','In Laser','In Fabrication','In Cutting','In Assembly','In Quality Check','In Delivery','In Installation','Pending Billing','Pending Completion'],count=w=>Object.values(WANT).filter(l=>l.includes(w)).length;
  assert.deepEqual(await tiles(),[['All Projects',Object.keys(WANT).length,'true'],...names.map(w=>[w,count(w),'false'])]);
- const lines=await page.evaluate(()=>new Set([...document.querySelectorAll('#mod-live .ls-tile')].map(t=>t.offsetTop)).size);if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-all.png'});assert.equal(lines,1,'all the tiles stand in one line on a laptop');
+ const lines=()=>page.evaluate(()=>new Set([...document.querySelectorAll('#mod-live .ls-tile')].map(t=>t.offsetTop)).size),wide=async(w,h)=>{await page.setViewportSize({width:w,height:h});await page.waitForTimeout(400);};
+ await wide(1536,864);if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-1536.png'});assert.equal(await lines(),1,'all the tiles stand in one line');
+ await wide(1366,768);await page.click('#side-toggle');await page.waitForTimeout(500);if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-1366.png'});assert.equal(await lines(),1,'also on a laptop once the left menu is hidden');
  // a click filters the list, a second click or All Projects shows all
  for(const w of names){await tile(w);assert.deepEqual(await list(),Object.keys(WANT).filter(k=>WANT[k].includes(w)).sort(),w);assert.deepEqual((await tiles()).filter(t=>t[2]==='true').map(t=>t[0]),[w]);if(w==='In Printing'&&process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-printing.png'});}
  await tile(names[names.length-1]);assert.equal((await list()).length,Object.keys(WANT).length);await tile('In Printing');await tile('');assert.equal((await list()).length,Object.keys(WANT).length);
+ // under Pending Job Creation each project has the same Add Job button as in that view, one for each quotation with items left
+ await page.evaluate(()=>U.db.collection('quotations').doc('q2nojob').set({no:'UM-second',seq:99,firm_id:'f1',customer_id:'c1',project_id:'nojob',mode:'app',date:'2026-12-20',status:'Approved',approved_once:true,line_seq:1,items:[{lk:'0',item_id:'i1',type:'Production',qty:'3',uom:'Nos',rate:'100',base:300,gst:54,amount:354}],total:354}));await page.waitForTimeout(300);
+ const btns=()=>page.evaluate(()=>[...document.querySelectorAll('#mod-live tbody [data-a="p-job"]')].filter(b=>b.textContent.trim()).map(b=>[b.dataset.id,b.textContent.trim()]).sort());
+ await go('projects.pending-jobs');const view=(await btns()).map(b=>b[0]);await go('projects.in-progress');assert.deepEqual(await btns(),[],'the other tiles keep their icons');await tile(J);
+ assert.deepEqual((await btns()).map(b=>b[0]),view,'the same buttons as in the Pending Job Creation view');assert.deepEqual((await btns()).filter(b=>/nojob/.test(b[0])).map(b=>b[1]),['Add Job · UM-second','Add Job · UM-nojob']);assert((await btns()).some(b=>b[1]==='Add Job'));if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-jobs.png'});
+ await page.click('#mod-live tbody [data-a="p-job"][data-id="half|qhalf"]');await page.waitForTimeout(500);assert.equal(await page.evaluate(()=>location.hash),'#projects.add-job');assert.deepEqual(await page.evaluate(()=>{const v=U.P.forms['projects.add-job'].v;return[v.project_id,v.quotation_id];}),['half','qhalf']);
+ await go('projects.in-progress');assert.deepEqual((await tiles()).filter(t=>t[2]==='true').map(t=>t[0]),[J],'the chosen tile stays when you come back');await tile(J);
  // the counts follow the search
  await page.fill('#mod-live input[type=search]','Zebra');await page.waitForTimeout(500);assert.deepEqual((await tiles()).map(t=>t.slice(0,2)),[['All Projects',1],['In Printing',1]]);await page.fill('#mod-live input[type=search]','');await page.waitForTimeout(400);
  // the menu shows the same number
  assert.equal(await page.evaluate(()=>{const a=document.querySelector('a.nav-item[href="#projects.in-progress"] .nav-count');return a&&+a.textContent;}),Object.keys(WANT).length);
+ assert.deepEqual(await page.evaluate(()=>[U.PJ.sheetPending,U.PJ.needQuote,U.PJ.pendJob].map(f=>U.rows('projects').filter(f).map(p=>p.id).sort())),['Pending Sheet','Pending Quotation',J].map(w=>Object.keys(WANT).filter(k=>WANT[k].includes(w)).sort()),'same projects as in the left menu');
  assert.deepEqual(await page.evaluate(()=>[...new Set(U.PJ.jobItemsFlat(r=>U.PJ.qcPendingItem(r.j,r.it)).map(r=>r.p.id))].sort()),Object.keys(WANT).filter(k=>WANT[k].includes('In Quality Check')).sort(),'same as Quality Check Due');
  // work saved now moves the project at once: printing finished, laser given
  await page.evaluate(async()=>{const g=U.rows('job_assign').find(x=>x.job_id==='jprinting');await U.upd('job_assign',g.id,{completed:10,closed:true});await U.db.collection('job_assign').doc('gx').set({job_id:'jprinting',lid:'L1',stage:'Laser',qty:10,date:'2026-12-20',completed:0,closed:false,log:[],machine_id:'mc'});});await page.waitForTimeout(400);
  assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','printing'))),['In Laser']);assert.equal((await tiles()).find(t=>t[0]==='In Laser')[1],2);
- // submitting the sheet brings a project into the list
+ // submitting the sheet moves a project from Pending Sheet to Pending Job Creation
  await page.evaluate(()=>U.upd('projects','nosheet',{sheet_status:'Submitted'}));await page.waitForTimeout(400);assert((await list()).includes('nosheet'));assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','nosheet'))),[J]);
  // no tiles in the other project lists
  await go('projects.master');assert.equal((await tiles()).length,0);
