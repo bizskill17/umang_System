@@ -925,7 +925,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; } .ls-k.k10 { --k: #3f6212; --s: #e2f3ae; }
 .pill.ls-k { background: var(--s); color: var(--k); border-color: transparent; } .pill.ls-k .late { color: #b91c1c; }
 .ls-tile:hover { transform: translateY(-1px); box-shadow: 0 8px 16px -10px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
-.ls-k.k11 { --k: #57534e; --s: #e7e5e4; } .ls-k.k12 { --k: #0f766e; --s: #b9f3e6; } .ls-k.k13 { --k: #9f1239; --s: #ffe0e4; } .ls-k.k14 { --k: #334155; --s: #dbe2ea; } .ls-k.k15 { --k: #0369a1; --s: #d3ecfb; } .ls-k.k16 { --k: #a21caf; --s: #fae0fd; }
+.ls-k.k11 { --k: #57534e; --s: #e7e5e4; } .ls-k.k12 { --k: #0f766e; --s: #b9f3e6; } .ls-k.k13 { --k: #9f1239; --s: #ffe0e4; } .ls-k.k14 { --k: #334155; --s: #dbe2ea; } .ls-k.k15 { --k: #0369a1; --s: #d3ecfb; } .ls-k.k16 { --k: #a21caf; --s: #fae0fd; } .ls-k.k17 { --k: #5b21b6; --s: #e4dbff; }
 .ls-tiles[hidden] { display: none; } a.ls-tile[aria-current] { background: var(--k); color: #fff; border-color: #fff; } a.ls-tile[aria-current] b { background: #fff; }
 .ls-tile[aria-pressed="true"] { background: var(--k); color: #fff; border-color: #fff; } .ls-tile[aria-pressed="true"] b { background: #fff; }
 .ls-tile.zero:not([aria-pressed="true"]) span { color: #64748b; }
@@ -5542,18 +5542,21 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   /* The tiles over Projects In Progress: what is still open in a project. A project with two works open is counted in both.
      A step is open while it is given to someone and not finished; a step nobody has yet counts only when it is the next one of its part. */
-  function workNames() { return ["Pending Sheet", "Pending Quotation", "Pending Job Creation", "Pending Work Order", "In Recce", "In Design"].concat(stages().map(function (x) { return "In " + x; }), ["In Quality Check", "In Delivery", "In Installation", "Pending Billing", "Pending Completion"]); }
-  var WCOL = { "Pending Sheet": "k15", "Pending Quotation": "k16", "Pending Job Creation": "k1", "Pending Work Order": "k14", "In Recce": "k3", "In Design": "k4", "In Printing": "k2", "In Laser": "k9", "In Fabrication": "k8", "In Cutting": "k10", "In Assembly": "k6", "In Quality Check": "k11", "In Delivery": "k12", "In Installation": "k7", "Pending Completion": "k5", "Pending Billing": "k13" };
+  function workNames() { return ["Pending Sheet", "Pending Quotation", "Assign Designer", "Pending Job Creation", "Pending Work Order", "In Recce", "In Design"].concat(stages().map(function (x) { return "In " + x; }), ["In Quality Check", "In Delivery", "In Installation", "Pending Billing", "Pending Completion"]); }
+  var WCOL = { "Pending Sheet": "k15", "Pending Quotation": "k16", "Assign Designer": "k17", "Pending Job Creation": "k1", "Pending Work Order": "k14", "In Recce": "k3", "In Design": "k4", "In Printing": "k2", "In Laser": "k9", "In Fabrication": "k8", "In Cutting": "k10", "In Assembly": "k6", "In Quality Check": "k11", "In Delivery": "k12", "In Installation": "k7", "Pending Completion": "k5", "Pending Billing": "k13" };
   function openSteps(j, v) {
     var order = stages(), next = true;
     return (v.steps || []).slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).filter(function (x) {
       var given = asgOf(j.id, v.lid, x).some(U.jobStagePending), free = avail(j, v, x) > 1e-6, on = given || (free && next); if (given || free) next = false; return on; });
   }
+  // Nobody has a design of this project or of its lead yet, and no job is made. A project that needs no design leaves the tile with its first job.
+  function noDesigner(p) { return p.status === "In Progress" && !p.order_canceled && !hasLiveJob(p) && !onlyCharges(p) && !ofProject("designs", p).some(function (d) { return d.status !== "Canceled" && !(n(d.count) > 0 && n((d.done || {}).cancel) >= n(d.count)); }); }
   function openWork(p) {
     var s = [], add = function (x) { if (s.indexOf(x) === -1) s.push(x); }, check = false, deliver = false;
     var work = function (c) { return U.by(c, "project_id", p.id).filter(function (x) { return x.project_id === p.id; }).concat(p.lead_id ? U.by(c, "lead_id", p.lead_id).filter(function (x) { return x.lead_id === p.lead_id && !x.project_id; }) : []); };
     if (sheetPending(p)) add("Pending Sheet");
     if (needQuote(p)) add("Pending Quotation");
+    if (noDesigner(p)) add("Assign Designer");
     if (pendJob(p)) add("Pending Job Creation");
     if (work("recce").some(U.recceInProgress)) add("In Recce");
     if (work("designs").some(function (d) { return U.designInProgress(d) || (d.approval_required && U.designPendingApproval(d)); })) add("In Design");
@@ -5679,7 +5682,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("wk-go", function (k) { var a = String(k).split("|"); P.st[a[0]] = { xp: a[1] }; U.go(a[0]); }); // a list, for one project only
   var TACT = {
     "Pending Sheet": function (p) { return U.btn("p-sheet", p.id, "Update Sheet", true) + '<button type="button" class="mv-btn ghost sm" data-ops="project-sheet" data-id="' + esc(p.id) + '">Sheet PDF</button>'; },
-    "Pending Quotation": quoteActs, "Pending Billing": billActs, "Pending Completion": function (p) { return U.btn("p-complete", p.id, "Complete Project", true); }
+    "Pending Quotation": quoteActs, "Assign Designer": function (p) { return may("design", "add") ? U.btn("p-design", p.id, "Assign Designer", true) : ""; }, "Pending Billing": billActs, "Pending Completion": function (p) { return U.btn("p-complete", p.id, "Complete Project", true); }
   };
   function workTiles(rows) {
     var cur = U.st().work || "", c = {}, extra = ["k11", "k14"], x = 0; rows.forEach(function (p) { workOf(p).forEach(function (w) { c[w] = (c[w] || 0) + 1; }); });
