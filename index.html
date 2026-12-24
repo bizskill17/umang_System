@@ -921,6 +921,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ls-tile i { font-style: normal; display: block; } .ls-tile span { min-height: 3.45em; display: flex; flex-direction: column; justify-content: center; }
 .ls-tiles.tight { gap: 5px; } .tight .ls-tile { gap: 5px; padding: 3px 7px 3px 4px; border-radius: 10px; } .tight .ls-tile b { min-width: 22px; height: 24px; padding: 0 4px; font-size: 13px; border-radius: 7px; } .tight .ls-tile span { font-size: 12px; letter-spacing: -.01em; }
 .ls-tiles.tighter { gap: 4px; } .tighter .ls-tile { gap: 4px; padding: 3px 4px 3px 3px; border-width: 1px; } .tighter .ls-tile b { min-width: 20px; height: 22px; padding: 0 3px; font-size: 12px; } .tighter .ls-tile span { font-size: 11px; letter-spacing: -.02em; }
+.ls-tiles.tightest { gap: 3px; } .tightest .ls-tile { gap: 3px; padding: 3px 3px 3px 2px; } .tightest .ls-tile b { min-width: 17px; padding: 0 2px; font-size: 11.5px; } .tightest .ls-tile span { letter-spacing: -.03em; }
 .ls-k.k1 { --k: #1d4ed8; --s: #dbeafe; } .ls-k.k2 { --k: #0e7490; --s: #cffafe; } .ls-k.k3 { --k: #9a3412; --s: #ffdcb8; } .ls-k.k4 { --k: #7e22ce; --s: #f0ddff; } .ls-k.k5 { --k: #166534; --s: #d3f5dc; } .ls-k.k6 { --k: #3f3f8f; --s: #dfe0fb; } .ls-k.k7 { --k: #be185d; --s: #fcdcec; } .ls-k.k8 { --k: #854d0e; --s: #fdf0a6; } .ls-k.k9 { --k: #b91c1c; --s: #fedada; } .ls-k.k10 { --k: #3f6212; --s: #e2f3ae; }
 .pill.ls-k { background: var(--s); color: var(--k); border-color: transparent; } .pill.ls-k .late { color: #b91c1c; }
 .ls-tile:hover { transform: translateY(-1px); box-shadow: 0 8px 16px -10px rgba(15, 23, 42, .7); } .ls-tile:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -1471,13 +1472,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var IN_ALIAS = { "add-proforma": ["add"], "pending-tally": ["add"], "pending-charges": ["pending-billing", "add"], "proforma-not-sent": ["add", "not-sent"], "proforma-master": ["invoice-master", "add"], "opening-add": ["opening-balances"], "credit-notes": ["invoice-master", "add"], "credit-note-add": ["credit-notes", "invoice-master", "add"] };
   ["add-receipt", "advance-asked", "client-advances", "tds-pending", "client-ledger", "receipt-master"].forEach(function (k) { IN_ALIAS[k] = ["not-yet-paid", "partly-paid", "follow-up-again"]; });
   window.UmangMenus = MENUS;
-  /* Stage tiles: the repeated word Pending is left out and each word stands on its own line, so a tile is as wide as its longest word and all tiles have the height of three words. When the row does not fit the screen, the tiles get slimmer in two steps. */
+  /* Stage tiles: the repeated word Pending is left out and each word stands on its own line, so a tile is as wide as its longest word and all tiles have the height of three words. When the row does not fit the screen, the tiles get slimmer in three steps. */
   window.UmangTileName = function (n) { return n.replace(/^Pending /, "").split(" ").map(function (w) { return "<i>" + w + "</i>"; }).join(" "); };
   function fitTiles() {
     document.querySelectorAll(".ls-tiles").forEach(function (el) {
       var a = el.firstElementChild, b = el.lastElementChild, over = function () { return b.offsetTop > a.offsetTop + 8; };
-      el.classList.remove("tight", "tighter"); if (!a || !el.offsetWidth) return;
-      if (over()) { el.classList.add("tight"); if (over()) { el.classList.add("tighter"); if (over()) el.classList.remove("tighter"); } }
+      el.classList.remove("tight", "tighter", "tightest"); if (!a || !el.offsetWidth) return;
+      if (over()) { el.classList.add("tight"); if (over()) { el.classList.add("tighter"); if (over()) { el.classList.add("tightest"); if (over()) el.classList.remove("tighter", "tightest"); } } }
     });
   }
   ["leads-live", "task-tiles", "mod-live"].forEach(function (id) { var el = document.getElementById(id); if (el) new MutationObserver(fitTiles).observe(el, { childList: true, attributes: true, attributeFilter: ["hidden"] }); });
@@ -5522,15 +5523,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   /* The tiles over Projects In Progress: what is still open in a project. A project with two works open is counted in both.
      A step is open while it is given to someone and not finished; a step nobody has yet counts only when it is the next one of its part. */
-  function workNames() { return ["Pending Job Creation", "In Recce", "In Design"].concat(stages().map(function (x) { return "In " + x; }), ["In Delivery", "In Installation", "Pending Completion", "Pending Billing"]); }
-  var WCOL = { "Pending Job Creation": "k1", "In Recce": "k3", "In Design": "k4", "In Printing": "k2", "In Laser": "k9", "In Fabrication": "k8", "In Cutting": "k10", "In Assembly": "k6", "In Delivery": "k12", "In Installation": "k7", "Pending Completion": "k5", "Pending Billing": "k13" };
+  function workNames() { return ["Pending Job Creation", "In Recce", "In Design"].concat(stages().map(function (x) { return "In " + x; }), ["In Quality Check", "In Delivery", "In Installation", "Pending Billing", "Pending Completion"]); }
+  var WCOL = { "Pending Job Creation": "k1", "In Recce": "k3", "In Design": "k4", "In Printing": "k2", "In Laser": "k9", "In Fabrication": "k8", "In Cutting": "k10", "In Assembly": "k6", "In Quality Check": "k11", "In Delivery": "k12", "In Installation": "k7", "Pending Completion": "k5", "Pending Billing": "k13" };
   function openSteps(j, v) {
     var order = stages(), next = true;
     return (v.steps || []).slice().sort(function (a, b) { return order.indexOf(a) - order.indexOf(b); }).filter(function (x) {
       var given = asgOf(j.id, v.lid, x).some(U.jobStagePending), free = avail(j, v, x) > 1e-6, on = given || (free && next); if (given || free) next = false; return on; });
   }
   function openWork(p) {
-    var s = [], add = function (x) { if (s.indexOf(x) === -1) s.push(x); }, check = false, deliver = false, steps = 0;
+    var s = [], add = function (x) { if (s.indexOf(x) === -1) s.push(x); }, check = false, deliver = false;
     var work = function (c) { return U.by(c, "project_id", p.id).filter(function (x) { return x.project_id === p.id; }).concat(p.lead_id ? U.by(c, "lead_id", p.lead_id).filter(function (x) { return x.lead_id === p.lead_id && !x.project_id; }) : []); };
     if (pendJob(p)) add("Pending Job Creation");
     if (work("recce").some(U.recceInProgress)) add("In Recce");
@@ -5539,14 +5540,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (j.project_id !== p.id || j.status === "Canceled") return;
       (j.items || []).forEach(function (it) {
         if (it.cancel) return;
-        if (j.status !== "Completed") partsOf(it).map(function (x) { return partView(it, x); }).concat(multi(it) ? [asmView(it)] : []).forEach(function (v) { openSteps(j, v).forEach(function (x) { steps++; add("In " + x); }); });
+        if (j.status !== "Completed") partsOf(it).map(function (x) { return partView(it, x); }).concat(multi(it) ? [asmView(it)] : []).forEach(function (v) { openSteps(j, v).forEach(function (x) { add("In " + x); }); });
         if (qcPendingItem(j, it)) check = true; if (deliverable(j, it) > 1e-6) deliver = true;
       });
     });
+    if (check) add("In Quality Check");
     if (deliver) add("In Delivery");
     if (U.INS && U.INS.left(p.id)) add("In Installation");
-    // Every step of every job is done and the job waits for its quality check.
-    if (check && !steps) add("Pending Completion");
     if (U.BILL && U.by("dispatches", "project_id", p.id).length && U.BILL.toBill(p.id) > 0) add("Pending Billing"); // only delivered goods are billed, so nothing is worked out before the first delivery
     // Nothing else is open: either the bill is not finished (charges, or not yet posted in Tally), or only Complete Project is left.
     if (!s.length && !needQuote(p)) add((U.BILL && U.BILL.unposted(p.id) > 0) || (U.SR && U.SR.notesOpen(p.id)) ? "Pending Billing" : "Pending Completion");
@@ -5559,7 +5559,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var w = OW.map.get(p.id); if (!w) OW.map.set(p.id, w = openWork(p)); return w;
   }
   function workTiles(rows) {
-    var cur = U.st().work || "", c = {}, extra = ["k11", "k14"], x = 0; rows.forEach(function (p) { workOf(p).forEach(function (w) { c[w] = (c[w] || 0) + 1; }); });
+    var cur = U.st().work || "", c = {}, extra = ["k14", "k11"], x = 0; rows.forEach(function (p) { workOf(p).forEach(function (w) { c[w] = (c[w] || 0) + 1; }); });
     return '<div class="ls-tiles" role="group" aria-label="Projects by pending work">' + [""].concat(workNames()).map(function (w) { return { w: w, n: w ? c[w] || 0 : rows.length, k: w ? WCOL[w] || extra[x++ % 2] : "all" }; }).filter(function (t) { return !t.w || t.n || cur === t.w; }).map(function (t) {
       return '<button type="button" class="ls-tile ls-k ' + t.k + (t.n ? "" : " zero") + '" data-a="pw-tile" data-id="' + esc(t.w) + '" aria-pressed="' + (cur === t.w) + '"><b>' + t.n + "</b><span>" + (t.w || "All Projects").split(" ").map(function (y) { return "<i>" + esc(y) + "</i>"; }).join(" ") + "</span></button>"; }).join("") + '</div><input type="hidden" data-f="work" value="' + esc(cur) + '">'; // the pager goes back to page 1 when this changes
   }

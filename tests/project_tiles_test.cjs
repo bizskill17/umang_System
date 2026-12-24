@@ -38,7 +38,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
   await P('approve');await a('designs','d2',{no:'DSN-2',project_id:'approve',date:D,due:N,customer_id:'c1',count:2,done:{completed:2},designer:'u1',approval_required:true,status:'In Progress'});
   await P('done',{status:'Completed',completion:{date:D,by:'u1'}});await P('gone',{status:'Canceled'});
  });await page.waitForTimeout(700);
- const J='Pending Job Creation',WANT={noquote:[],nojob:[J],half:[J,'In Printing'],newjob:['In Printing'],printing:['In Printing'],two:['In Printing','In Fabrication'],laser:['In Laser'],cutting:['In Cutting'],assembly:['In Assembly'],check:['Pending Completion'],mixed:['In Printing'],deliver:['In Delivery'],partly:['In Delivery','Pending Billing'],install:['In Installation'],bill:['Pending Billing'],tally:['Pending Billing'],ready:['Pending Completion'],charge:['Pending Billing'],recce:['In Recce','In Printing'],leadrecce:[J,'In Recce'],design:[J,'In Design'],approve:[J,'In Design']};
+ const J='Pending Job Creation',WANT={noquote:[],nojob:[J],half:[J,'In Printing'],newjob:['In Printing'],printing:['In Printing'],two:['In Printing','In Fabrication'],laser:['In Laser'],cutting:['In Cutting','In Quality Check'],assembly:['In Assembly'],check:['In Quality Check'],mixed:['In Printing','In Quality Check'],deliver:['In Delivery'],partly:['In Delivery','Pending Billing'],install:['In Installation'],bill:['Pending Billing'],tally:['Pending Billing'],ready:['Pending Completion'],charge:['Pending Billing'],recce:['In Recce','In Printing'],leadrecce:[J,'In Recce'],design:[J,'In Design'],approve:[J,'In Design']};
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(500);};
  const tiles=()=>page.evaluate(()=>[...document.querySelectorAll('#mod-live .ls-tile')].map(t=>[t.querySelector('span').innerText.replace(/\s+/g,' ').trim(),+t.querySelector('b').textContent,t.getAttribute('aria-pressed')]));
  const list=()=>page.evaluate(()=>[...document.querySelectorAll('#mod-live tbody tr')].map(r=>(r.querySelector('[data-a="p-view"]')||{}).textContent).filter(Boolean).map(x=>x.toLowerCase()).sort());
@@ -48,16 +48,17 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  assert.deepEqual(await list(),Object.keys(WANT).sort());
  const got=await page.evaluate(ids=>Object.fromEntries(ids.map(id=>[id,U.PJ.workOf(U.get('projects',id))])),Object.keys(WANT));assert.deepEqual(got,WANT);
  // the tiles: name, count, order; nothing with zero
- const names=[J,'In Recce','In Design','In Printing','In Laser','In Fabrication','In Cutting','In Assembly','In Delivery','In Installation','Pending Completion','Pending Billing'],count=w=>Object.values(WANT).filter(l=>l.includes(w)).length;
+ const names=[J,'In Recce','In Design','In Printing','In Laser','In Fabrication','In Cutting','In Assembly','In Quality Check','In Delivery','In Installation','Pending Billing','Pending Completion'],count=w=>Object.values(WANT).filter(l=>l.includes(w)).length;
  assert.deepEqual(await tiles(),[['All Projects',Object.keys(WANT).length,'true'],...names.map(w=>[w,count(w),'false'])]);
  const lines=await page.evaluate(()=>new Set([...document.querySelectorAll('#mod-live .ls-tile')].map(t=>t.offsetTop)).size);if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-all.png'});assert.equal(lines,1,'all the tiles stand in one line on a laptop');
  // a click filters the list, a second click or All Projects shows all
  for(const w of names){await tile(w);assert.deepEqual(await list(),Object.keys(WANT).filter(k=>WANT[k].includes(w)).sort(),w);assert.deepEqual((await tiles()).filter(t=>t[2]==='true').map(t=>t[0]),[w]);if(w==='In Printing'&&process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/pt-printing.png'});}
- await tile('Pending Billing');assert.equal((await list()).length,Object.keys(WANT).length);await tile('In Printing');await tile('');assert.equal((await list()).length,Object.keys(WANT).length);
+ await tile(names[names.length-1]);assert.equal((await list()).length,Object.keys(WANT).length);await tile('In Printing');await tile('');assert.equal((await list()).length,Object.keys(WANT).length);
  // the counts follow the search
  await page.fill('#mod-live input[type=search]','Zebra');await page.waitForTimeout(500);assert.deepEqual((await tiles()).map(t=>t.slice(0,2)),[['All Projects',1],['In Printing',1]]);await page.fill('#mod-live input[type=search]','');await page.waitForTimeout(400);
  // the menu shows the same number
  assert.equal(await page.evaluate(()=>{const a=document.querySelector('a.nav-item[href="#projects.in-progress"] .nav-count');return a&&+a.textContent;}),Object.keys(WANT).length);
+ assert.deepEqual(await page.evaluate(()=>[...new Set(U.PJ.jobItemsFlat(r=>U.PJ.qcPendingItem(r.j,r.it)).map(r=>r.p.id))].sort()),Object.keys(WANT).filter(k=>WANT[k].includes('In Quality Check')).sort(),'same as Quality Check Due');
  // work saved now moves the project at once: printing finished, laser given
  await page.evaluate(async()=>{const g=U.rows('job_assign').find(x=>x.job_id==='jprinting');await U.upd('job_assign',g.id,{completed:10,closed:true});await U.db.collection('job_assign').doc('gx').set({job_id:'jprinting',lid:'L1',stage:'Laser',qty:10,date:'2026-12-20',completed:0,closed:false,log:[],machine_id:'mc'});});await page.waitForTimeout(400);
  assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','printing'))),['In Laser']);assert.equal((await tiles()).find(t=>t[0]==='In Laser')[1],2);
