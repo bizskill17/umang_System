@@ -133,7 +133,7 @@
     var all=allRows||rows,main=!U._tblDone;if(U._inPage&&U._ownF){var st=U.st();rows=U.pickRows(rows);if(allRows)all=U.pickRows(allRows);else all=rows;if((st.xc||st.xp)&&main)U._ownN=rows.length;}
     U._picked=true;var h=table(cols,rows,rowCls,empty);U._picked=false;if(U._ownN!=null){U._onlyN=U._onlyN==null?U._ownN:U._onlyN;U._ownN=null;}
     var id=String(++exportSeq), filtered=U.onlyRows(all);
-    var keep=cols.map(function(c,i){return /action/i.test(plain(c[0]))||c[2]==='act'? -1:i;}).filter(function(i){return i>=0;});
+    var keep=cols.map(function(c,i){return /action/i.test(plain(c[0]))||c[2]==='act'||c[2]==='pick'? -1:i;}).filter(function(i){return i>=0;});
     exports.set(id,{cols:cols,rows:filtered,keep:keep});if(exports.size>120)exports.delete(exports.keys().next().value);
     return '<div class="ops-table" data-export="'+id+'">'+U.excelButton(id)+h+'</div>';
   };
@@ -257,7 +257,7 @@
       c.text('Sl. No : '+(j.no||''),X,{size:10});c.text('Date : '+U.dmy(j.date),X+TW,{size:10,bold:1,right:1});c.y-=24;
       var info=function(rows){rows.forEach(function(r){var lw=c.B.widthOfTextAtSize(r[0],10);c.text(r[0],X,{size:10,bold:1});c.wrap(': '+(r[1]||''),c.F,10,TW-90).forEach(function(ln,k){c.text(ln,X+Math.max(lw+4,82),{size:10,y:c.y});c.y-=12.5;});});};
       info([['Project Owner',U.user(p.owner)],['Project Controller',U.user(p.controller)]]);c.y-=8;
-      info([['Designer',U.user(j.designer)],['Party Name',U.nm('customers',j.customer_id||p.customer_id)],['Project No',p.no],['Address',cu.address]]);c.y-=12;
+      info([['Designer',U.jobDesigner(j)],['Party Name',U.nm('customers',j.customer_id||p.customer_id)],['Project No',p.no],['Address',cu.address]]);c.y-=12;
       var cols=[['Sl No.',0.07],['Particulars',0.22],['Specification',0.21],['Location',0.13],['Qty',0.08],['Sqft/Nos',0.1],['Steps',0.19]].map(function(x){return{t:x[0],w:TW*x[1]};});
       function row(vals,o){o=o||{};var ls=vals.map(function(v,i){return c.wrap(v==null?'':String(v),o.bold?c.B:c.F,S,cols[i].w-2*PAD);}),h=Math.max.apply(null,ls.map(function(l){return l.length;}))*S*1.35+2*PAD;
         c.need(h);var top=c.y,x=X;ls.forEach(function(l,i){c.box(x,top-h,cols[i].w,h,0.7,o.fill);var yy=top-PAD-S;l.forEach(function(ln){c.text(ln,x+PAD,{y:yy,size:S,bold:o.bold});yy-=S*1.35;});x+=cols[i].w;});c.y=top-h;}
@@ -316,7 +316,7 @@
   Object.keys(dashboardConfig).forEach(function(slug){U.page(slug+'.dashboard',function(){
     var cfg=dashboardConfig[slug];if(!U.base(['leads','recce','designs','quotations','projects','jobs','job_assign','qc','dispatches',U.m('lead-sources')]))return U.loading;
     var st=U.st(),all=U.rows(cfg.coll).filter(function(r){return(!st.who||r[cfg.owner]===st.who||r.assigned_to===st.who||r.controller===st.who)&&(!st.status||r.status===st.status)&&U.match(st,[r.no,r.lead_no,U.nm('customers',r.customer_id),r.remarks].join(' '),r.date||r.assigned_date||(r.createdAt||'').slice(0,10));}),open=all.filter(active),late=open.filter(function(r){return daysLate(cfg.due(r))>0;}),tiles=[['Total Records',all.length,cfg.route,all],['Open',open.length,cfg.route,open],['Overdue',late.length,cfg.route,late],['Completed / Successful',all.filter(function(r){return r.status==='Completed'||r.status==='Approved';}).length,cfg.route,all.filter(function(r){return r.status==='Completed'||r.status==='Approved';})]];
-    if(slug==='projects'){var noJobs=open.filter(U.PJ.pendJob);var noQ=open.filter(U.PJ.needQuote);tiles.push(['Projects Pending Quotation',noQ.length,'pending-quotation',noQ],['Pending Job Creation',noJobs.length,'pending-jobs',noJobs],['Projects In Progress',open.filter(U.PJ.working).length,'in-progress'],['Pending Create Project',U.PJ.approvedFree().length,'pending-create']);}
+    if(slug==='projects'){var noJobs=open.filter(U.PJ.jobWait);var noQ=open.filter(U.PJ.needQuote);tiles.push(['Projects Pending Quotation',noQ.length,'pending-quotation',noQ],['Pending Job Creation',noJobs.length,'pending-jobs',noJobs],['Projects In Progress',open.filter(U.PJ.working).length,'in-progress'],['Pending Create Project',U.PJ.approvedFree().length,'pending-create']);}
     if(slug==='projects'){
       var ids=new Set(all.map(function(p){return p.id;})),jobs=U.rows('jobs').filter(function(j){return ids.has(j.project_id)&&j.status!=='Canceled';}),ready=0;
       jobs.forEach(function(j){(j.items||[]).forEach(function(it){var passed=U.by('qc','job_id',j.id).filter(function(q){return q.job_id===j.id&&q.lid===it.lid;}).reduce(function(t,q){return t+n(q.passed);},0),sent=0;U.rows('dispatches').forEach(function(d){(d.items||[]).forEach(function(i){if(i.job_id===j.id&&i.lid===it.lid)sent+=n(i.qty);});});if(passed>sent)ready++;});});
@@ -325,7 +325,7 @@
     if(slug==='quotations'){var pending=all.filter(function(q){return U.PJ.approvedFree().some(function(x){return x.id===q.id;});}),approved=all.filter(function(q){return q.status==='Approved';});tiles.push(['Pending Create Project',pending.length,'pending-create',pending],['Pipeline Value',U.inr(open.reduce(function(t,q){return t+n(q.total);},0))||'₹0','master',open],['Success Rate',all.length?Math.round(approved.length/all.length*100)+'%':'0%','master',approved]);}
     if(slug==='leads'){var quotes=U.rows('quotations'),converted=all.filter(function(l){return quotes.some(function(q){return q.lead_id===l.id&&q.status==='Approved';});}),unassigned=open.filter(function(l){return!l.assigned_to;});tiles.push(['Unassigned',unassigned.length,'pending-assignee',unassigned],['Conversion Rate',all.length?Math.round(converted.length/all.length*100)+'%':'0%','master',converted],['No Follow-up Recorded',open.filter(function(l){return!l.last_fu;}).length,'master',open.filter(function(l){return!l.last_fu;})]);}
     if(slug==='recce')tiles.push(['Pending PPT',all.filter(function(r){return r.ppt_by&&!r.ppt;}).length,'pending-ppt']);
-    if(slug==='design')tiles.push(['Pending Approval',all.filter(function(d){return d.approval_required&&n((d.done||{}).completed)>n((d.done||{}).approved);}).length,'client-approval']);
+    if(slug==='design')tiles.push(['Pending Approval',all.filter(function(d){return n((d.done||{}).completed)>n((d.done||{}).approved);}).length,'client-approval']);
     var statusOpts=Array.from(new Set(U.rows(cfg.coll).map(function(r){return r.status;}).filter(Boolean))).sort().map(function(x){return{id:x,name:x};});
     var html=U.bar(st,[{k:'who',label:'Employee',first:'All employees',opts:U.mact('users')},{k:'status',label:'Status',first:'All statuses',opts:statusOpts}],true)+'<p class="mf-hint">Date filters use record creation dates. Overdue uses the next follow-up or target date. Click a figure to inspect its records.</p>'+U.kpis(slug,tiles);
     var stages={};all.forEach(function(r){var key=r.status||'Unspecified',group=stages[key]||(stages[key]={status:key,count:0,value:0,units:0});group.count++;group.value+=n(r.total||r.estimate);group.units+=n(r.count||r.units);});

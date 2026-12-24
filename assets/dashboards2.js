@@ -126,7 +126,7 @@ var DS=[{k:'design',name:'Designs to make',note:'Designer · by due date',route:
 var DBY=by(DS);
 function dd(d){return d.done||{};}
 function dPend(d){return Math.max(0,n(d.count)-n(dd(d).completed)-n(dd(d).cancel));}
-function dApp(d){return d.approval_required?Math.max(0,n(dd(d).completed)-n(dd(d).approved)):0;}
+function dApp(d){return Math.max(0,n(dd(d).completed)-n(dd(d).approved));}
 DK.define('design',{title:'Design Dashboard',eyebrow:'Design · assign → design → client approval',subline:'overdue means past the design due date',
  need:['designs','design_updates','leads','projects',U.m('vendors')],
  targets:[{k:'approval',name:'Client approval after the design is made',note:'Follow-up',def:3}],

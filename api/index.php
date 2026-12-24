@@ -344,9 +344,16 @@ function permittedWrite(string $path): bool {
     ];
     if ($path === 'projects' && (in_array('leads.pending-create-project', $allowed, true) || in_array('quotations.pending-create', $allowed, true))) return true;
     if ($path === 'counters') return count($allowed) > 0;
+    if ($path === 'jobs' && in_array('design.pending-jobs', $allowed, true)) return true; // the designer makes the job of the approved designs; see designJobsOnly
     $root = explode('/', $path)[0];
     foreach ($modules[$root] ?? [] as $module) foreach ($allowed as $view) if (str_starts_with($view, $module . '.')) return true;
     return false;
+}
+// Makes jobs only in Approved Designs Pending Job Creation, and has no screen of Projects: may add a job for approved designs and link designs to a job, nothing else on jobs.
+function designJobsOnly(): bool {
+    global $user; $a = $user['allowed_views'] ?? null; if (!empty($user['owner']) || !is_array($a)) return false;
+    foreach ($a as $v) if (str_starts_with((string)$v, 'projects.')) return false;
+    return true;
 }
 $privateStorage = dirname(__DIR__, 2) . '/config/umang-uploads';
 if ($action === 'upload') {
@@ -585,7 +592,10 @@ if (!permittedWrite($path)) reject('You do not have permission to save here. Con
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 // An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }
-if (is_array($input['data'] ?? null)) unset($input['data']['_p']);
+// A quotation that was sent without its prices is never saved by that person: the prices would be lost.
+if (partUser() && $path === 'quotations' && $action !== 'acquire' && !empty((partFind($path, $id) ?? [])['_np'])) reject('This quotation is not in your part. Contact the administrator.', 403);
+if ($path === 'jobs' && in_array($action, ['set','update','delete'], true) && designJobsOnly() && document($path, $id) !== null && ($action !== 'update' || array_diff(array_keys((array)($input['data'] ?? [])), ['design_lines','designer','updatedAt']))) reject('You can only link approved designs to this job.', 403);
+if (is_array($input['data'] ?? null)) unset($input['data']['_p'], $input['data']['_np']);
 if ($action === 'acquire') {
     if ($path !== 'counters') reject('Only counters support leases.');
     $holder = hash('sha256', session_id() . ':' . (string)($input['holder'] ?? ''));
@@ -664,6 +674,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
+    if ($path === 'jobs') checkDesignLines($id, $body, $old);
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !document('masters/items/rows', $id)) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'jobs' && !$old && empty($body['rework']) && empty($body['quotation_id']) && ($body['status'] ?? '') !== 'Canceled') businessError('This project has no approved quotation yet. A job can be made after its quotation is approved.');
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
@@ -692,6 +703,25 @@ function checkInstallation(string $id, array $b, ?array $old): void {
     foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='installations' AND body LIKE ?", ['%"' . $b['dispatch_id'] . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) { $o = json_decode($r['body'], true); if ($r['id'] !== $id && ($o['dispatch_id'] ?? '') === $b['dispatch_id'] && $o['job_id'] === $b['job_id'] && $o['lid'] === $b['lid']) $use += !empty($o['closed']) ? (float)$o['done'] : (float)$o['qty']; }
     if ($use > $max + 1e-6) businessError('Only ' . $max . ' of this item is on the challan for installation.');
     if ((trim((string)($b['vendor_id'] ?? '')) === '') === (trim((string)($b['assignee'] ?? '')) === '')) businessError('Choose a person or a vendor.');
+}
+/* The approved designs a job is made for. A line is one approval of the client (design_updates, kind "approval"), of a design of this project or of its lead.
+   It stands in one live job only; canceling the job frees it. The job has the designer of its first line, whatever the form sent. */
+function checkDesignLines(string $id, array &$body, ?array $old): void {
+    if (!isset($body['design_lines'])) { if (!$old && designJobsOnly()) businessError('Tick the approved designs for this job.'); return; }
+    $l = array_values(array_unique(array_filter((array)$body['design_lines'], 'is_string'))); $was = (array)($old['design_lines'] ?? []); $body['design_lines'] = $l;
+    if (!$l) { if (!$old && designJobsOnly()) businessError('Tick the approved designs for this job.'); return; }
+    if (($body['status'] ?? '') === 'Canceled') return;
+    if (!empty($body['rework'])) businessError('A free rework job is not made from approved designs.');
+    $new = array_values(array_diff($l, $was)); $pid = (string)($body['project_id'] ?? ''); $lead = (string)((document('projects', $pid) ?? [])['lead_id'] ?? '');
+    foreach ($new as $x) {
+        $u = document('design_updates', $x, true); $d = $u ? document('designs', (string)($u['design_id'] ?? '')) : null; // locked, so two people can't take the same line
+        if (!$d || ($u['kind'] ?? '') !== 'approval' || !((float)($u['approved'] ?? 0) > 0)) businessError('Only designs approved by the client can be put in a job.');
+        if (($d['project_id'] ?? '') !== $pid && !(empty($d['project_id']) && $lead !== '' && ($d['lead_id'] ?? '') === $lead)) businessError('These approved designs belong to another project.');
+    }
+    if ($new) foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='jobs' AND id<>? AND (" . implode(' OR ', array_fill(0, count($new), 'body LIKE ?')) . ')', array_merge([$id], array_map(fn($x) => '%"' . $x . '"%', $new)))->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $j = json_decode($r['body'], true); if (($j['status'] ?? '') !== 'Canceled' && array_intersect($new, (array)($j['design_lines'] ?? []))) businessError('These approved designs are already in Job ' . ($j['no'] ?? '') . '. Refresh the page.');
+    }
+    $first = document('design_updates', $l[0]); $d = $first ? document('designs', (string)($first['design_id'] ?? '')) : null; if ($d) $body['designer'] = (string)($d['designer'] ?? '');
 }
 function stepSlug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(trim($s))), '-'); }
 // The parts of a job item: own numbers, quantity = quantity in one piece x job quantity, and at least one step each.

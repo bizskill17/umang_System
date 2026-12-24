@@ -138,7 +138,7 @@ jobs:
           - parts job_types project_sheet
           - returns receipts list_tools requisition pending_quotation employee
           - operations proforma date_time project_tiles tile_tasks
-          - quotation_revise mobile migration_ui pager spinner
+          - quotation_revise mobile migration_ui pager spinner design_jobs design_rights
     steps:
       - uses: actions/checkout@v4
         with:
