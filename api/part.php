@@ -38,7 +38,8 @@ function partScope(): array {
     foreach ($D['leads'] as $id => $b) if (empty($b['entered_by']) && ($b['rec_by'] ?? '') === $me) $set('leads', (string)$id, 0);
     // 2. What belongs to their own leads and projects
     foreach ($D['projects'] as $id => $b) { if ($at('leads', $b['lead_id'] ?? '', 0)) $set('projects', (string)$id, 1); if ($at('projects', (string)$id, 0) && !empty($b['quotation_id'])) $set('quotations', (string)$b['quotation_id'], 1); }
-    foreach (['quotations','recce','designs','complaints'] as $p) foreach ($D[$p] as $id => $b) if ($at('leads', $b['lead_id'] ?? '', 0) || $at('projects', $b['project_id'] ?? '', 0)) $set($p, (string)$id, 1);
+    // Recce and design of their own lead or project are their own too: they show in the Recce and Design pages (owner's rule, 24/12/2026).
+    foreach (['quotations','recce','designs','complaints'] as $p) foreach ($D[$p] as $id => $b) if ($at('leads', $b['lead_id'] ?? '', 0) || $at('projects', $b['project_id'] ?? '', 0)) $set($p, (string)$id, in_array($p, ['recce','designs'], true) ? 0 : 1);
     // A designer opens the recce PPT of the same lead or project.
     $forL = $forP = []; foreach ($D['designs'] as $id => $b) if ($at('designs', (string)$id, 0)) { if (!empty($b['project_id'])) $forP[$b['project_id']] = 1; elseif (!empty($b['lead_id'])) $forL[$b['lead_id']] = 1; }
     foreach ($D['recce'] as $id => $b) if (!empty($b['ppt']) && (!empty($b['project_id']) ? isset($forP[$b['project_id']]) : isset($forL[$b['lead_id'] ?? '']))) $set('recce', (string)$id, 1);

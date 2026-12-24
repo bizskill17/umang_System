@@ -51,7 +51,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const shot=async n=>{if(process.env.SHOT)await E.screenshot({path:process.env.SHOT+'/'+n+'.png'});};
  const see=async(r,yes,no)=>{const t=await at(E,r);for(const x of yes)assert(t.includes(x),r+' must show '+x+'\n'+t.slice(0,900));for(const x of no)assert(!t.includes(x),r+' must not show '+x+'\n'+t.slice(0,900));return t;};
  await see('leads.in-progress',['26-27/11'],['26-27/12','26-27/13','26-27/14','26-27/1\n']);await shot('emp-leads');
- await see('recce.in-progress',['26-27/12','my site','vendor site'],['SECRET','under my lead']);assert.equal(await count('recce.in-progress'),'2');await shot('emp-recce');
+ await see('recce.in-progress',['26-27/12','my site','vendor site','under my lead'],['SECRET']);assert.equal(await count('recce.in-progress'),'3');await shot('emp-recce');
  await see('design.in-progress',['26-27/13','my design'],['SECRET']);assert.equal(await count('design.in-progress'),'1');
  await see('quotations.prepare',['26-27/12'],['26-27/13']);assert.equal(await count('quotations.prepare'),'1');await shot('emp-prepare');
  await see('quotations.master',['UM-3'],['UM-2','UM-4','UM-5']);
@@ -83,7 +83,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  // Any other role sees everything, as before; and a change of role works at the next refresh.
  const M=await open('m1@x.in');await at(M,'recce.in-progress');assert.equal(await M.evaluate(()=>U.rows('recce').length),4);assert.equal(await M.evaluate(()=>U.rows('recce').some(r=>r._p)),false);
  await page.evaluate(()=>U.upd(U.m('users'),'me',{role_id:'mgr'}));await at(E,'recce.in-progress');assert.equal(await E.evaluate(()=>U.rows('recce').length),4);
- await page.evaluate(()=>U.upd(U.m('users'),'me',{role_id:'emp'}));await at(E,'recce.in-progress');assert.equal(await E.evaluate(()=>U.onScreen('recce.in-progress',()=>U.rows('recce').length)),2);
+ await page.evaluate(()=>U.upd(U.m('users'),'me',{role_id:'emp'}));await at(E,'recce.in-progress');assert.equal(await E.evaluate(()=>U.onScreen('recce.in-progress',()=>U.rows('recce').length)),3);
  // View as: an Admin sees the app as the Employee, with their View Permissions, and can save nothing. Others don't get it.
  await page.evaluate(async V=>{await U.upd(U.m('users'),'me',{allowed_views:V});await U.db.collection(U.m('user-roles')).doc('adm').set({name:'Admin',status:'Active'});await U.upd(U.m('users'),'mg',{role_id:'adm',allowed_views:null});},VIEWS);
  const V=await open('m1@x.in');const home=async g=>{await g.evaluate(()=>{location.hash='';});await g.waitForTimeout(900);};await home(V);
