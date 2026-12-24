@@ -358,7 +358,8 @@ if ($action === 'upload') {
     $size = filesize($file['tmp_name']);
     if ($size > 20*1024*1024 || $size < 1) reject('Files can be up to 20 MB.', 413, 'too_large');
     $mime = (new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']);
-    if (!in_array($mime, ['application/pdf','image/jpeg','image/png','image/webp'], true)) reject('Use PDF, JPG, PNG or WebP.', 400, 'unsupported_type');
+    $mime = uploadType((string)$file['name'], (string)$mime);
+    if ($mime === '') reject('Use PDF, PPT, Excel, Word, CSV, text, a photo (JPG, PNG, WebP, HEIC), MP4 video or ZIP.', 400, 'unsupported_type');
     if (!is_dir($privateStorage) && !mkdir($privateStorage, 0700, true)) throw new RuntimeException('storage');
     $id = bin2hex(random_bytes(16));
     if (!move_uploaded_file($file['tmp_name'], $privateStorage . '/' . $id)) throw new RuntimeException('upload');
@@ -367,14 +368,33 @@ if ($action === 'upload') {
     catch (Throwable $e) { unlink($privateStorage . '/' . $id); throw $e; }
     reply(['id' => $id, 'contentType' => $mime]);
 }
+/* Office files, CSV, text, video and ZIP are accepted by their name only when their content is of that kind; web pages and programs never. */
+function uploadType(string $name, string $found): string {
+    if (in_array($found, ['application/pdf','image/jpeg','image/png','image/webp'], true)) return $found;
+    $ole = ['application/CDFV2','application/x-ole-storage','application/octet-stream'];
+    $ooxml = ['application/zip','application/octet-stream'];
+    $types = [
+        'ppt' => ['application/vnd.ms-powerpoint', $ole], 'pps' => ['application/vnd.ms-powerpoint', $ole],
+        'xls' => ['application/vnd.ms-excel', $ole], 'doc' => ['application/msword', $ole],
+        'pptx' => ['application/vnd.openxmlformats-officedocument.presentationml.presentation', $ooxml], 'ppsx' => ['application/vnd.openxmlformats-officedocument.presentationml.slideshow', $ooxml],
+        'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', $ooxml], 'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', $ooxml],
+        'csv' => ['text/csv', ['text/plain','text/csv','application/csv']], 'txt' => ['text/plain', ['text/plain']],
+        'zip' => ['application/zip', ['application/zip','application/x-zip-compressed']], 'mp4' => ['video/mp4', ['video/mp4']],
+        'heic' => ['image/heic', ['image/heic','image/heif','application/octet-stream']], 'heif' => ['image/heif', ['image/heic','image/heif','application/octet-stream']],
+    ];
+    $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION)); if (!isset($types[$ext])) return '';
+    [$type, $ok] = $types[$ext];
+    $family = ['ppt' => 'ms-powerpoint', 'pps' => 'ms-powerpoint', 'xls' => 'ms-excel', 'doc' => 'msword', 'pptx' => 'presentationml', 'ppsx' => 'presentationml', 'xlsx' => 'spreadsheetml', 'docx' => 'wordprocessingml'][$ext] ?? null;
+    return in_array($found, $ok, true) || ($family && str_contains($found, $family)) ? $type : '';
+}
 function mbSafeName(string $name): string { return substr(preg_replace('/[^\x20-\x7e]/', '_', basename($name)), 0, 240); }
 if ($action === 'blob') {
     $id = (string)($_GET['id'] ?? ''); if (!preg_match('/^[a-f0-9]{32}$/', $id)) reject('File not found.', 404);
     $file = query('SELECT * FROM umang_files WHERE id=?', [$id])->fetch(PDO::FETCH_ASSOC);
     if (!$file || !is_file($privateStorage . '/' . $id)) reject('File not found.', 404);
     header('Content-Type: ' . $file['mime']); header('Content-Length: ' . $file['size']);
-    header('Content-Disposition: inline; filename="' . addcslashes($file['name'], '"\\') . '"');
-    header("Content-Security-Policy: sandbox"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
+    header('Content-Disposition: ' . (preg_match('#^(application/pdf|image/(jpeg|png|webp)|video/mp4)$#', (string)$file['mime']) ? 'inline' : 'attachment') . '; filename="' . addcslashes($file['name'], '"\\') . '"');
+    header("Content-Security-Policy: sandbox"); header("X-Content-Type-Options: nosniff"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','part-names','materials','stores','delivery-modes','transporters','vehicles'];
 $collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'];

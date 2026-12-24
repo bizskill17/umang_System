@@ -102,6 +102,16 @@ def main():
                 put('quotations','q2',{'status':'Approved','customer_id':'c1'})
                 employee=Client(c.base);employee.login('Quotation Team',password)
                 employee.call('set',{'path':'projects','id':'p3','data':{'quotation_id':'q2','status':'In Progress'}})
+                # Recce documents: PPT, Excel, Word, CSV and ZIP are accepted when the content matches the name; web pages and programs are not.
+                import io, zipfile, urllib.request
+                def ooxml(kind):
+                    b=io.BytesIO();z=zipfile.ZipFile(b,'w');z.writestr('[Content_Types].xml','<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Override PartName="/%s" ContentType="x"/></Types>'%kind);z.writestr('_rels/.rels','<r/>');z.writestr(kind,'<x/>');z.close();return b.getvalue()
+                ole=bytes.fromhex('d0cf11e0a1b11ae1')+b'\0'*1024
+                for name,data,typ in [('site.pptx',ooxml('ppt/presentation.xml'),'presentationml'),('sizes.xlsx',ooxml('xl/workbook.xml'),'spreadsheetml'),('old.ppt',ole,'ms-powerpoint'),('old.xls',ole,'ms-excel'),('list.csv',b'a,b\n1,2\n','text/csv'),('photos.zip',ooxml('a.txt'),'application/zip')]:
+                    up=c.upload(data,name,'application/octet-stream');assert typ in up['contentType'],(name,up)
+                    req=urllib.request.Request(c.base+'?action=blob&id='+up['id']);resp=c.opener.open(req);assert 'attachment' in resp.headers['Content-Disposition'] and resp.headers['X-Content-Type-Options']=='nosniff',resp.headers
+                for name,data in [('evil.xlsx',b'<html><script>alert(1)</script></html>'),('run.ppt',b'MZ'+b'\0'*600),('page.html',b'<html></html>'),('x.svg',b'<svg xmlns="http://www.w3.org/2000/svg"/>')]:c.upload(data,name,'application/octet-stream',expected=400)
+                pdf=c.upload(b'%PDF-1.4\n%test\n','a.pdf');resp=c.opener.open(urllib.request.Request(c.base+'?action=blob&id='+pdf['id']));assert resp.headers['Content-Disposition'].startswith('inline')
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

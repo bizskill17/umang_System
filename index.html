@@ -4125,7 +4125,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "completed", label: "Completed", type: "number", min: 0, step: 1 }, { k: "denied", label: "Denied", type: "number", min: 0, step: 1 }, { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
-        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx", hint: "Link or document. Not needed if Completed is 0." },
+        { k: "ppt_doc", label: "PPT / Document", type: "file", accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "Link or document: PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB. Not needed if Completed is 0." },
         { k: "remarks", label: "Remarks", type: "textarea", hint: "Required if Completed is 0." }],
       validate: function (v) { return rUpdErr(v, pend, "Completed + Denied + Cancel can’t be more than the " + pend + " pending."); },
       save: async function (v) {
@@ -4148,7 +4148,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
-        { k: "ppt_doc", label: "PPT Document", type: "file", accept: ".ppt,.pptx", hint: "Link or document. Not needed if Completed is 0." },
+        { k: "ppt_doc", label: "PPT / Document", type: "file", accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "Link or document: PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB. Not needed if Completed is 0." },
         { k: "remarks", label: "Remarks", type: "textarea", hint: "Required if Completed is 0." }
       ],
       validate: function (v) { return rUpdErr(v, rPending(r) + (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0), "Completed + Denied + Cancel can’t be more than the pending sites."); },
@@ -4180,7 +4180,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("recce-ppt", function (id) {
     var r = U.get("recce", id); if (!r) return;
     U.modal({ mod: "recce", title: "Upload PPT", sub: esc(U.nm("customers", r.customer_id)) + " · PPT by " + esc(U.user(r.ppt_by)),
-      fields: [{ k: "ppt", label: "PPT (as PDF)", type: "file", req: 1, accept: ".pdf" }],
+      fields: [{ k: "ppt", label: "PPT / Document", type: "file", req: 1, accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB." }],
       save: async function (v) { var fresh = U.get("recce", id); if (fresh && fresh.ppt) throw U.fail("A PPT is already uploaded for this recce."); await U.upd("recce", id, { ppt: Object.assign({}, v.ppt, { at: U.now() }) }); return "PPT uploaded for " + r.no + "."; } });
   });
   function rUpdTable(id) {
