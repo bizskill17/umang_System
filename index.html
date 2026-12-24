@@ -4085,7 +4085,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "site_address", label: "Site Address", type: "textarea", req: 1, wide: false },
       { k: "vendor_id", label: "Outsourced To", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: function (v) { return !v.assigned_to; } },
       { k: "ppt_by", label: "Recce Follower & PPT Maker", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
-      { k: "doc", label: "Document", type: "file" },
+      { k: "doc", label: "Document", type: "file", accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB." },
       { k: "remarks", label: "Recce Remarks", type: "textarea" }
     ];
   };
