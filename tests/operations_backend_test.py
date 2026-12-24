@@ -142,6 +142,21 @@ def main():
                 update('masters/users/rows','quser',{'name':'Quotation Team'});update('quotations','qc1',{'checker':'quser'})
                 employee.call('update',{'path':'quotations','id':'qc1','data':{'status':'Pending Sending'}})
                 put('quotations','qc2',{'status':'Pending Checking','customer_id':'c1','checker':'zz'});update('quotations','qc2',{'status':'Pending Sending'})
+                # Job numbers are given by the server in the same save: next of the year, none twice, none lost by a failed save.
+                import threading
+                put('projects','pj',{'status':'In Progress','customer_id':'c1'})
+                jn=lambda i:c.call('get&path=jobs&id='+i)['data']
+                job=lambda i,status=200,**k:put('jobs',i,dict({'rework':{'ref':'test'},'project_id':'pj','date':'2026-12-24','items':[]},**k),status)
+                job('ja');base=jn('ja')['seq'];assert jn('ja')['no']=='26/27 - %d'%base and jn('ja')['fy']=='26-27'
+                job('jbad',items=[{'lid':'L1','src':'q:1','qty':1}],status=400)
+                job('jb');assert jn('jb')['seq']==base+1,'a failed save takes no number'
+                job('jc',no='26/27 - %d'%(base+1),status=400)
+                cs=[];[cs.append(Client(c.base)) for _ in range(4)];[x.login() for x in cs]
+                th=[threading.Thread(target=lambda x=x,i=i:x.call('set',{'path':'jobs','id':'jt%d'%i,'data':{'rework':{'ref':'t'},'project_id':'pj','date':'2026-12-24','items':[]}})) for i,x in enumerate(cs)];[t.start() for t in th];[t.join() for t in th]
+                got=sorted(jn('jt%d'%i)['seq'] for i in range(4));assert got==[base+2,base+3,base+4,base+5],got
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("UPDATE umang_documents SET body=? WHERE collection_path='counters' AND id='job-26-27'",[json.dumps({'next':900})]);db.commit();db.close()
+                job('jd');assert jn('jd')['seq']==900,'a starting number set for the year is kept'
+                job('jf',date='2027-04-01');assert jn('jf')['no']=='27/28 - 1'
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

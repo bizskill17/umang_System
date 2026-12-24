@@ -6102,9 +6102,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     P.forms["projects.add-job"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "projects.add-job";
   });
-  // A new job is dated today and numbered by itself: current financial year + the next number.
+  // A new job is dated today. Its number is given when it is saved and shown after.
   var JF_DATE = { k: "date_v", label: "Date", type: "static", value: function () { return U.dmy(U.today()); } };
-  var JF_NO = { k: "no_v", label: "Job No.", type: "static", hint: "Given when the job is saved.", value: function () { return "<b>" + esc(U.fy2(U.today()) + " - " + ((U.maxSeq("jobs", "seq", function (r) { return r.fy === U.fy(U.today()); }) || 0) + 1)) + "</b>"; } };
   /* Pencil beside the quotation in Add Job: change item type, description and location of its lines at once, with no new approval.
      Item, quantity, size, unit, rate and GST still go through the full edit (revision and approval). */
   var PENCIL = '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16v4Z"/><path d="m13.5 6.5 4 4"/></svg>';
@@ -6145,16 +6144,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "qtn_v", label: v.rework ? "Free Rework For" : "Quotation No.", type: "static", value: function () { return v.rework ? esc(v.rework.ref) : esc((U.get("quotations", v.quotation_id) || {}).no) || '<span class="dim">\u2014</span>'; } },
       { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
       { k: "owner_v", label: "Project Owner", type: "static", value: function () { return esc(U.user(proj(v.project_id).owner)) || '<span class="dim">Not set on the project</span>'; } }]; }
-    if (v.rework) return [JF_DATE, JF_NO,
+    if (v.rework) return [JF_DATE,
       { k: "proj_v", label: "Project", type: "static", value: function () { return esc(proj(v.project_id).no) + " \u00b7 " + esc(cust(proj(v.project_id))); } }, { k: "rw_v", label: "Free Rework For", type: "static", value: function () { return "<b>" + esc(v.rework.ref) + "</b>"; } }, { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" }];
     if (v.quotation_id && !qs.some(function (q) { return q.id === v.quotation_id; })) v.quotation_id = "";
     if (!v.quotation_id && qs.length === 1) v.quotation_id = qs[0].id;
-    if (v._fixed) return [JF_DATE, JF_NO,
+    if (v._fixed) return [JF_DATE,
       { k: "proj_v", label: "Project", type: "static", value: function () { return "<b>" + esc(proj(v.project_id).no) + "</b> \u00b7 " + esc(cust(proj(v.project_id))); } },
       { k: "qtn_v", label: "Quotation No.", type: "static", value: function () { var q = U.get("quotations", v.quotation_id); return q ? '<span class="jq-line"><span><b>' + esc(q.no) + "</b>" + (q.date ? " \u00b7 " + U.dmy(q.date) : "") + "</span>" + jqPencil(q) + "</span>" : '<span class="dim">No quotation items</span>'; } },
       { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
       { k: "owner_v", label: "Project Owner", type: "static", value: function () { return esc(U.user(proj(v.project_id).owner)) || '<span class="dim">Not set on the project</span>'; } }];
-    return [JF_DATE, JF_NO,
+    return [JF_DATE,
     { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function (v) { return U.rows("projects").filter(function (p) { return p.status === "In Progress" && !p.order_canceled && ((!sheetFirst(p) && !needQuote(p)) || (v && (v._id || v.rework) && p.id === v.project_id)); }).sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Choose a project" },
     { k: "quotation_id", label: "Quotation No.", type: "select", req: 1, live: 1, hint: v.quotation_id && U.get("quotations", v.quotation_id) ? jqPencil(U.get("quotations", v.quotation_id), 1) : "", opts: function () { return qs.map(function (q) { return { id: q.id, name: [q.no || "Quotation", q.date ? U.dmy(q.date) : ""].filter(Boolean).join(" \u00b7 ") }; }); }, first: "Choose a quotation", show: function () { return qs.length > 0; } },
     { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" },
@@ -6192,13 +6191,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         });
         if (v._id) { var oj = U.get("jobs", v._id); await U.upd("jobs", v._id, { date: v.date, designer: v.designer || "", items: items, lid_seq: nx }); await syncJob(v._id); return { go: "projects.jobs-in-progress", msg: "Job " + oj.no + " saved." }; }
         v.date = U.today(); // a new job is always dated today
-        var p = proj(v.project_id), fy = U.fy2(v.date), key = "job-" + U.fy(v.date);
-        var s = await U.seq(key, U.maxSeq("jobs", "seq", function (r) { return r.fy === U.fy(v.date); }));
-        var body = { date: v.date, designer: v.designer || "", owner: p.owner || "", project_id: v.project_id, quotation_id: v.quotation_id || "", customer_id: p.customer_id, items: items, lid_seq: nx, fy: U.fy(v.date), seq: s, no: fy + " - " + s, status: "Pending" };
+        var p = proj(v.project_id); // the job number is given by the server in the same save, so there are no duplicates and none goes missing
+        var body = { date: v.date, designer: v.designer || "", owner: p.owner || "", project_id: v.project_id, quotation_id: v.quotation_id || "", customer_id: p.customer_id, items: items, lid_seq: nx, status: "Pending" };
+        if (!window.UmangServer) { var fyO = U.fy(v.date), sO = await U.seq("job-" + fyO, U.maxSeq("jobs", "seq", function (r) { return r.fy === fyO; })); Object.assign(body, { fy: fyO, seq: sO, no: U.fy2(v.date) + " - " + sO }); } // no server (offline preview)
         if (v.rework) body.rework = v.rework;
-        await U.add("jobs", body);
+        var ref = await U.add("jobs", body);
+        try { var got = await U.db.collection("jobs").doc(ref.id).get(); body.no = (got.exists && got.data().no) || ""; } catch (e) { body.no = ""; }
+        if (window.UmangServer && window.UmangServer.pollNow) await window.UmangServer.pollNow();
         if (v.rework && p.status === "Completed") await U.upd("projects", p.id, { status: "In Progress", reopened: (p.reopened || []).concat([{ at: U.now(), by: U.meId() || "", reason: "Free rework job " + body.no, completion: p.completion || null }]) });
-        return { go: "projects.jobs-in-progress", msg: "Job " + body.no + " added with " + items.length + " item" + (items.length === 1 ? "" : "s") + "." };
+        return { go: "projects.jobs-in-progress", msg: "Job " + (body.no ? body.no + " " : "") + "saved with " + items.length + " item" + (items.length === 1 ? "" : "s") + "." };
       }
     });
   });
