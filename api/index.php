@@ -592,6 +592,8 @@ if (!permittedWrite($path)) reject('You do not have permission to save here. Con
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 // An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }
+// The status of the designs in a design is changed through an entry (designStep), so that design must be in their part too.
+if ($path === 'design_updates' && $action === 'set' && isset($input['data']['lines']) && partUser() && !partFind('designs', (string)($input['data']['design_id'] ?? ''))) reject('This design is not in your part. Contact the administrator.', 403);
 // A quotation that was sent without its prices is never saved by that person: the prices would be lost.
 if (partUser() && $path === 'quotations' && $action !== 'acquire' && !empty((partFind($path, $id) ?? [])['_np'])) reject('This quotation is not in your part. Contact the administrator.', 403);
 if ($path === 'jobs' && in_array($action, ['set','update','delete'], true) && designJobsOnly() && document($path, $id) !== null && ($action !== 'update' || array_diff(array_keys((array)($input['data'] ?? [])), ['design_lines','designer','updatedAt']))) reject('You can only link approved designs to this job.', 403);
@@ -633,6 +635,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         if (!document('masters/customer-category/rows', (string)$body['category_id'])) businessError('Choose a valid customer category.');
         foreach ($body['subcategory_ids'] as $sub) if (!is_string($sub) || !document('masters/customer-subcategory/rows', $sub)) businessError('Choose valid customer subcategories.');
     }
+    if ($path === 'design_updates') designStep($id, $body, $old);
     $followup = $path === 'quote_followups' || preg_match('#^leads/[^/]+/followups$#', $path);
     if ($followup && !in_array($body['status'] ?? '', ['Success','Quotation Approved','Quotation Sent','Pending Follow Up'], true) && trim((string)($body['remarks'] ?? '')) === '') businessError('Remarks are mandatory for an unsuccessful follow-up.');
     if ($followup && ($body['status'] ?? '') === 'Quotation Sent') requireScreenshot($body['doc'] ?? null);
@@ -652,6 +655,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
             if ($path === 'quotations') { $body['firm_id'] = $lead['firm_id'] ?? ''; if (!empty($lead['owner_id'])) $body['sales_person'] = $lead['owner_id']; }
         }
     }
+    if ($path === 'designs') designLines($body, $old);
     if ($path === 'quotations' && $old && ($old['status'] ?? '') === 'Pending Checking' && ($body['status'] ?? '') === 'Pending Sending' && !empty($old['checker']) && $old['checker'] !== ($user['id'] ?? '') && !canManageUsers()) businessError('Only ' . (mNameOf((string)$old['checker']) ?: 'the checker') . ' or an Admin can mark this quotation as checked.');
     if ($path === 'quotations' && $old) {
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
@@ -705,6 +709,80 @@ function checkInstallation(string $id, array $b, ?array $old): void {
     if ($use > $max + 1e-6) businessError('Only ' . $max . ' of this item is on the challan for installation.');
     if ((trim((string)($b['vendor_id'] ?? '')) === '') === (trim((string)($b['assignee'] ?? '')) === '')) businessError('Choose a person or a vendor.');
 }
+/* A design record can hold many designs, one in each row ("lines"): k (its number), item_id, description (the words of the client), location, width, height, uom, qty and st:
+   '' is pending, completed waits for the client, approved, canceled. A design given before this has no rows: numbers only, and it stays so.
+   What a row says is changed by saving the design, and only while the row is pending. Its status is changed only by a design_updates entry that names the rows (designStep),
+   so two people working at the same time never undo each other. The numbers of the design (count, done, job_qty) always come from its rows. */
+const DESIGN_UNITS = ['Foot','Inch','cm','Metre'];
+const DESIGN_WORDS = ['' => 'pending', 'completed' => 'completed', 'approved' => 'approved by the client', 'canceled' => 'canceled'];
+function designNumbers(array &$b): void {
+    $n = ['completed' => 0, 'cancel' => 0, 'approved' => 0]; $qty = 0.0; $items = [];
+    foreach ($b['lines'] as $l) {
+        $s = $l['st'] ?? ''; if ($s === 'canceled') { $n['cancel']++; continue; }
+        $qty += (float)$l['qty']; $items[(string)$l['item_id']] = 1; if ($s !== '') $n['completed']++; if ($s === 'approved') $n['approved']++;
+    }
+    $b['count'] = count($b['lines']); $b['done'] = $n; $b['job_qty'] = round($qty, 3); $b['item_id'] = count($items) === 1 ? (string)array_key_first($items) : ''; $b['uom'] = '';
+    if (($b['status'] ?? '') !== 'Canceled') $b['status'] = $b['count'] > $n['completed'] + $n['cancel'] ? 'In Progress' : ($n['completed'] > $n['approved'] ? 'Pending Approval' : 'Completed');
+}
+function designNow(array $l, string $what): string { return 'Design ' . $l['k'] . ' is ' . DESIGN_WORDS[$l['st'] ?? ''] . ' now, so it can\'t be ' . $what . '. Open the design again.'; }
+function designLines(array &$b, ?array $old): void {
+    $was = []; foreach ((array)($old['lines'] ?? []) as $l) $was[(string)$l['k']] = $l;
+    if (!$was && empty($b['lines'])) { unset($b['lines']); return; }
+    if ($old && !$was) businessError('This design was given before designs were kept in rows. Give a new design for more.');
+    if (!is_array($b['lines'] ?? null) || !$b['lines']) businessError('Add at least one design.');
+    if (count($b['lines']) > 1000) businessError('One design can have at most 1000 rows. Give the rest as another design.');
+    $out = []; $seen = []; $items = []; $top = (int)($old['line_seq'] ?? 0); foreach ($was as $k => $l) $top = max($top, (int)$k);
+    $base = isset($b['line_base']) ? (int)$b['line_base'] : PHP_INT_MAX; unset($b['line_base']); // the last number the form knew: a later row was added by someone else meanwhile, and stays
+    foreach (array_values($b['lines']) as $i => $l) {
+        if (!is_array($l)) businessError('A row of this design can\'t be read.');
+        $k = (string)($l['k'] ?? ''); $w = $k !== '' && (int)$k <= $base && !isset($seen[$k]) ? ($was[$k] ?? null) : null; if ($w) $seen[$k] = 1;
+        if ($w && ($w['st'] ?? '') !== '') { // no longer pending: it stays as it is
+            foreach (['item_id','description','location','uom'] as $f) if (trim((string)($l[$f] ?? '')) !== (string)($w[$f] ?? '')) businessError(designNow($w, 'changed'));
+            foreach (['width','height','qty'] as $f) if (abs((float)($l[$f] ?? 0) - (float)$w[$f]) > 1e-6) businessError(designNow($w, 'changed'));
+            $out[] = $w; continue;
+        }
+        $row = 'Row ' . ($i + 1) . ': '; $n = ['k' => $w ? $k : ''];
+        $n['item_id'] = $x = trim((string)($l['item_id'] ?? '')); if ($x === '' || !($items[$x] ??= document('masters/items/rows', $x) !== null)) businessError($row . 'choose an item.'); // always an item of our own list
+        foreach (['description', 'location'] as $f) $n[$f] = mb_substr(trim((string)($l[$f] ?? '')), 0, 500);
+        foreach (['width' => 'width', 'height' => 'height', 'qty' => 'quantity'] as $f => $t) { $x = $l[$f] ?? ''; if (!is_numeric($x) || !is_finite((float)$x) || (float)$x <= 0) businessError($row . 'enter the ' . $t . '.'); $n[$f] = round((float)$x, 3); }
+        $n['uom'] = (string)($l['uom'] ?? ''); if (!in_array($n['uom'], DESIGN_UNITS, true)) businessError($row . 'choose the unit: Foot, Inch, cm or Metre.');
+        if (!empty($l['sh'])) $n['sh'] = 1; // the description came with a sheet
+        if ($w) foreach (['rv', 'note', 'at', 'by'] as $f) if (isset($w[$f])) $n[$f] = $w[$f];
+        $out[] = $n;
+    }
+    foreach ($was as $k => $w) if ((int)$k > $base) $out[] = $w;
+        elseif (($w['st'] ?? '') !== '' && !isset($seen[(string)$k])) businessError(designNow($w, 'removed'));
+    foreach ($out as &$n) if ($n['k'] === '') $n['k'] = (string)(++$top); unset($n);
+    $b['lines'] = $out; $b['line_seq'] = $top; designNumbers($b);
+}
+// One step for the rows it names: completed, approved, revised (back to pending, R1, R2 …) or canceled. The design is saved in the same go.
+function designStep(string $id, array &$b, ?array $old): void {
+    if ($old) { if (isset($old['lines'])) foreach (['design_id','kind','step','lines','completed','cancel','approved','revised'] as $f) if (isset($old[$f])) $b[$f] = $old[$f]; else unset($b[$f]); return; }
+    $did = (string)($b['design_id'] ?? ''); $d = $did === '' ? null : document('designs', $did, true); $rows = (array)($d['lines'] ?? []);
+    if (!isset($b['lines'])) { if ($rows) businessError('Refresh the page first, then tick the designs.'); return; }
+    $step = (string)($b['step'] ?? ''); $from = ['completed' => [''], 'approved' => ['completed'], 'revised' => ['completed','approved'], 'canceled' => ['','completed','approved']][$step] ?? null;
+    $ks = array_values(array_unique(array_map('strval', array_filter((array)$b['lines'], 'is_scalar'))));
+    if (!$rows || !$from || !$ks) businessError('Tick at least one design.');
+    if (($d['status'] ?? '') === 'Canceled') businessError('This design is canceled.');
+    $by = (string)($b['by'] ?? ''); $note = trim((string)($b['remarks'] ?? ''));
+    if ($note === '' && in_array($step, ['revised','canceled'], true)) businessError($step === 'revised' ? 'Write what the client wants changed.' : 'Write why it is canceled.');
+    $at = gmdate('Y-m-d\TH:i:s\Z'); $n = 0; $ok = [];
+    foreach ($rows as &$l) {
+        if (!in_array((string)$l['k'], $ks, true)) continue; $s = $l['st'] ?? '';
+        if (!in_array($s, $from, true)) businessError('Design ' . $l['k'] . ' is ' . DESIGN_WORDS[$s] . ' now. Look at the list again.');
+        if ($s === 'approved' && !empty($l['ok'])) $ok[(string)$l['ok']] = 1;
+        unset($l['st'], $l['ok']); if ($step === 'revised') $l['rv'] = (int)($l['rv'] ?? 0) + 1; else $l['st'] = $step; if ($step === 'approved') $l['ok'] = $id;
+        $l['at'] = $at; $l['by'] = $by; $l['note'] = $note; $n++;
+    }
+    unset($l);
+    if ($n !== count($ks)) businessError('Some of these designs are not there any more. Look at the list again.');
+    if ($ok) foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs' AND (" . implode(' OR ', array_fill(0, count($ok), 'body LIKE ?')) . ')', array_map(fn($x) => '%"' . $x . '"%', array_map('strval', array_keys($ok))))->fetchAll(PDO::FETCH_COLUMN) as $raw) {
+        $j = json_decode($raw, true); if (($j['status'] ?? '') !== 'Canceled' && array_intersect(array_map('strval', array_keys($ok)), (array)($j['design_lines'] ?? []))) businessError('These designs are in Job ' . ($j['no'] ?? '') . ' already, so they can\'t be changed here.');
+    }
+    $b['lines'] = $ks; $b['kind'] = ['approved' => 'approval', 'revised' => 'revise'][$step] ?? 'work'; unset($b['completed'], $b['cancel'], $b['approved'], $b['revised']); $b[$step === 'canceled' ? 'cancel' : $step] = $n;
+    $d['lines'] = $rows; designNumbers($d); $d['updatedAt'] = $at;
+    query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['designs', $did, json_encode($d, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+}
 /* The approved designs a job is made for. A line is one approval of the client (design_updates, kind "approval"), of a design of this project or of its lead.
    It stands in one live job only; canceling the job frees it. The job has the designer of its first line, whatever the form sent. */
 function checkDesignLines(string $id, array &$body, ?array $old): void {
@@ -715,8 +793,9 @@ function checkDesignLines(string $id, array &$body, ?array $old): void {
     if (!empty($body['rework'])) businessError('A free rework job is not made from approved designs.');
     $new = array_values(array_diff($l, $was)); $pid = (string)($body['project_id'] ?? ''); $lead = (string)((document('projects', $pid) ?? [])['lead_id'] ?? '');
     foreach ($new as $x) {
-        $u = document('design_updates', $x, true); $d = $u ? document('designs', (string)($u['design_id'] ?? '')) : null; // locked, so two people can't take the same line
+        $u = document('design_updates', $x, true); $d = $u ? document('designs', (string)($u['design_id'] ?? ''), !empty($u['lines'])) : null; // locked, so two people can't take the same line
         if (!$d || ($u['kind'] ?? '') !== 'approval' || !((float)($u['approved'] ?? 0) > 0)) businessError('Only designs approved by the client can be put in a job.');
+        if (!empty($d['lines']) && !array_filter($d['lines'], fn($r) => ($r['ok'] ?? '') === $x)) businessError('These designs are being revised, so they can\'t be put in a job.');
         if (($d['project_id'] ?? '') !== $pid && !(empty($d['project_id']) && $lead !== '' && ($d['lead_id'] ?? '') === $lead)) businessError('These approved designs belong to another project.');
     }
     if ($new) foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='jobs' AND id<>? AND (" . implode(' OR ', array_fill(0, count($new), 'body LIKE ?')) . ')', array_merge([$id], array_map(fn($x) => '%"' . $x . '"%', $new)))->fetchAll(PDO::FETCH_ASSOC) as $r) {

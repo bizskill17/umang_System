@@ -21,7 +21,7 @@
   U.optimiseFile = async function (file) {
     if (!file || !file.size) throw U.fail('Choose a non-empty file.');
     if (file.size > 20 * 1024 * 1024) throw U.fail('Files can be up to 20 MB.');
-    if (!/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) throw U.fail('Unsupported file type.');
+    if (!file.isSheet && !/\.(pdf|jpe?g|png|webp)$/i.test(file.name)) throw U.fail('Unsupported file type.'); // isSheet: the Excel or CSV sheet of a design
     if (/\.pdf$/i.test(file.name)) {
       try { var original = new Uint8Array(await file.arrayBuffer());
         if (/\/ByteRange/.test(new TextDecoder('latin1').decode(original))) return file;

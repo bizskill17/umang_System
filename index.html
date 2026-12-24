@@ -861,7 +861,7 @@ body.in-module { --mst: #9a6f00; --mst-t: #fcf1cc; }
 .fu-work { grid-column: 1 / -1; display: grid; gap: 10px; justify-items: start; } .fu-work h3 { margin: 0; font-size: 14px; } .fu-work-row.q { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 .fu-work-row { width: 100%; display: grid; grid-template-columns: 110px 150px minmax(0, 1.2fr) minmax(0, 1fr) 40px; gap: 12px; align-items: start; }
 .fu-site { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); gap: 12px; } .fu-site textarea { min-height: 0; }
-.fu-work-row .field label { white-space: nowrap; } .fu-work-row.ds { grid-template-columns: minmax(0, 1fr) 98px 92px 86px 138px minmax(0, 1fr) 40px; gap: 8px; }
+.fu-work-row .field label { white-space: nowrap; } .fu-work-row.ds { grid-template-columns: minmax(0, 1.05fr) 68px 68px 86px 80px 138px minmax(0, 1fr) 40px; gap: 8px; }
 .fu-row-del { all: unset; box-sizing: border-box; cursor: pointer; width: 40px; height: 40px; margin-top: 24px; border-radius: 10px; display: grid; place-items: center; background: #c81e1e; color: #fff; }
 .fu-row-del[disabled] { opacity: .3; cursor: not-allowed; } .fu-row-del:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (max-width: 700px) { .fu-work-row, .fu-work-row.ds { grid-template-columns: 1fr 1fr; border: 1px solid var(--border); border-radius: 12px; padding: 12px; } .fu-row-del { margin-top: 0; } .fu-work-row.ds > .field:first-child { grid-column: 1 / -1; } .fu-site { grid-row: auto; grid-template-columns: 1fr; } .fu-work-row .field label { white-space: normal; } }
@@ -2674,7 +2674,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (des.length) U.watch(U.m("items"));
       h += ldTable("Related Design", ["Item Name", "Assignee", "Assignment Date", "Design Assigned", "Designs Completed", "Designs Canceled", "Designs Approved", "Pending Completion", "Pending Approval", "Remarks", "Action"], des.map(function (x) {
         var d = x.done || {}, pc = Math.max(0, num(x.count) - num(d.completed) - num(d.cancel)), pa = Math.max(0, num(d.completed) - num(d.approved));
-        return ["<b>" + esc(U.nm("items", x.item_id)) + "</b>", esc(x.designer ? nm("users", x.designer) : U.nm("vendors", x.vendor_id)), window.UmangDT(x.date, x.assignedAt, x.rec_at || x.createdAt), num(x.count), num(d.completed), num(d.cancel), num(d.approved), "<b>" + pc + "</b>", pa, esc(x.remarks),
+        return ["<b>" + esc(U.designItem(x)) + "</b>", esc(x.designer ? nm("users", x.designer) : U.nm("vendors", x.vendor_id)), window.UmangDT(x.date, x.assignedAt, x.rec_at || x.createdAt), num(x.count), num(d.completed), num(d.cancel), num(d.approved), "<b>" + pc + "</b>", pa, esc(x.remarks),
           U.designInProgress(x) ? window.UmangWorkActs("design", x.id) : ""]; }), ldPlus(l, "design", "Design"));
     }
     var qs = qAll(l).slice();
@@ -3203,11 +3203,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function readFu() { var fm = document.getElementById("fu-form"); if (!fm || !modal) return; ["date", "status", "by", "next", "assign", "minutes", "reason", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) modal.v[k] = String(e.value).trim(); });
     fm.querySelectorAll("[data-give]").forEach(function (c) { modal.give[c.getAttribute("data-give")] = c.checked; });
-    ["recce", "designs"].forEach(function (c) { (modal.wr[c] || []).forEach(function (r, i) { ["n", "due", "who", "ppt", "contact", "address", "item", "jq", "uom"].forEach(function (k) { var e = fm.elements[c + i + "_" + k]; if (e) r[k] = String(e.value).trim(); }); }); }); }
+    ["recce", "designs"].forEach(function (c) { (modal.wr[c] || []).forEach(function (r, i) { ["n", "due", "who", "ppt", "contact", "address", "item", "w", "h", "uom", "jq"].forEach(function (k) { var e = fm.elements[c + i + "_" + k]; if (e) r[k] = String(e.value).trim(); }); }); }); }
   /* Assign Work: tick quotation, recce, design, or more than one. Each is given here itself (recce and design with a row per person or vendor) and all are saved together with the follow-up. */
   var GIVE = [["recce", "Recce"], ["designs", "Design"], ["quotation", "Quotation"]];
   function giving(k) { return !!modal && modal.v.status === "Assign Work" && !!modal.give[k]; }
-  function workRow() { return { n: "1", due: "", who: "", ppt: "", contact: "", address: "", item: "", jq: "", uom: "" }; }
+  function workRow() { return { n: "1", due: "", who: "", ppt: "", contact: "", address: "", item: "", w: "", h: "", uom: "", jq: "" }; }
   function fuField(id, label, inner) { return '<div class="field"><label for="fu_' + id + '">' + label + "</label>" + inner + '<p class="field-err" id="fu_' + id + '-err" hidden></p></div>'; }
   function giveHtml(l, users) {
     var hasQ = !!latestQ(l), v = modal.v, h = '<fieldset class="fu-give"><legend>What to assign <span class="req">*</span></legend>';
@@ -3221,14 +3221,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function workHtml(c, users) {
     var rec = c === "recce", rows = modal.wr[c] = modal.wr[c] && modal.wr[c].length ? modal.wr[c] : [workRow()], req = ' <span class="req">*</span>', nm1 = rec ? "Recce" : "Design";
     var who = users.map(function (u) { return { id: "u:" + u.id, name: u.name }; }).concat((window.U ? (window.U.watch(window.U.m("vendors")), window.U.mact("vendors")) : []).map(function (x) { return { id: "v:" + x.id, name: x.name + " (Vendor)" }; }));
-    var items = !rec && window.U ? (window.U.watch(window.U.m("items")), window.U.watch(window.U.m("uom")), window.U.designItems()) : [];
+    var items = !rec && window.U ? (window.U.watch(window.U.m("items")), window.U.designItems()) : [], units = (window.U && window.U.DL ? window.U.DL.UNITS : []).map(function (x) { return { id: x, name: x }; });
+    var size = function (p, r, k, label) { return fuField(p + k, label + req, '<input type="number" id="fu_' + p + k + '" name="' + p + k + '" min="0" step="any" inputmode="decimal" value="' + esc(r[k] || "") + '">'); };
     var h = '<div class="fu-work"><h3>' + nm1 + "</h3>";
     rows.forEach(function (r, i) {
       var p = c + i + "_";
       h += '<div class="fu-work-row' + (rec ? "" : " ds") + '" role="group" aria-label="' + nm1 + " " + (i + 1) + '">' +
         (rec ? "" : fuField(p + "item", "Item Name" + req, '<select id="fu_' + p + 'item" name="' + p + 'item">' + opts(items, r.item, "Choose an item") + "</select>")) +
-        fuField(p + "n", (rec ? "No of Recce" : "No. of Designs") + req, '<input type="number" id="fu_' + p + 'n" name="' + p + 'n" min="1" step="1" inputmode="numeric" value="' + esc(r.n) + '">') +
-        (rec ? "" : fuField(p + "jq", "Job Quantity" + req, '<input type="number" id="fu_' + p + 'jq" name="' + p + 'jq" min="0" step="any" inputmode="decimal" value="' + esc(r.jq || "") + '">') + fuField(p + "uom", "Unit", '<select id="fu_' + p + 'uom" name="' + p + 'uom">' + opts(window.U ? window.U.unitOpts(r.uom) : [], r.uom, "Unit") + "</select>")) +
+        (rec ? fuField(p + "n", "No of Recce" + req, '<input type="number" id="fu_' + p + 'n" name="' + p + 'n" min="1" step="1" inputmode="numeric" value="' + esc(r.n) + '">')
+          : size(p, r, "w", "Width") + size(p, r, "h", "Height") + fuField(p + "uom", "Unit" + req, '<select id="fu_' + p + 'uom" name="' + p + 'uom">' + opts(units, r.uom, "Unit") + "</select>") + size(p, r, "jq", "Quantity")) +
         fuField(p + "due", (rec ? "Target Date" : "Due Date") + req, '<input type="date" id="fu_' + p + 'due" name="' + p + 'due" value="' + esc(r.due) + '">') +
         fuField(p + "who", (rec ? "Recce By" : "Designer") + req, '<select id="fu_' + p + 'who" name="' + p + 'who">' + opts(who, r.who, "Person or vendor") + "</select>") +
         (rec ? fuField(p + "ppt", "Recce Follower &amp; PPT Maker" + req, '<select id="fu_' + p + 'ppt" name="' + p + 'ppt">' + opts(users, r.ppt, "Choose a person") + "</select>") +
@@ -3283,8 +3284,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     ["recce", "designs"].filter(giving).forEach(function (c) { modal.wr[c].forEach(function (r, i) {
       var p = c + i + "_";
       if (c === "designs" && !r.item) errs[p + "item"] = "Choose an item.";
-      if (!/^\d+$/.test(r.n) || Number(r.n) < 1) errs[p + "n"] = "Enter 1 or more.";
-      if (c === "designs" && !(Number(r.jq) > 0)) errs[p + "jq"] = "Enter the job quantity.";
+      if (c === "recce" && (!/^\d+$/.test(r.n) || Number(r.n) < 1)) errs[p + "n"] = "Enter 1 or more.";
+      if (c === "designs") { [["w", "width"], ["h", "height"], ["jq", "quantity"]].forEach(function (x) { if (!(Number(r[x[0]]) > 0)) errs[p + x[0]] = "Enter the " + x[1] + "."; }); if (!r.uom) errs[p + "uom"] = "Choose the unit."; }
       if (!r.due) errs[p + "due"] = "Choose the date."; else if (r.due < v.date) errs[p + "due"] = "This is before the follow-up date.";
       if (!r.who) errs[p + "who"] = "Choose who does it.";
       if (c === "recce" && !r.ppt) errs[p + "ppt"] = "Choose who follows the recce and makes the PPT.";
@@ -3634,7 +3635,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       }
       if (f.type === "file") {
         var cur = v[f.k] && v[f.k].id ? '<p class="mf-hint">Current: ' + U.fileLink(v[f.k]) + (f.req ? "" : " · choose a new file to replace it") + "</p>" : "";
-        var picked = v["__f_" + f.k] ? '<p class="mf-hint">Selected: ' + U.esc(v["__f_" + f.k].name) + "</p>" : "";
+        var picked = v["__f_" + f.k] ? '<p class="mf-hint picked">Selected: ' + U.esc(v["__f_" + f.k].name) + "</p>" : "";
         h += '<div class="' + cls + '">' + lab + '<input type="file" id="' + id + '" name="' + f.k + '" accept="' + U.esc(f.accept || ".pdf,.jpg,.jpeg,.png,.webp") + '"' + dis + ">" + cur + picked + hint + err + "</div>"; return;
       }
       var t = f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "time" ? "time" : "text";
@@ -3955,7 +3956,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   U.paint = function () { render(); };
   U.render = function () { if (document.getElementById("u-pform")) readPageForm(); render(); U.redrawModal(); };
-  U.onChange(function () { if (P.cur) U.render(); else U.redrawModal(); });
+  // A form with many rows ("still") is not drawn again while someone types in it, only because other data changed.
+  U.onChange(function () { if (P.cur && P.formCfg && P.formCfg.still && P.formKey === P.cur && P.forms[P.cur] && document.getElementById("u-pform")) { U.redrawModal(); return; } if (P.cur) U.render(); else U.redrawModal(); });
 
   box.addEventListener("click", function (e) {
     var b = e.target.closest("[data-a]"); if (!b) return;
@@ -4027,6 +4029,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* The batches of one design, oldest first: each Design Worked entry with finished designs, and how many of them the client has approved.
      An approval names its batch (update_id). One that names none counts for the oldest batches that still wait. */
   U.designBatches = function (d) {
+    if (U.DL && U.DL.on(d)) return [U.DL.waiting(d)]; // a design with rows waits as one
     var num = function (v) { return Number(v) || 0; }, at = {}, l = [], own = 0, ups = U.by("design_updates", "design_id", d.id).filter(function (u) { return u.design_id === d.id; });
     ups.filter(function (u) { return u.kind !== "approval" && num(u.completed) > 0; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }).forEach(function (u) { l.push(at[u.id] = { u: u, d: d, completed: num(u.completed), approved: Math.min(num(u.completed), num(u.row_approved)) }); });
     ups.forEach(function (u) { var b = u.kind === "approval" && at[u.update_id]; if (b) b.approved = Math.min(b.completed, b.approved + num(u.approved)); });
@@ -4324,7 +4327,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.designItems = function (cur) { return U.mact("items").filter(function (x) { return x.category !== "Charge" || x.id === cur; }).map(function (x) { return { id: x.id, name: x.name }; }); };
   function D_JQ(r) { return r.d.job_qty ? U.num(r.d.job_qty) : ""; }
   U.unitOpts = function (cur) { var l = U.mact("uom").map(function (x) { return { id: x.name, name: x.name }; }); return cur && !l.some(function (x) { return x.id === cur; }) ? [{ id: cur, name: cur }].concat(l) : l; };
-  function dItem(d) { return U.nm("items", d.item_id); }
+  function dItem(d) { return U.DL && U.DL.on(d) ? U.DL.item(d) : U.nm("items", d.item_id); }
+  function dFind(d) { return U.DL && U.DL.on(d) ? U.DL.find(d) : U.nm("items", d.item_id); } // for the search box: every row
+  U.designItem = dItem;
   var D_FIELDS = function () {
     return [
       { k: "date", label: "Date", type: "date", req: 1 },
@@ -4367,7 +4372,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("design-edit", function (id) { var d = U.get("designs", id); if (!d) return; P.forms["design.add"] = { v: Object.assign({}, d, { src: U.srcOf(d), _id: id }), err: "", saving: false }; P.keepForm = true; location.hash = "design.add"; });
   function subOf(d) { U.watch(U.m("items")); return [U.nm("customers", d.customer_id), dItem(d)].filter(Boolean).join(" · "); }
   U.act("design-update", function (id) {
-    var d = U.get("designs", id); if (!d) return; var pend = dPending(d);
+    var d = U.get("designs", id); if (!d) return; if (U.DL && U.DL.view(id, "")) return; var pend = dPending(d); // a design with rows opens in its own view (assets/design-lines.js)
     U.modal({ mod: "design", title: "Update Design", sub: esc(subOf(d)) + " · Pending: <b>" + pend + "</b> of " + d.count,
       v: { by: d.designer || "" },
       fields: [{ k: "completed", label: "Completed", type: "number", min: 0, step: 1 }, { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
@@ -4384,7 +4389,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   // key = design, or design|batch for one row of Pending Client Approval. Each batch gets its own approval entry: that is the line a job is made for.
   U.act("design-approve", function (key) {
-    var a = String(key).split("|"), d = U.get("designs", a[0]); if (!d) return; U.watch("design_updates");
+    var a = String(key).split("|"), d = U.get("designs", a[0]); if (!d || (U.DL && U.DL.view(a[0], "completed"))) return; U.watch("design_updates");
     var waits = function (x) { return U.designBatches(x).filter(function (b) { return b.waiting > 0 && (!a[1] || b.u.id === a[1]); }); }, pa = a[1] ? waits(d).reduce(function (s, b) { return s + b.waiting; }, 0) : dAppPending(d);
     U.modal({ mod: "design", title: "Client approval", sub: esc(U.nm("customers", d.customer_id)) + " · Waiting for approval: <b>" + pa + "</b>",
       fields: [{ k: "qty", label: "Approved now", type: "number", req: 1, min: 1, step: 1 }, { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
@@ -4400,7 +4405,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   function lineJob(u) { var j = u.kind === "approval" && U.PJ && U.PJ.lineJob(u.id); return j ? "<b>" + esc(j.no) + "</b>" : ""; } // the job made for this approval
   U.act("design-history", function (id) {
-    var d = U.get("designs", id); if (!d) return;
+    var d = U.get("designs", id); if (!d || (U.DL && U.DL.view(id))) return;
     var ups = U.by("design_updates", "design_id", id).filter(function (u) { return u.design_id === id; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
     var h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Date</th><th>Type</th><th>Completed</th><th>Cancel</th><th>Approved</th><th>Job No.</th><th>By</th><th>Remarks</th></tr></thead><tbody>'; U.watch("jobs");
     if (!ups.length) h += '<tr><td colspan="8" class="mv-nomatch">No updates yet.</td></tr>';
@@ -4434,7 +4439,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var st = U.st();
     var list = U.rows("designs").filter(filterFn).filter(function (d) {
       if (st.who && d.designer !== st.who) return false;
-      return U.match(st, [d.no, dItem(d), U.nm("customers", d.customer_id), U.leadNo(d.lead_id), U.projNo(d.project_id), d.remarks].join(" "), d.date);
+      return U.match(st, [d.no, dFind(d), U.nm("customers", d.customer_id), U.leadNo(d.lead_id), U.projNo(d.project_id), d.remarks].join(" "), d.date);
     }).sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
     // Design No. is not shown; Lead No. and Project No. come first.
     var lp = ["lead", "proj"].filter(function (k) { return cols.indexOf(k) !== -1; });
@@ -4452,7 +4457,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var st = U.st();
     var list = U.designApprovalRows().filter(function (r) {
       if (st.who && r.d.designer !== st.who) return false;
-      return U.match(st, [r.d.no, dItem(r.d), U.nm("customers", r.d.customer_id), U.leadNo(r.d.lead_id), U.projNo(r.d.project_id), r.u.remarks, r.d.remarks].join(" "), (r.u.createdAt || "").slice(0, 10));
+      return U.match(st, [r.d.no, dFind(r.d), U.nm("customers", r.d.customer_id), U.leadNo(r.d.lead_id), U.projNo(r.d.project_id), r.u.remarks, r.d.remarks].join(" "), (r.u.createdAt || "").slice(0, 10));
     });
     var cols = [
       ["Lead No.", function (r) { return '<span class="nowrap">' + esc(U.leadNo(r.d.lead_id)) + "</span>"; }],
@@ -4477,13 +4482,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!U.base(["designs", "design_updates", "leads", "projects", U.m("items")])) return U.loading;
     var st = U.st();
     var list = U.rows("design_updates").map(function (u) { return Object.assign({}, u, { d: U.get("designs", u.design_id) || {} }); })
-      .filter(function (u) { return U.match(st, [u.d.no, dItem(u.d), U.leadNo(u.d.lead_id), U.projNo(u.d.project_id), U.nm("customers", u.d.customer_id), U.user(u.by), u.remarks].join(" "), (u.createdAt || "").slice(0, 10)); })
+      .filter(function (u) { return U.match(st, [u.d.no, dFind(u.d), U.leadNo(u.d.lead_id), U.projNo(u.d.project_id), U.nm("customers", u.d.customer_id), U.user(u.by), u.remarks].join(" "), (u.createdAt || "").slice(0, 10)); })
       .sort(function (a, b) { return String(b.createdAt).localeCompare(String(a.createdAt)); });
     return U.bar(st, [], true) + U.table([
       ["Lead No.", function (u) { return '<span class="nowrap">' + esc(U.leadNo(u.d.lead_id)) + "</span>"; }], ["Project No.", function (u) { return '<span class="nowrap">' + esc(U.projNo(u.d.project_id)) + "</span>"; }],
       ["Date", function (u) { return '<span class="nowrap">' + U.dmyt(u.createdAt) + "</span>"; }],
-      ["Customer", function (u) { return esc(U.nm("customers", u.d.customer_id)); }, "strong"], ["Item Name", function (u) { return esc(dItem(u.d)); }, "strong"], ["Designer", function (u) { return esc(U.user(u.d.designer)); }],
-      ["Type", function (u) { return u.kind === "approval" ? "Client approval" : "Work"; }], ["Completed", function (u) { return u.completed || ""; }, "numcell"], ["Cancel", function (u) { return u.cancel || ""; }, "numcell"], ["Approved", function (u) { return u.approved || ""; }, "numcell"], ["Job No.", function (u) { return lineJob(u); }],
+      ["Customer", function (u) { return esc(U.nm("customers", u.d.customer_id)); }, "strong"], ["Item Name", function (u) { return esc(u.step ? U.DL.saidItem(u, u.d) : dItem(u.d)); }, "strong"], ["Designer", function (u) { return esc(U.user(u.d.designer)); }],
+      ["Type", function (u) { return u.step ? U.DL.word(u) : u.kind === "approval" ? "Client approval" : "Work"; }], ["Completed", function (u) { return u.completed || ""; }, "numcell"], ["Cancel", function (u) { return u.cancel || ""; }, "numcell"], ["Approved", function (u) { return u.approved || ""; }, "numcell"], ["Job No.", function (u) { return lineJob(u); }],
       ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }]
     ], list, null, "No updates yet.") + U.count(list.length, "update");
   });
@@ -4498,13 +4503,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
 
   /* quick links from Leads */
-  /* One recce or design for a lead, given from its follow-up form: the same record the Add Recce / Add Design forms make. row: { n, due, who: "u:<user>" or "v:<vendor>", ppt, contact, address } for a recce, { n, due, who, item, jq, uom } for a design */
+  /* One recce or design for a lead, given from its follow-up form: the same record the Add Recce / Add Design forms make. row: { n, due, who: "u:<user>" or "v:<vendor>", ppt, contact, address } for a recce, { due, who, item, w, h, uom, jq } for a design */
   U.addWork = async function (coll, leadId, row, c) {
     if (!U.data[coll]) { U.watch(coll); throw { msg: "Still loading. Please press Save again in a moment." }; }
     var rec = coll === "recce", person = row.who.slice(0, 2) === "u:" ? row.who.slice(2) : "", vendor = row.who.slice(0, 2) === "v:" ? row.who.slice(2) : "", fy = U.fy(c.date);
     var body = Object.assign({ date: c.date, vendor_id: vendor, remarks: c.remarks || "", source_locked: true }, U.srcFields({ src: "L:" + leadId })); delete body.src;
     if (rec) Object.assign(body, { units: Number(row.n), target: row.due, assigned_to: person, ppt_by: row.ppt, site_contact: row.contact || "", site_address: row.address || "", done: { completed: 0, denied: 0, cancel: 0 } });
-    else Object.assign(body, { item_id: row.item || "", job_qty: Number(row.jq), uom: row.uom || "", count: Number(row.n), due: row.due, designer: person, approval_required: true, done: { completed: 0, cancel: 0, approved: 0 } });
+    else Object.assign(body, U.DL.body([{ item_id: row.item, width: row.w, height: row.h, uom: row.uom, qty: row.jq }]), { due: row.due, designer: person, approval_required: true });
     var n = await U.seq((rec ? "recce-" : "design-") + fy, U.maxSeq(coll, "seq", function (r) { return r.fy === fy; }));
     body.fy = fy; body.seq = n; body.no = (rec ? "REC-" : "DSN-") + fy + "/" + n; body.assignedAt = U.now(); body.status = "In Progress";
     await U.add(coll, body);
@@ -5583,7 +5588,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function approvals() { var a = U.data.design_updates || [], m = DLA.get(a); if (!m) { m = new Map(); a.forEach(function (u) { if (u.kind !== "approval" || !(n(u.approved) > 0)) return; var l = m.get(u.design_id); if (l) l.push(u); else m.set(u.design_id, [u]); }); m.forEach(function (l) { l.sort(function (x, y) { return String(x.createdAt).localeCompare(String(y.createdAt)); }); }); DLA.set(a, m); } return m; }
   function lineJobs() { var a = U.data.jobs || [], m = DLJ.get(a); if (!m) { m = new Map(); a.forEach(function (j) { if (j.status !== "Canceled") (j.design_lines || []).forEach(function (id) { m.set(id, j); }); }); DLJ.set(a, m); } return m; }
   // k: who made the design. A job has one designer, so only lines with the same k are ticked together.
-  function lineOf(u, d, p) { return { id: u.id, u: u, d: d, p: p, n: n(u.approved), k: d.designer || (d.vendor_id ? "v:" + d.vendor_id : "") }; }
+  function okN(u, d) { return U.DL && U.DL.on(d) ? U.DL.approved(u, d) : n(u.approved); } // a row sent back for revision does not count any more
+  function lineOf(u, d, p) { return { id: u.id, u: u, d: d, p: p, n: okN(u, d), k: d.designer || (d.vendor_id ? "v:" + d.vendor_id : "") }; }
   function lineById(id) { var u = U.get("design_updates", id), d = u && U.get("designs", u.design_id); return d ? lineOf(u, d, null) : null; }
   function madeBy(k) { return !k ? "" : k.indexOf("v:") === 0 ? U.nm("vendors", k.slice(2)) : U.user(k); }
   function madeByAll(ls) { var o = []; ls.forEach(function (x) { var t = madeBy(x.k); if (t && o.indexOf(t) === -1) o.push(t); }); return o.join(", "); }
@@ -5592,14 +5598,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function jobReady(p) { return p.status === "In Progress" && !p.order_canceled && !sheetFirst(p) && !needQuote(p) && !onlyCharges(p); }
   function openLines(p) {
     var A = approvals(), J = lineJobs(), o = []; if (!A.size) return o;
-    ofProject("designs", p).forEach(function (d) { if (d.status !== "Canceled") (A.get(d.id) || []).forEach(function (u) { if (!J.has(u.id)) o.push(lineOf(u, d, p)); }); });
+    ofProject("designs", p).forEach(function (d) { if (d.status !== "Canceled") (A.get(d.id) || []).forEach(function (u) { if (!J.has(u.id) && okN(u, d) > 0) o.push(lineOf(u, d, p)); }); });
     return o.length && jobReady(p) ? o.sort(function (x, y) { return x.k.localeCompare(y.k) || String(x.u.createdAt).localeCompare(String(y.u.createdAt)); }) : [];
   }
   // Every waiting line of the designs this screen may show, project by project, the newest project first.
   function waitLines() {
     var A = approvals(), J = lineJobs(), own = {}, ps = {}, o = [];
     U.rows("designs").forEach(function (d) {
-      if (d.status === "Canceled" || !(A.get(d.id) || []).some(function (u) { return !J.has(u.id); })) return; own[d.id] = 1;
+      if (d.status === "Canceled" || !(A.get(d.id) || []).some(function (u) { return !J.has(u.id) && okN(u, d) > 0; })) return; own[d.id] = 1;
       var p = d.project_id ? U.get("projects", d.project_id) : d.lead_id ? U.by("projects", "lead_id", d.lead_id).filter(function (x) { return x.status === "In Progress"; })[0] : null; if (p) ps[p.id] = p;
     });
     Object.keys(ps).map(function (id) { return ps[id]; }).sort(byNew).forEach(function (p) { openLines(p).forEach(function (x) { if (own[x.d.id]) o.push(x); }); });
@@ -5684,7 +5690,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var k = r.done || {}, d = n(k.completed) + n(k.denied) + n(k.cancel), on = U.recceInProgress(r); return { no: r.no, item: r.site_address, who: U.user(r.assigned_to) || U.nm("vendors", r.vendor_id), vendor: vend(r), date: U.dta(r), target: r.target, qty: n(r.units), done: d, left: on ? Math.max(0, n(r.units) - d) : 0, open: on, btn: on && may("recce", "in-progress") ? U.btn("recce-update", r.id, "Update", true) : "" }; }); } },
     "In Design": { one: "design", no: "Design No.", item: "Item Name", of: function (p) { return ofProject("designs", p).filter(function (d) { return d.status !== "Canceled"; }).map(function (d) {
       var k = d.done || {}, f = n(k.completed) + n(k.cancel), on = U.designInProgress(d), ap = U.designPendingApproval(d), wait = ap ? Math.max(0, n(k.completed) - n(k.approved)) : 0;
-      return { no: d.no, item: [U.nm("items", d.item_id), d.remarks].filter(Boolean).join(" · "), who: U.user(d.designer) || U.nm("vendors", d.vendor_id), vendor: vend(d), date: U.dta(d), target: d.due, qty: n(d.count), done: f, left: on ? Math.max(0, n(d.count) - f) : 0, open: on || ap, note: wait ? U.num(wait) + " waiting for approval" : "", btn: (on && may("design", "in-progress") ? U.btn("design-update", d.id, "Update", true) : "") + (ap && may("design", "client-approval") ? U.btn("design-approve", d.id, "Record approval", true) : "") }; }); } },
+      return { no: d.no, item: [U.designItem(d), d.remarks].filter(Boolean).join(" · "), who: U.user(d.designer) || U.nm("vendors", d.vendor_id), vendor: vend(d), date: U.dta(d), target: d.due, qty: n(d.count), done: f, left: on ? Math.max(0, n(d.count) - f) : 0, open: on || ap, note: wait ? U.num(wait) + " waiting for approval" : "", btn: (on && may("design", "in-progress") ? U.btn("design-update", d.id, "Update", true) : "") + (ap && may("design", "client-approval") ? U.btn("design-approve", d.id, "Record approval", true) : "") }; }); } },
     "In Quality Check": { one: "item", no: "Job Item No.", item: "Item", who: null, q: ["Made", "Passed", "To Check"], of: function (p) { var o = [], ok = may("projects", "quality-check-due"); eachItem(p, function (j, it) {
       var made = finalOut(j, it), ps = passed(j.id, it.lid), h = onHold(j.id, it.lid), on = qcPendingItem(j, it); if (made <= 1e-6 && ps <= 1e-6) return;
       o.push({ no: jno(j, it), item: itemName(it), qty: made, done: ps, left: on ? q3(Math.max(0, qcDue(j, it)) + h) : 0, open: on, note: h ? U.num(h) + " on hold" : "", btn: on && ok ? U.btn("qc-check", j.id + "|" + it.lid, "Check", true) : "" }); }); return o; } },
@@ -5855,7 +5861,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function rowText(r) { return [r.p.no, cust(r.p), (r.ln ? r.qs : [r.q]).map(function (q) { return q ? q.no : ""; }).join(" "), U.leadNo(r.p.lead_id), r.ln ? [r.ln.d.no, lineItem(r.ln), madeBy(r.ln.k), lineNote(r.ln, 1)].join(" ") : ""].join(" "); }
   function rowDay(r) { return r.ln ? String(r.ln.u.createdAt || "").slice(0, 10) : r.p.date; }
   // What the designer wrote on the batch, and what the client said when approving it.
-  function lineItem(x) { return U.nm("items", x.d.item_id); }
+  function lineItem(x) { return U.DL && U.DL.on(x.d) ? U.DL.entryItem(x.u, x.d) : U.nm("items", x.d.item_id); }
+  function lineQty(x) { var q = U.DL && U.DL.on(x.d) ? U.DL.entryQty(x.u, x.d) : x.d.job_qty; return q ? U.num(q) : ""; }
   function lineNote(x, plain) { var b = x.u.update_id && U.get("design_updates", x.u.update_id), a = (b && b.remarks) || "", c = x.u.remarks || ""; return plain ? a + " " + c : (a ? '<span class="cell-wrap">' + esc(a) + "</span>" : "") + (a && c ? "<br>" : "") + (c ? '<span class="cell-wrap dim">Client: ' + esc(c) + "</span>" : ""); }
   function projLink(p) { return p._p > 1 ? '<b class="nowrap">' + esc(p.no) + "</b>" : '<button type="button" class="link-no" data-a="p-view" data-id="' + esc(p.id) + '">' + esc(p.no) + "</button>"; }
 
@@ -5942,7 +5949,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var who = {}; all.forEach(function (x) { if (x.k) who[x.k] = madeBy(x.k); });
     var bar = U.bar(st, [{ k: "who", label: "Designer", first: "All designers", opts: Object.keys(who).map(function (k) { return { id: k, name: who[k] }; }).sort(U.byName) }], true); rows = U.pickRows(rows);
     return bar + (ro || !rows.length ? "" : pickBar()) + U.table((ro ? [] : [[pickHead(rows), function (r) { return pickCell(r.ln); }, "pick"]]).concat([
-      ["Project No", function (r) { return projLink(r.p); }], ["Customer Name", function (r) { return esc(cust(r.p)); }, "strong"], ["Item Name", function (r) { return esc(lineItem(r.ln)); }, "strong"], ["Job Quantity", function (r) { return r.ln.d.job_qty ? U.num(r.ln.d.job_qty) : ""; }, "numcell"], ["Unit", function (r) { return esc(r.ln.d.uom); }], ["Designs Approved", function (r) { return "<b>" + U.num(r.ln.n) + "</b>"; }, "numcell"],
+      ["Project No", function (r) { return projLink(r.p); }], ["Customer Name", function (r) { return esc(cust(r.p)); }, "strong"], ["Item Name", function (r) { return esc(lineItem(r.ln)); }, "strong"], ["Job Quantity", function (r) { return lineQty(r.ln); }, "numcell"], ["Unit", function (r) { return esc(r.ln.d.uom); }], ["Designs Approved", function (r) { return "<b>" + U.num(r.ln.n) + "</b>"; }, "numcell"],
       ["Approved On", function (r) { return '<span class="nowrap">' + U.dmyt(r.ln.u.createdAt) + "</span>"; }], ["Designer", function (r) { return esc(madeBy(r.ln.k)); }], ["Remarks", function (r) { return lineNote(r.ln); }], ["Design No", function (r) { return '<button type="button" class="link-no" data-a="design-history" data-id="' + esc(r.ln.d.id) + '">' + esc(r.ln.d.no) + "</button>"; }]],
       ro ? [] : [["Action", function (r) { return '<span class="ico-acts">' + lineActs(r.p, r.ln.id) + "</span>"; }, "act"]]), rows, function (r) { return PICK.ids[r.ln.id] ? "dj-on" : ""; }, all.length ? "No lines match." : "Every approved design is in a job.") + '<p class="mv-count">' + many(rows.length, "approved line") + ", " + many(rows.reduce(function (s, r) { return s + r.ln.n; }, 0), "design") + "</p>";
   });
@@ -7470,6 +7477,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/receipts.js?v=20261224a"></script>
 <script src="assets/installation.js?v=20261224a"></script>
 <script src="assets/returns.js?v=20261224a"></script>
+<script src="assets/design-lines.js?v=20261224a"></script>
 <script src="assets/view-as.js?v=20261223a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">

@@ -183,6 +183,7 @@ function msgOnWrite(string $path, string $id, ?array $old, array $new): void {
     if ($path === 'design_updates' && !$old) {
         $u = $new; $d = document('designs', (string)($u['design_id'] ?? '')) ?? [];
         if (($u['kind'] ?? '') === 'approval') $rows = ['Design No' => $d['no'] ?? '', 'Customer' => mName('customers', $d['customer_id'] ?? ''), 'Approved by client' => (string)(int)($u['approved'] ?? 0), 'Updated By' => mName('users', $u['by'] ?? ''), 'Remarks' => $u['remarks'] ?? '', 'Update Date' => msgDmy(msgToday())];
+        elseif (($u['kind'] ?? '') === 'revise') $rows = ['Design No' => $d['no'] ?? '', 'Customer' => mName('customers', $d['customer_id'] ?? ''), 'Designer' => mWho($d, 'designer'), 'To be revised' => (string)(int)($u['revised'] ?? 0), 'Updated By' => mName('users', $u['by'] ?? ''), 'Remarks' => $u['remarks'] ?? '', 'Update Date' => msgDmy(msgToday())];
         else $rows = ['Design No' => $d['no'] ?? '', 'Customer' => mName('customers', $d['customer_id'] ?? ''), 'Designer' => mName('users', $u['by'] ?? '') ?: mWho($d, 'designer'), 'Completed' => (string)(int)($u['completed'] ?? 0), 'Cancel' => (string)(int)($u['cancel'] ?? 0), 'Remarks' => $u['remarks'] ?? '', 'Completion Date' => msgDmy(msgToday())];
         msgQueue('design_updated', mLines(($u['kind'] ?? '') === 'approval' ? 'Design Approval Updated' : 'Design Updated', $rows), null, "designs/" . ($u['design_id'] ?? ''));
         return;
