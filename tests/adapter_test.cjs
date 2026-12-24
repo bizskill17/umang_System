@@ -4,12 +4,12 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto').webcrypto;
 const code = fs.readFileSync('assets/hostinger.js', 'utf8');
-const calls = [], timers = new Map(); let nextTimer = 0, docs = [], snapshots = [], failure = false;
+const calls = [], timers = new Map(), delays = new Map(); let nextTimer = 0, docs = [], snapshots = [], failure = false;
 const context = { URL, FormData, Blob, crypto, Set, Promise, console, performance,
   location: { hash: '#projects.pending-sheet', reload() {} },
   document: { baseURI: 'https://example.test/', hidden: false, addEventListener() {} },
   addEventListener() {},
-  setTimeout(fn) { timers.set(++nextTimer, fn); return nextTimer; },
+  setTimeout(fn, ms) { timers.set(++nextTimer, fn); delays.set(nextTimer, ms); return nextTimer; },
   clearTimeout(id) { timers.delete(id); },
   async fetch(url, opts) {
     const u = new URL(url), action = u.searchParams.get('action');
@@ -55,6 +55,10 @@ const flush = async () => { for (let i = 0; i < 5; i++) { const fns=[...timers.v
   await counter.set({next:2});
   assert.equal(JSON.parse(calls.filter(c=>c.action==='set').at(-1).opts.body).holder,'lease-one');
   await flush();
+  // A list opened while a refresh is running is read right after it, not a minute later; without that the next refresh is a minute away.
+  const waits=()=>Math.min(...[...timers].filter(t=>t[1].name==='pollNow').map(t=>delays.get(t[0])));
+  const running=context.UmangServer.pollNow(); db.collection('leads').onSnapshot(()=>{}); await running; assert.equal(waits(),100);
+  await context.UmangServer.pollNow(); assert.equal(waits(),60000);
   failure=true; await context.UmangServer.pollNow(); await tick(); assert.equal(errors,1);
   failure=false; await context.UmangServer.pollNow(); await tick();
   assert.equal(snapshots.at(-1)[0].next,2);
