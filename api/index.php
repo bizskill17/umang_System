@@ -321,6 +321,15 @@ function canManageUsers(): bool {
     return $role && ($role['status'] ?? 'Active') !== 'Inactive'
         && strcasecmp(trim((string)($role['name'] ?? '')), 'Admin') === 0;
 }
+// A designer (designation Designer) may add a new item by its name, with the + beside Item Name (owner, 25/12/2026). Nothing else in the Items master: no change, no charge item, no name that is there already.
+function designerNewItem(string $id, array $d): bool {
+    global $user;
+    if (!preg_match('/\bdesigner\b/i', (string)((document('masters/designation/rows', (string)($user['designation_id'] ?? '')) ?? [])['name'] ?? ''))) return false;
+    $key = fn($n) => strtolower(preg_replace('/\s+/', ' ', trim((string)$n))); $name = $key($d['name'] ?? '');
+    if ($name === '' || strlen($name) > 200 || !empty($d['category']) || !empty($d['photo']) || ($d['status'] ?? '') !== 'Active' || document('masters/items/rows', $id) !== null) return false;
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='masters/items/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($key((json_decode($r['body'], true) ?: [])['name'] ?? '') === $name) return false;
+    return true;
+}
 function permittedWrite(string $path): bool {
     global $user;
     if (!empty($user['owner'])) return true;
@@ -588,7 +597,7 @@ if (in_array($path, ['message_log','message_queue','message_runs'], true)) rejec
 if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
-if (!permittedWrite($path)) reject('You do not have permission to save here. Contact the administrator.', 403);
+if (!permittedWrite($path) && !($path === 'masters/items/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? [])))) reject('You do not have permission to save here. Contact the administrator.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 // An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }

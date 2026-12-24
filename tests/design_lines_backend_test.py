@@ -89,6 +89,12 @@ def main():
                 put('designs','d5',dict(base,no='DSN-26-27/5',lines=[row(),row()]));put('designs','d6',dict(base,no='DSN-26-27/6',designer='u8',lines=[row()]))
                 e=Client(c.base);e.login('Ravi',pw);ids=[x['id'] for x in e.call('list&path=designs')['docs']];assert 'd5' in ids and 'd6' not in ids,ids
                 step('completed',['1'],did='d5',who=e);assert st('d5')=={'1':'completed','2':''};i='nope';r=e.call('set',{'path':'design_updates','id':i,'data':{'design_id':'d6','step':'completed','lines':['1'],'by':'u7'}},expected=403);assert st('d6')=={'1':''},r
+                # A designer may add an item by its name, and nothing else in the Items master.
+                I=lambda i,d,status:e.call('set',{'path':'masters/items/rows','id':i,'data':d},expected=status)
+                I('n1',{'name':'Convex Mirror','status':'Active'},403);put('masters/designation/rows','dg',{'name':'Designer'});update('masters/users/rows','u7',{'designation_id':'dg'})
+                I('n1',{'name':'Convex Mirror','photo':None,'status':'Active'},200);assert get('masters/items/rows','n1')['name']=='Convex Mirror'
+                I('n1',{'name':'Changed','status':'Active'},403);I('n2',{'name':' convex  MIRROR','status':'Active'},403);I('n2',{'name':'Transport X','category':'Charge','status':'Active'},403);I('n2',{'name':'','status':'Active'},403)
+                e.call('update',{'path':'masters/items/rows','id':'i1','data':{'name':'z'}},expected=403);e.call('delete',{'path':'masters/items/rows','id':'n1'},expected=403);e.call('set',{'path':'masters/uom/rows','id':'q','data':{'name':'Q','status':'Active'}},expected=403)
                 print('Design rows on the server passed: checks, steps, reasons, revisions, jobs, edits, two people at once and the designer.')
             finally:
                 proc.terminate();proc.wait(timeout=10)

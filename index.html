@@ -4329,8 +4329,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.designItems = function (cur) { return U.mact("items").filter(function (x) { return x.category !== "Charge" || x.id === cur; }).map(function (x) { return { id: x.id, name: x.name }; }); };
   // Who can be chosen as Designer: active users whose Designation is Designer (owner, 25/12/2026). A person already chosen stays in the list. If nobody has that designation, all users are offered, so work never stops.
   U.onBoot(function () { U.watch(U.m("designation")); });
+  U.isDesigner = function (u) { return !!u && /\bdesigner\b/i.test(U.nm("designation", u.designation_id)); };
   U.designers = function (cur) {
-    U.watch(U.m("designation")); var all = U.mact("users"), is = function (u) { return /\bdesigner\b/i.test(U.nm("designation", u.designation_id)); };
+    U.watch(U.m("designation")); var all = U.mact("users"), is = U.isDesigner;
     return all.some(is) ? all.filter(function (u) { return u.id === cur || is(u); }) : all;
   };
   function D_JQ(r) { return r.d.job_qty ? U.num(r.d.job_qty) : ""; }

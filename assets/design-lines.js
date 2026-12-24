@@ -43,7 +43,7 @@ function countOf(rows){var n=0,q=0;rows.forEach(function(r){if(!blank(r)&&r.st!=
 function groups(v){var m={},o=[];v.rows.forEach(function(r){var k=key(r.description);if(r.st||r.item_id||!k)return;if(m[k])m[k].n++;else o.push(m[k]={k:k,name:txt(r.description),n:1});});return o.sort(function(a,b){return b.n-a.n;});}
 function noOf(v){var top=num(v.line_seq);v.rows.forEach(function(r){top=Math.max(top,num(r.k));});return v.rows.map(function(r){return r.k?String(r.k):String(++top);});}
 var BIN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
-// "+" beside Item Name, only for a person who may add to the Items master (the server checks it too)
+// "+" beside Item Name, for designers (owner, 25/12/2026) and for a person who may add to the Items master (the server checks it too)
 var PLUS=false;
 function plus(id,what){return'<button type="button" class="sel-plus dl-plus" data-a="dl-new" data-id="'+id+'" title="Add new item" aria-label="Add new item '+E(what)+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';}
 function rowHtml(v,r,i,no){
@@ -57,7 +57,7 @@ function rowHtml(v,r,i,no){
  +'<td><select data-ss="1" class="dl-u'+(r.uom?'':' ph')+'" data-f="uom" data-onchange="dl-unit" aria-label="Unit'+w+'"'+bad('uom')+'><option value="">Unit</option>'+(r.uom?UOPT.replace('<option>'+r.uom+'<','<option selected>'+r.uom+'<'):UOPT)+'</select></td>'
  +'<td><input type="number" min="0" step="any" inputmode="decimal" data-f="qty" aria-label="Quantity'+w+'" value="'+E(r.qty==null?'':r.qty)+'" data-oninput="dl-ct"'+bad('qty')+'></td>'
  +'<td><button type="button" class="qi-del dl-x" data-a="dl-del" data-id="'+i+'" aria-label="Remove design '+no+'" title="Remove">'+BIN+'</button></td></tr>';}
-function extra(v){PLUS=!U.ro()&&allow('projects','m-items');
+function extra(v){PLUS=!U.ro()&&(allow('projects','m-items')||U.isDesigner(U.get(U.m('users'),U.meId())));
  var no=noOf(v),g=groups(v).length,left=v.rows.filter(function(r){return!blank(r)&&!r.st&&!r.item_id;}).length,rq=' <span class="req" aria-hidden="true">*</span>';
  return'<div class="dl-wrap" id="dl-wrap"><div class="dl-head"><h3>Designs'+rq+'<span id="dl-ct">'+countOf(v.rows)+'</span></h3><div class="dl-tools">'
  +(g?'<button type="button" class="mv-btn ghost sm dl-mi" data-a="dl-match">Match Items <i>'+g+'</i></button>':'')+'<button type="button" class="mv-btn ghost sm" data-a="dl-bulk">Update Ticked Designs</button><button type="button" class="mv-btn ghost sm" data-a="dl-template">Download Template</button><button type="button" class="mv-btn ghost sm" data-a="dl-add">+ Add Row</button></div></div>'
