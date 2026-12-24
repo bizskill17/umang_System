@@ -70,7 +70,8 @@ function paint(){var s=document.querySelector('.dl-scroll'),y=s?s.scrollTop:0;U.
 var oldForm=P.pages[FK],oldFields=[
  {k:'date',label:'Date',type:'date',req:1},{k:'src',label:'Lead or Project',type:'select',req:1,live:1,opts:U.srcOpts,first:'Choose a lead or project'},
  {k:'cust',label:'Customer',type:'static',value:function(v){return E(U.nm('customers',U.srcCustomer(v.src)))||'<span class="dim">Shown after you choose</span>';}},{k:'due',label:'Due Date',type:'date',req:1},
- {k:'designer',label:'Designer',type:'select',opts:function(v){return U.designers(v&&v.designer);},first:'Choose a designer'},{k:'vendor_id',label:'Outsourced To',type:'select',opts:function(){return U.mact('vendors');},first:'Choose a vendor'},
+ {k:'designer',label:'Designer',type:'select',opts:function(v){return U.designers(v&&v.designer);},first:'Choose a designer',live:1,show:function(v){return!v.vendor_id||!!v.designer;}},{k:'vendor_id',label:'Outsourced To',type:'select',live:1,show:function(v){return!v.designer;}, // one or the other: the box not used is hidden
+  opts:function(){return U.mact('vendors');},first:'Choose a vendor'},
  {k:'doc',label:'Document (Excel sheet, PDF or photo)',type:'file',accept:'.xlsx,.csv,.xls,.pdf,.jpg,.jpeg,.png,.webp'},{k:'remarks',label:'Remarks',type:'textarea',wide:false}];
 U.page(FK,function(){
  var s=state();if(s&&s.v._id&&!on(U.get('designs',s.v._id)))return oldForm(); // given before designs were kept in rows
@@ -233,6 +234,7 @@ U.DL={on:on,UNITS:UNITS,body:body,step:step,view:view,item:function(d){return sh
 var css='@media(min-width:1024px){body:has(#dl-wrap) .side,body:has(#dl-wrap) .crumb-row,body:has(#dl-wrap) .content>h1{display:none!important}body:has(#dl-wrap) #mod-view.wrap{max-width:none;padding:10px}body:has(#dl-wrap) #mod-view .shell{grid-template-columns:minmax(0,1fr)!important;gap:0}body:has(#dl-wrap) #mod-view .content{gap:0}'
 +'#u-pform:has(#dl-wrap){height:calc(100vh - 20px);height:calc(100dvh - 20px);min-height:520px;box-sizing:border-box;padding:11px 18px 12px;gap:8px;position:relative}#u-pform:has(#dl-wrap)>.mv-grid{grid-template-columns:repeat(20,minmax(0,1fr));gap:7px 14px}'
 +[3,6,4,3,4,4,7,9].map(function(n,i){return'#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child('+(i+1)+'){grid-column:span '+n+'}';}).join('')
++'#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child(6):nth-last-child(2){grid-column:span 8}#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child(7):last-child{grid-column:span 12}'
 +'#u-pform:has(#dl-wrap)>.mv-actions{justify-content:flex-end;flex-direction:row-reverse;justify-content:flex-start}.dl-wrap{flex:1;min-height:0}.dl-scroll{flex:1;min-height:0}.dl-foot{position:absolute;left:20px;right:210px;bottom:12px;height:42px;display:flex;flex-direction:column;justify-content:center}#u-pform:has(#dl-wrap) #up_doc~.mf-hint.picked{display:none}}'
 +'#u-pform:has(#dl-wrap) .field{gap:3px}#u-pform:has(#dl-wrap)>.mv-grid :is(input,.ss-btn,.static-val){min-height:38px}#u-pform:has(#dl-wrap)>.mv-grid textarea{min-height:38px;height:38px;padding:8px 11px;resize:vertical}#u-pform:has(#dl-wrap)>.mv-grid input[type=file]{padding:5px 8px}'
 +'.dl-wrap{display:flex;flex-direction:column;gap:7px}.dl-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.dl-head h3{margin:0;font-size:15.5px}.dl-head h3 #dl-ct{margin-left:10px;font-size:13px;font-weight:500;color:var(--muted)}.dl-tools{display:flex;gap:8px;flex-wrap:wrap}'
