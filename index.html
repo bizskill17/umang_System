@@ -954,7 +954,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 #qi-wrap .qc-item_id { min-width: 250px; } #qi-wrap .qc-item_id .sel-plus, #qi-wrap .qc-uom .sel-plus { width: 34px; min-height: 38px; border-radius: 8px; }
 .qi-table .qc-uom { min-width: 110px; } #qi-wrap .qc-uom:has(.sel-add) { min-width: 150px; } .qi-table .qc-gst_pct { min-width: 110px; }
 .qi-table .qc-out { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; background: color-mix(in srgb, var(--c) 5%, transparent); }
-.qi-table .qc-act { text-align: center; width: 48px; }
+.qi-table .qc-act { text-align: center; width: 48px; } .qi-table .qc-order { text-align: center; width: 80px; } .mv-form .qi-table .qc-order input { width: 20px; height: 20px; min-width: 0; min-height: 0; padding: 0; margin: 0; vertical-align: middle; cursor: pointer; }
 .qi-del { all: unset; box-sizing: border-box; cursor: pointer; width: 32px; height: 32px; border-radius: 8px; display: grid; place-items: center; background: #fde2e2; color: #c62828; }
 .qi-del:hover { background: #fbcaca; } .qi-del[disabled] { opacity: .35; cursor: not-allowed; }
 .qi-del:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -4621,6 +4621,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (t === "Charge") delete it.make; else it.make = t;
     return it;
   }
+  // Order Item: a tick kept on the line (owner, 24/12/2026).
+  function orderCell(it, i) { return '<td class="qc-order"><input type="checkbox" name="qi_order_' + i + '" aria-label="Order item, item ' + (i + 1) + '"' + (it.order_item ? " checked" : "") + "></td>"; }
   function typeCell(it, i) { var t = lineType(it); return '<td class="qc-type"><select name="qi_type_' + i + '" aria-label="Type for item ' + (i + 1) + '" data-onchange="q-basis">' + QTYPES.map(function (x) { return "<option" + (x === t ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></td>"; }
   function itemsHtml(v) {
     if (v.mode === "upload") return '<p class="mf-hint">Uploaded quotation: no item lines. Jobs for this quotation pick their items from the Items master.</p>';
@@ -4628,17 +4630,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var opts = {}; ["uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
     var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
-    h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Type <span class="req">*</span></th><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
+    h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Type <span class="req">*</span></th><th>Particulars</th><th>Order Item</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
       var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], k === "item_id" ? selOpts(k, it) : opts[k] || []) + "</td>"; };
       if (isCharge(it)) {
         var L = lump(it);
-        h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + '<td class="qc-out">—</td>' + cell("description") +
+        h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + orderCell(it, i) + '<td class="qc-out">—</td>' + cell("description") +
           '<td colspan="2"><select name="qi_basis_' + i + '" aria-label="Charged by for item ' + (i + 1) + '" data-onchange="q-basis"><option value="lump"' + (L ? " selected" : "") + '>Lumpsum</option><option value="qty"' + (L ? "" : " selected") + ">By quantity</option></select></td>" +
           (L ? '<td class="qc-out" colspan="2">Lumpsum</td>' : cell("qty") + cell("uom")) + '<td class="qc-out">—</td>' + cell("rate") +
           '<td class="qc-out"><output id="qo_base_' + i + '">' + U.num(c.base) + "</output></td>" + cell("gst_pct") + '<td class="qc-out"><output id="qo_gst_' + i + '">' + U.num(c.gst) + '</output></td><td class="qc-out"><output id="qo_amt_' + i + '"><b>' + U.num(c.amount) + "</b></output></td>" + delCell(i, items.length) + "</tr>"; return;
       }
-      h += '<tr class="qi-tr" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + quotePhotoHtml(it, i) + cell("description") + cell("width") + cell("height") + cell("qty") + cell("uom") +
+      h += '<tr class="qi-tr" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + orderCell(it, i) + quotePhotoHtml(it, i) + cell("description") + cell("width") + cell("height") + cell("qty") + cell("uom") +
         '<td class="qc-out"><output id="qo_area_' + i + '">' + (c.area === "" ? "—" : U.num(c.area)) + "</output></td>" + cell("rate") +
         '<td class="qc-out"><output id="qo_base_' + i + '">' + U.num(c.base) + "</output></td>" + cell("gst_pct") +
         '<td class="qc-out"><output id="qo_gst_' + i + '">' + U.num(c.gst) + '</output></td><td class="qc-out"><output id="qo_amt_' + i + '"><b>' + U.num(c.amount) + "</b></output></td>" +
@@ -4653,7 +4655,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function readItems(fm, v) {
     if (v.mode === "upload" || !fm.querySelector("#qi-wrap")) return;
     var rows = fm.querySelectorAll(".qi-tr"), items = [];
-    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) it.__photo = ph.files[0]; var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
+    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); var oi = fm.elements["qi_order_" + i]; if (oi && oi.checked) it.order_item = true; else delete it.order_item; if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) it.__photo = ph.files[0]; var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
     v.items = items; var ro = fm.elements.qt_round_off; v.round_off = ro ? String(ro.value).trim() : "";
     var tm = fm.elements.qt_terms; if (tm) v.terms = String(tm.value);
   }
