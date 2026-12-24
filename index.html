@@ -3220,7 +3220,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function workHtml(c, users) {
     var rec = c === "recce", rows = modal.wr[c] = modal.wr[c] && modal.wr[c].length ? modal.wr[c] : [workRow()], req = ' <span class="req">*</span>', nm1 = rec ? "Recce" : "Design";
-    var who = users.map(function (u) { return { id: "u:" + u.id, name: u.name }; }).concat((window.U ? (window.U.watch(window.U.m("vendors")), window.U.mact("vendors")) : []).map(function (x) { return { id: "v:" + x.id, name: x.name + " (Vendor)" }; }));
+    var who = (rec || !window.U ? users : window.U.designers()).map(function (u) { return { id: "u:" + u.id, name: u.name }; }).concat((window.U ? (window.U.watch(window.U.m("vendors")), window.U.mact("vendors")) : []).map(function (x) { return { id: "v:" + x.id, name: x.name + " (Vendor)" }; }));
     var items = !rec && window.U ? (window.U.watch(window.U.m("items")), window.U.designItems()) : [], units = (window.U && window.U.DL ? window.U.DL.UNITS : []).map(function (x) { return { id: x, name: x }; });
     var size = function (p, r, k, label) { return fuField(p + k, label + req, '<input type="number" id="fu_' + p + k + '" name="' + p + k + '" min="0" step="any" inputmode="decimal" value="' + esc(r[k] || "") + '">'); };
     var h = '<div class="fu-work"><h3>' + nm1 + "</h3>";
@@ -4327,6 +4327,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   // The item a designer works on, chosen when the design is given (Add Design, and the follow-up form of a lead): the Item Name master without the charges.
   U.designItems = function (cur) { return U.mact("items").filter(function (x) { return x.category !== "Charge" || x.id === cur; }).map(function (x) { return { id: x.id, name: x.name }; }); };
+  // Who can be chosen as Designer: active users whose Designation is Designer (owner, 25/12/2026). A person already chosen stays in the list. If nobody has that designation, all users are offered, so work never stops.
+  U.onBoot(function () { U.watch(U.m("designation")); });
+  U.designers = function (cur) {
+    U.watch(U.m("designation")); var all = U.mact("users"), is = function (u) { return /\bdesigner\b/i.test(U.nm("designation", u.designation_id)); };
+    return all.some(is) ? all.filter(function (u) { return u.id === cur || is(u); }) : all;
+  };
   function D_JQ(r) { return r.d.job_qty ? U.num(r.d.job_qty) : ""; }
   U.unitOpts = function (cur) { var l = U.mact("uom").map(function (x) { return { id: x.name, name: x.name }; }); return cur && !l.some(function (x) { return x.id === cur; }) ? [{ id: cur, name: cur }].concat(l) : l; };
   function dItem(d) { return U.DL && U.DL.on(d) ? U.DL.item(d) : U.nm("items", d.item_id); }
@@ -4342,7 +4348,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "job_qty", label: "Job Quantity", type: "number", req: 1, min: 0, step: "any" },
       { k: "uom", label: "Unit", type: "select", opts: function (v) { return U.unitOpts(v && v.uom); }, first: "Choose a unit" },
       { k: "due", label: "Due Date", type: "date", req: 1 },
-      { k: "designer", label: "Designer", type: "select", live: 1, opts: function () { return U.mact("users"); }, first: "Choose a designer", show: function (v) { return !v.vendor_id || !!v.designer; } },
+      { k: "designer", label: "Designer", type: "select", live: 1, opts: function (v) { return U.designers(v && v.designer); }, first: "Choose a designer", show: function (v) { return !v.vendor_id || !!v.designer; } },
       { k: "vendor_id", label: "Outsourced To", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: function (v) { return !v.designer; } },
       { k: "doc", label: "Document", type: "file" },
       { k: "remarks", label: "Remarks", type: "textarea" }
@@ -6291,7 +6297,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function formTicked(v) { var l = formLines(v), t = v.dlines || []; return t.map(function (id) { return l.filter(function (x) { return x.id === id; })[0]; }).filter(Boolean); }
   function dsgField(v) {
-    var t = formTicked(v); if (!t.length) return { k: "designer", label: "Designer", type: "select", opts: USERS, first: "Select Designer" };
+    var t = formTicked(v); if (!t.length) return { k: "designer", label: "Designer", type: "select", opts: function (x) { return U.designers(x && x.designer); }, first: "Select Designer" };
     return { k: "dsg_v", label: "Designer", type: "static", hint: "From the approved design.", value: function () { return "<b>" + esc(madeByAll(t)) + "</b>"; } };
   }
   function djHtml(v) {

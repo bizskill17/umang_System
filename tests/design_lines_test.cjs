@@ -93,5 +93,12 @@ await go('design.client-approval');t=await text('#mod-live');assert(t.includes('
 await go('design.worked');t=await text('#mod-live');assert(t.includes('Revise (1)')&&t.includes('Client approval')&&t.includes('Canceled')&&t.includes('Glow Sign Board'),t.slice(0,900));
 await page.evaluate(()=>U.P.acts['design-update']('old'));await wait();assert((await text('#u-modal')).includes('Update Design'));await page.keyboard.press('Escape');await page.evaluate(()=>U.P.acts['design-edit']('old'));await wait(400);t=await text('#u-pform');assert(t.includes('No. of Designs')&&t.includes('Job Quantity')&&!t.includes('Match Items')&&await page.locator('#dl-wrap').count()===0,'an older design keeps its form');
 await go('design.master');t=await text('#mod-live');assert(!t.includes('Something went wrong'));await go('design.dashboard');assert(!(await text('#mod-live')).includes('Something went wrong'));
+// ---- the Designer box offers only users with the designation Designer; a person already chosen stays; without any such user all are offered
+const box=(s)=>page.evaluate(s=>{const e=document.querySelector(s);if(window.UmangLazy&&e.dataset.lazy)UmangLazy[e.dataset.lazy](e);return[...e.options].slice(1).map(o=>o.textContent);},s);
+await go('design.add');assert.deepEqual(await box('#up_designer'),['Amit','Neha','Ravi']);
+await page.evaluate(async()=>{const m=(k,i,o)=>U.db.collection(U.m(k)).doc(i);await m('designation','g1').set({name:'DESIGNER',status:'Active'});await m('designation','g2').set({name:'Accounts',status:'Active'});await m('users','u1').update({designation_id:'g1'});await m('users','u3').update({designation_id:'g2'});});await wait(300);
+await go('design.in-progress');await go('design.add');assert.deepEqual(await box('#up_designer'),['Ravi']);
+await page.evaluate(async id=>{await U.upd('designs',id,{designer:'u2'});},A);await go('design.in-progress');await page.evaluate(id=>U.P.acts['design-edit'](id),A);await wait(400);assert.deepEqual([await box('#up_designer'),await page.inputValue('#up_designer')],[['Neha','Ravi'],'u2']);
+await go('projects.add-job');assert.deepEqual(await box('#up_designer'),['Ravi']);
 assert.deepEqual(errors,[]);console.log('PASS design lines');await browser.close();fs.rmSync(tmp,{recursive:true,force:true});
 })().catch(e=>{console.error(e);process.exit(1);});

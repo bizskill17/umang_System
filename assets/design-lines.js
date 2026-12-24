@@ -70,11 +70,11 @@ function paint(){var s=document.querySelector('.dl-scroll'),y=s?s.scrollTop:0;U.
 var oldForm=P.pages[FK],oldFields=[
  {k:'date',label:'Date',type:'date',req:1},{k:'src',label:'Lead or Project',type:'select',req:1,live:1,opts:U.srcOpts,first:'Choose a lead or project'},
  {k:'cust',label:'Customer',type:'static',value:function(v){return E(U.nm('customers',U.srcCustomer(v.src)))||'<span class="dim">Shown after you choose</span>';}},{k:'due',label:'Due Date',type:'date',req:1},
- {k:'designer',label:'Designer',type:'select',opts:function(){return U.mact('users');},first:'Choose a designer'},{k:'vendor_id',label:'Outsourced To',type:'select',opts:function(){return U.mact('vendors');},first:'Choose a vendor'},
+ {k:'designer',label:'Designer',type:'select',opts:function(v){return U.designers(v&&v.designer);},first:'Choose a designer'},{k:'vendor_id',label:'Outsourced To',type:'select',opts:function(){return U.mact('vendors');},first:'Choose a vendor'},
  {k:'doc',label:'Document (Excel sheet, PDF or photo)',type:'file',accept:'.xlsx,.csv,.xls,.pdf,.jpg,.jpeg,.png,.webp'},{k:'remarks',label:'Remarks',type:'textarea',wide:false}];
 U.page(FK,function(){
  var s=state();if(s&&s.v._id&&!on(U.get('designs',s.v._id)))return oldForm(); // given before designs were kept in rows
- if(!U.base(['designs',U.m('items')]))return U.loading;
+ if(!U.base(['designs',U.m('items'),U.m('designation')]))return U.loading;
  if(s&&!s.v.rows)s.v.rows=(s.v.lines||[]).map(function(l){return Object.assign({},l);});
  if(s&&!s.v.rows.length)s.v.rows=[{},{},{}];
  return U.formPage(FK,{still:1,init:function(){return{date:U.today(),rows:[{},{},{}]};},title:function(v){return v._id?'Edit Design '+((U.get('designs',v._id)||{}).no||''):'Add Design';},fields:function(){return oldFields;},extra:extra,readExtra:readRows,
