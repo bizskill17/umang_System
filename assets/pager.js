@@ -12,7 +12,7 @@ var st=document.createElement('style');st.textContent=css;document.head.appendCh
 function skip(t){return !t.tBodies[0]||t.hasAttribute('data-pgd')||t.closest('form,#u-modal,.u-modal,dialog,[data-nopage]')||/\b(qi-table|ji-table|wo-lines|mi-table|rji-table|wo-ctable|msx-gt)\b/.test(t.className);}
 function sizeFor(key){try{var v=+localStorage.getItem('pgr:'+key);if(SIZES.indexOf(v)>=0)return v;}catch(e){}return DEF;}
 function filterSig(t){var root=t.closest('#master-view,#mod-live,main')||document;return Array.prototype.map.call(root.querySelectorAll('input[type=search],[data-uf],[data-f]'),function(i){return i.value;}).join('|');}
-function rowsOf(t){return Array.prototype.filter.call(t.tBodies[0].rows,function(r){return !(r.cells.length===1&&r.cells[0].colSpan>1);});}
+function rowsOf(t){return Array.prototype.filter.call(t.tBodies[0].rows,function(r){return !(r.cells.length===1&&r.cells[0].colSpan>1)&&!r.classList.contains('wk-kid');});}
 function apply(t,idx){
  var view=(location.hash||'#').split('?')[0],key=view+'#'+idx,rows=rowsOf(t),total=rows.length,s=state[key]||(state[key]={page:1,size:sizeFor(view)});
  var sig=filterSig(t)+'|'+t.tBodies[0].rows.length;if(s.sig!==undefined&&s.sig.split('|').slice(0,-1).join('|')!==sig.split('|').slice(0,-1).join('|'))s.page=1;s.sig=sig;
