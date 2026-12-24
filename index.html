@@ -4251,12 +4251,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.page("leads.recce-pending", function () { return recceList(U.leadRecce, ["no", "cust", "who", "pptby", "units", "comp", "pend", "lead", "target"], function (r) { return '<span class="row-acts">' + window.UmangWorkActs("recce", r.id) + U.btn("recce-history", r.id, "History") + "</span>"; }); });
   U.page("recce.completed", function () { return recceList(function (r) { return r.status === "Completed"; }, ["no", "date", "who", "units", "comp", "den", "can", "lead", "proj", "cust", "ppt"], function (r) { return U.btn("recce-history", r.id, "History"); }); });
   U.page("recce.master", function () { return recceList(function () { return true; }, ["no", "date", "who", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "target", "status"], function (r) { return '<span class="row-acts">' + U.btn("recce-history", r.id, "History") + (U.isAdmin && U.isAdmin() && !U.ro() ? U.btn("recce-delete", r.id, "Delete") : "") + "</span>"; }); });
-  /* Admin only: a recce and its Recce Worked entries are deleted; the server keeps a copy and refuses while a Work Order has it. */
+  /* Admin only: a recce and everything against it are deleted for good; the server refuses while a Work Order that is not cancelled has it. */
   U.act("recce-delete", function (id) {
     var r = U.get("recce", id); if (!r) return;
     var n = U.rows("recce_updates").filter(function (u) { return u.recce_id === id; }).length;
     U.modal({ mod: "recce", title: "Delete Recce", sub: esc(U.leadNo(r.lead_id) || U.projNo(r.project_id)) + " \u00b7 " + esc(U.nm("customers", r.customer_id)) + " \u00b7 " + esc(U.user(r.assigned_to) || U.nm("vendors", r.vendor_id)) + " \u00b7 " + (r.units || 0) + " units", submit: "Delete recce",
-      intro: function () { return '<p class="mf-hint">This recce' + (n ? " and its " + n + " Recce Worked entr" + (n === 1 ? "y" : "ies") : "") + " will be removed from every list. A copy is kept on the server.</p>"; },
+      intro: function () { return '<p class="mf-hint">This recce' + (n ? " and its " + n + " Recce Worked entr" + (n === 1 ? "y" : "ies") : "") + " will be deleted completely, with its PPT and files, its WhatsApp messages, its number in the lead follow-ups and its lines in cancelled Work Orders. <b>This can\u2019t be undone.</b></p>"; },
       fields: [{ k: "reason", label: "Reason", type: "textarea", req: 1 }],
       save: async function (v) {
         if (!(U.isAdmin && U.isAdmin())) throw U.fail("Only an Admin can delete a recce.");
