@@ -112,7 +112,12 @@
           changed: dl.reduce(function (n, p) { return n + (delta[p].rows || []).length + (delta[p].del || []).length; }, 0) });
       }
     } catch (e) { subs.forEach(function (s) { if (subscriptions.has(s)) s.fail(e); }); }
-    finally { polling = false; if (pollAgain) { pollAgain = false; schedule(50); } else schedule(POLL_MS); }
+    finally {
+      polling = false;
+      if (pollAgain) { pollAgain = false; schedule(50); }
+      // A screen opened or a record saved while this refresh was running has asked for one more: that one stays. It is not put off to the next minute.
+      else if (!pollTimer) schedule(POLL_MS);
+    }
   }
   server.msg = function(payload) { return request('msg', payload); };
   server.migrate = async function(payload) { var r = await request('migrate', payload); if (payload && payload.cmd === 'import') schedule(0); return r; };
