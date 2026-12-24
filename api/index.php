@@ -742,7 +742,7 @@ function designLines(array &$b, ?array $old): void {
             $out[] = $w; continue;
         }
         $row = 'Row ' . ($i + 1) . ': '; $n = ['k' => $w ? $k : ''];
-        $n['item_id'] = $x = trim((string)($l['item_id'] ?? '')); if ($x === '' || !($items[$x] ??= document('masters/items/rows', $x) !== null)) businessError($row . 'choose an item.'); // always an item of our own list
+        $n['item_id'] = $x = trim((string)($l['item_id'] ?? '')); if ($x === '' || (($w['item_id'] ?? '') !== $x && !($items[$x] ??= document('masters/items/rows', $x) !== null))) businessError($row . 'choose an item.'); // always an item of our own list
         foreach (['description', 'location'] as $f) $n[$f] = mb_substr(trim((string)($l[$f] ?? '')), 0, 500);
         foreach (['width' => 'width', 'height' => 'height', 'qty' => 'quantity'] as $f => $t) { $x = $l[$f] ?? ''; if (!is_numeric($x) || !is_finite((float)$x) || (float)$x <= 0) businessError($row . 'enter the ' . $t . '.'); $n[$f] = round((float)$x, 3); }
         $n['uom'] = (string)($l['uom'] ?? ''); if (!in_array($n['uom'], DESIGN_UNITS, true)) businessError($row . 'choose the unit: Foot, Inch, cm or Metre.');

@@ -4057,12 +4057,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   U.leadNo = function (id) { var l = U.get("leads", id); return l ? l.lead_no : ""; };
   U.projNo = function (id) { var p = U.get("projects", id); return p ? p.no : ""; };
-  U.srcOpts = function () {
+  U.srcOpts = function (v) {
     var out = [];
     U.rows("leads").filter(U.isOpen).sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); })
       .forEach(function (l) { out.push({ id: "L:" + l.id, name: "Lead " + l.lead_no + " · " + U.nm("customers", l.customer_id) }); });
     U.rows("projects").filter(function (p) { return p.status === "In Progress"; }).sort(function (a, b) { return (b.no || "").localeCompare(a.no || "", undefined, { numeric: true }); })
       .forEach(function (p) { out.push({ id: "P:" + p.id, name: "Project " + p.no + " · " + U.nm("customers", p.customer_id) }); });
+    // Work already given keeps its lead or project in the box, also when that is finished or belongs to someone else.
+    if (v && v._id && v.src && !out.some(function (o) { return o.id === v.src; })) out.unshift({ id: v.src, name: (v.src[0] === "P" ? "Project " + U.projNo(v.src.slice(2)) : "Lead " + U.leadNo(v.src.slice(2))) + " · " + U.nm("customers", v.customer_id) });
     return out;
   };
   U.srcCustomer = function (src) {

@@ -100,6 +100,7 @@ jobs:
           node tests/check-js.cjs
           node tests/adapter_test.cjs
           python3 tests/operations_backend_test.py
+          python3 tests/design_lines_backend_test.py
           python3 tests/work_order_backend_test.py
           python3 tests/messaging_backend_test.py
           php -l api/migrate.php
@@ -133,7 +134,7 @@ jobs:
       fail-fast: true
       matrix:
         tests:
-          - vendors quotation_mode datefmt
+          - vendors quotation_mode datefmt design_lines design_rows_live
           - live_fixes add_job_form work_order_ui
           - parts job_types project_sheet
           - returns receipts list_tools requisition pending_quotation employee
