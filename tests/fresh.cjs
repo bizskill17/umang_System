@@ -4,3 +4,5 @@ module.exports=page=>page.evaluate(async()=>{
  while(performance.now()<end){await window.UmangServer.pollNow();if(done()){await new Promise(r=>setTimeout(r,80));return;}await new Promise(r=>setTimeout(r,40));}
  throw new Error('no refresh in 20 seconds');
 });
+// Waits until the open screen has its data (no "Loading…" note left), so that a slow machine is not read too early.
+module.exports.shown=page=>page.waitForFunction(()=>![...document.querySelectorAll('.mv-note')].some(e=>e.offsetParent&&/^Loading/.test(e.textContent)),null,{timeout:15000}).catch(()=>{});
