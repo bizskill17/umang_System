@@ -112,6 +112,17 @@ def main():
                     req=urllib.request.Request(c.base+'?action=blob&id='+up['id']);resp=c.opener.open(req);assert 'attachment' in resp.headers['Content-Disposition'] and resp.headers['X-Content-Type-Options']=='nosniff',resp.headers
                 for name,data in [('evil.xlsx',b'<html><script>alert(1)</script></html>'),('run.ppt',b'MZ'+b'\0'*600),('page.html',b'<html></html>'),('x.svg',b'<svg xmlns="http://www.w3.org/2000/svg"/>')]:c.upload(data,name,'application/octet-stream',expected=400)
                 pdf=c.upload(b'%PDF-1.4\n%test\n','a.pdf');resp=c.opener.open(urllib.request.Request(c.base+'?action=blob&id='+pdf['id']));assert resp.headers['Content-Disposition'].startswith('inline')
+                # Delete a recce: only an Admin; not while a Work Order has it; its Recce Worked entries go too and a copy is kept.
+                put('recce','rx',{'units':2,'lead_id':'l1'});put('recce_updates','ux1',{'recce_id':'rx'});put('recce_updates','ux2',{'recce_id':'rx'});put('recce_updates','uy',{'recce_id':'ry'})
+                put('masters/users/rows','rs',dict(user,name='Recce Staff',email='rs@example.invalid',allowed_views=['recce.master','recce.in-progress']))
+                rstaff=Client(c.base);rstaff.login('Recce Staff',password);r=rstaff.call('delete',{'path':'recce','id':'rx'},expected=400);assert 'Only an Admin' in json.dumps(r),r
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('work_orders','wx',?)",[json.dumps({'no':'WO-7','status':'Issued','lines':[{'kind':'recce','source_id':'rx'}]})]);db.commit()
+                r=c.call('delete',{'path':'recce','id':'rx'},expected=400);assert 'WO-7' in json.dumps(r),r
+                db.execute("UPDATE umang_documents SET body=? WHERE collection_path='work_orders' AND id='wx'",[json.dumps({'no':'WO-7','status':'Cancelled','lines':[{'kind':'recce','source_id':'rx'}]})]);db.commit()
+                update('recce','rx',{'delete_reason':'Entered twice'});delete('recce','rx')
+                assert c.call('get&path=recce&id=rx')['data'] is None and c.call('get&path=recce_updates&id=ux1')['data'] is None and c.call('get&path=recce_updates&id=uy')['data']
+                kept=[json.loads(b) for (b,) in db.execute("SELECT body FROM umang_documents WHERE collection_path='deleted_records'")];db.close()
+                assert len(kept)==1 and kept[0]['id']=='rx' and kept[0]['reason']=='Entered twice' and sorted(k['id'] for k in kept[0]['children'])==['ux1','ux2'],kept
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

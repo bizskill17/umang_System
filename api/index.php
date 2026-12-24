@@ -746,6 +746,18 @@ if ($action === 'delete') {
     if ($path === 'counters') { txRollback(); reject('Counters cannot be deleted.'); }
     if ($path === 'proformas' || ($path === 'invoices' && (!empty($old['proforma_ids']) || !empty($old['opening']) || (float)($old['paid'] ?? 0) > 0)) || ($path === 'payments' && (float)($old['amount'] ?? 0) > 0)) businessError('This record can\'t be deleted. Cancel it instead.');
     if ($path === 'masters/job-steps/rows') businessError('A step can\'t be deleted, because old jobs use its name. Make it inactive instead.');
+    // A recce is deleted only by an Admin, never while a Work Order has it, and its Recce Worked entries go with it. A copy of all is kept in deleted_records.
+    if ($path === 'recce' && $old) {
+        if (!canManageUsers()) businessError('Only an Admin can delete a recce.');
+        foreach (query("SELECT body FROM umang_documents WHERE collection_path='work_orders' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) {
+            $w = json_decode($raw, true); if (in_array($w['status'] ?? '', ['Cancelled', 'Canceled'], true)) continue;
+            foreach ((array)($w['lines'] ?? []) as $l) if (($l['kind'] ?? '') === 'recce' && ($l['source_id'] ?? '') === $id) businessError('This recce is on Work Order ' . ($w['no'] ?? '') . '. Cancel it there first.');
+        }
+        $kids = [];
+        foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='recce_updates' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) { $b = json_decode($r['body'], true); if (($b['recce_id'] ?? '') === $id) $kids[] = ['path' => 'recce_updates', 'id' => $r['id'], 'body' => $b]; }
+        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['deleted_records', bin2hex(random_bytes(16)), json_encode(['path' => 'recce', 'id' => $id, 'body' => $old, 'children' => $kids, 'reason' => (string)($old['delete_reason'] ?? ''), 'by' => $user['id'], 'at' => gmdate('Y-m-d\TH:i:s\Z')], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
+        foreach ($kids as $k) query("DELETE FROM umang_documents WHERE collection_path='recce_updates' AND id=?", [$k['id']]);
+    }
     if (str_starts_with($path, 'masters/')) {
         if (!empty($old['protected'])) businessError('This fixed master cannot be deleted.');
         foreach (query('SELECT collection_path,id,body FROM umang_documents')->fetchAll(PDO::FETCH_ASSOC) as $row) {
