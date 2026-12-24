@@ -436,6 +436,19 @@ if ($user && !document('_migrations', 'quotation-link-v1')) {
         query('INSERT IGNORE INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['_migrations', 'quotation-link-v1', '{}']); txCommit();
     } catch (Throwable $e) { txRollback(); error_log('Umang quotation link: ' . get_class($e)); }
 }
+// Once only: recce deleted earlier kept a copy; now nothing against them is kept.
+if ($user && !document('_migrations', 'recce-purge-v1')) {
+    txBegin();
+    try {
+        foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='deleted_records'")->fetchAll(PDO::FETCH_ASSOC) as $d) {
+            $b = json_decode($d['body'], true); if (($b['path'] ?? '') !== 'recce') continue;
+            $more = []; foreach ((array)($b['children'] ?? []) as $k) $more[] = $k['body']['ppt_doc'] ?? null;
+            if (!document('recce', (string)$b['id'])) purgeRecce((string)$b['id'], (array)($b['body'] ?? []), $more);
+            query("DELETE FROM umang_documents WHERE collection_path='deleted_records' AND id=?", [$d['id']]);
+        }
+        query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','recce-purge-v1','{}')"); txCommit(); purgeFilesNow();
+    } catch (Throwable $e) { txRollback(); error_log('Umang recce purge: ' . get_class($e)); }
+}
 require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
@@ -729,6 +742,39 @@ function linkQuotation(string $id, array $p): void {
     $q['project_id'] = $id;
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['quotations', $qid, json_encode($q, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
 }
+/* Everything against a deleted recce: its Recce Worked entries, their files and its PPT, its WhatsApp messages,
+   its number in the lead's follow-ups, and its lines in cancelled Work Orders (a cancelled Work Order left with no line goes too). */
+$PURGE_FILES = [];
+function purgeRecce(string $id, array $r, array $more = []): void {
+    global $PURGE_FILES; $files = [];
+    $pick = function ($f) use (&$files) { if (is_array($f) && preg_match('/^[a-f0-9]{32}$/', (string)($f['id'] ?? ''))) $files[] = (string)$f['id']; };
+    $pick($r['ppt'] ?? null); $pick($r['ppt_doc'] ?? null); foreach ($more as $f) $pick($f);
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='recce_updates' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $u) {
+        $b = json_decode($u['body'], true); if (($b['recce_id'] ?? '') !== $id) continue;
+        $pick($b['ppt_doc'] ?? null); query("DELETE FROM umang_documents WHERE collection_path='recce_updates' AND id=?", [$u['id']]);
+    }
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='message_log' AND body LIKE ?", ['%' . $id . '%'])->fetchAll(PDO::FETCH_ASSOC) as $m) if ((json_decode($m['body'], true)['ref'] ?? '') === 'recce/' . $id) query("DELETE FROM umang_documents WHERE collection_path='message_log' AND id=?", [$m['id']]);
+    $no = (string)($r['no'] ?? '');
+    if ($no !== '' && !empty($r['lead_id'])) foreach (query('SELECT id,body FROM umang_documents WHERE collection_path=?', ['leads/' . $r['lead_id'] . '/followups'])->fetchAll(PDO::FETCH_ASSOC) as $f) {
+        $b = json_decode($f['body'], true); if (!in_array($no, (array)($b['work_nos'] ?? []), true)) continue;
+        $b['work_nos'] = array_values(array_filter((array)$b['work_nos'], fn($x) => $x !== $no)); if (!$b['work_nos']) unset($b['work_nos']);
+        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['leads/' . $r['lead_id'] . '/followups', $f['id'], json_encode($b, JSON_UNESCAPED_UNICODE)]);
+    }
+    foreach (['work_orders', 'work_order_versions'] as $c) foreach (query('SELECT id,body FROM umang_documents WHERE collection_path=? AND body LIKE ?', [$c, '%"' . $id . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $w) {
+        $b = json_decode($w['body'], true); if (!in_array($b['status'] ?? '', ['Cancelled', 'Canceled'], true)) continue;
+        $keep = array_values(array_filter((array)($b['lines'] ?? []), fn($l) => !(($l['kind'] ?? '') === 'recce' && ($l['source_id'] ?? '') === $id)));
+        if (count($keep) === count((array)($b['lines'] ?? []))) continue;
+        $woId = $c === 'work_orders' ? $w['id'] : (string)($b['work_order_id'] ?? '');
+        $money = $woId !== '' && query("SELECT 1 FROM umang_documents WHERE collection_path IN ('vendor_payments','vendor_allocations','vendor_refunds','finance_events') AND body LIKE ? LIMIT 1", ['%"' . $woId . '"%'])->fetchColumn();
+        if (!$keep && !$money) query('DELETE FROM umang_documents WHERE collection_path=? AND id=?', [$c, $w['id']]);
+        else { $b['lines'] = $keep; query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$c, $w['id'], json_encode($b, JSON_UNESCAPED_UNICODE)]); }
+    }
+    foreach (array_unique($files) as $fid) {
+        if (query("SELECT 1 FROM umang_documents WHERE body LIKE ? AND NOT (collection_path='recce' AND id=?) LIMIT 1", ['%"' . $fid . '"%', $id])->fetchColumn()) continue;
+        query('DELETE FROM umang_files WHERE id=?', [$fid]); $PURGE_FILES[] = $fid;
+    }
+}
+function purgeFilesNow(): void { global $PURGE_FILES, $privateStorage; foreach ($PURGE_FILES as $fid) @unlink($privateStorage . '/' . $fid); $PURGE_FILES = []; }
 function requireScreenshot(mixed $file): void {
     if (!is_array($file) || empty($file['id'])) businessError('Upload the sending screenshot.');
     $stored = query('SELECT mime FROM umang_files WHERE id=?', [(string)$file['id']])->fetchColumn();
@@ -746,17 +792,14 @@ if ($action === 'delete') {
     if ($path === 'counters') { txRollback(); reject('Counters cannot be deleted.'); }
     if ($path === 'proformas' || ($path === 'invoices' && (!empty($old['proforma_ids']) || !empty($old['opening']) || (float)($old['paid'] ?? 0) > 0)) || ($path === 'payments' && (float)($old['amount'] ?? 0) > 0)) businessError('This record can\'t be deleted. Cancel it instead.');
     if ($path === 'masters/job-steps/rows') businessError('A step can\'t be deleted, because old jobs use its name. Make it inactive instead.');
-    // A recce is deleted only by an Admin, never while a Work Order has it, and its Recce Worked entries go with it. A copy of all is kept in deleted_records.
+    // A recce is deleted only by an Admin and never while a Work Order that is not cancelled has it. Everything against it goes too, and no copy is kept.
     if ($path === 'recce' && $old) {
         if (!canManageUsers()) businessError('Only an Admin can delete a recce.');
         foreach (query("SELECT body FROM umang_documents WHERE collection_path='work_orders' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) {
             $w = json_decode($raw, true); if (in_array($w['status'] ?? '', ['Cancelled', 'Canceled'], true)) continue;
             foreach ((array)($w['lines'] ?? []) as $l) if (($l['kind'] ?? '') === 'recce' && ($l['source_id'] ?? '') === $id) businessError('This recce is on Work Order ' . ($w['no'] ?? '') . '. Cancel it there first.');
         }
-        $kids = [];
-        foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='recce_updates' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) { $b = json_decode($r['body'], true); if (($b['recce_id'] ?? '') === $id) $kids[] = ['path' => 'recce_updates', 'id' => $r['id'], 'body' => $b]; }
-        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['deleted_records', bin2hex(random_bytes(16)), json_encode(['path' => 'recce', 'id' => $id, 'body' => $old, 'children' => $kids, 'reason' => (string)($old['delete_reason'] ?? ''), 'by' => $user['id'], 'at' => gmdate('Y-m-d\TH:i:s\Z')], JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
-        foreach ($kids as $k) query("DELETE FROM umang_documents WHERE collection_path='recce_updates' AND id=?", [$k['id']]);
+        purgeRecce($id, $old);
     }
     if (str_starts_with($path, 'masters/')) {
         if (!empty($old['protected'])) businessError('This fixed master cannot be deleted.');
@@ -791,5 +834,6 @@ if ($action === 'delete') {
     if ($path === 'counters') query('UPDATE umang_leases SET expires_at=0 WHERE lease_key=?', [$path . '/' . $id]);
 }
 txCommit();
+purgeFilesNow();
 if ($action !== 'delete') { try { msgOnWrite($path, $id, $old, $body); } catch (Throwable $e) { error_log('Umang messaging queue: ' . get_class($e)); } }
 reply(['ok' => true, 'id' => $id]);

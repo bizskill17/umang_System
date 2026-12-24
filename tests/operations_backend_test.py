@@ -112,17 +112,30 @@ def main():
                     req=urllib.request.Request(c.base+'?action=blob&id='+up['id']);resp=c.opener.open(req);assert 'attachment' in resp.headers['Content-Disposition'] and resp.headers['X-Content-Type-Options']=='nosniff',resp.headers
                 for name,data in [('evil.xlsx',b'<html><script>alert(1)</script></html>'),('run.ppt',b'MZ'+b'\0'*600),('page.html',b'<html></html>'),('x.svg',b'<svg xmlns="http://www.w3.org/2000/svg"/>')]:c.upload(data,name,'application/octet-stream',expected=400)
                 pdf=c.upload(b'%PDF-1.4\n%test\n','a.pdf');resp=c.opener.open(urllib.request.Request(c.base+'?action=blob&id='+pdf['id']));assert resp.headers['Content-Disposition'].startswith('inline')
-                # Delete a recce: only an Admin; not while a Work Order has it; its Recce Worked entries go too and a copy is kept.
-                put('recce','rx',{'units':2,'lead_id':'l1'});put('recce_updates','ux1',{'recce_id':'rx'});put('recce_updates','ux2',{'recce_id':'rx'});put('recce_updates','uy',{'recce_id':'ry'})
+                # Delete a recce: only an Admin; not while a Work Order has it; everything against it goes and no copy is kept.
+                photo2=c.upload(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4o0AAAAASUVORK5CYII='),'doc.png','image/png')
+                put('recce','rx',{'no':'REC-77','units':2,'lead_id':'l1','ppt':{'id':photo2['id'],'name':'doc.png'}});put('recce_updates','ux1',{'recce_id':'rx'});put('recce_updates','ux2',{'recce_id':'rx'});put('recce_updates','uy',{'recce_id':'ry'})
+                put('leads/l1/followups','fw',{'status':'Assign Work','remarks':'x','work_nos':['REC-77','DSN-1']})
                 put('masters/users/rows','rs',dict(user,name='Recce Staff',email='rs@example.invalid',allowed_views=['recce.master','recce.in-progress']))
                 rstaff=Client(c.base);rstaff.login('Recce Staff',password);r=rstaff.call('delete',{'path':'recce','id':'rx'},expected=400);assert 'Only an Admin' in json.dumps(r),r
-                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('work_orders','wx',?)",[json.dumps({'no':'WO-7','status':'Issued','lines':[{'kind':'recce','source_id':'rx'}]})]);db.commit()
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10)
+                db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('work_orders','wx',?)",[json.dumps({'no':'WO-7','status':'Issued','lines':[{'kind':'recce','source_id':'rx'}]})])
+                db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('work_orders','wz',?)",[json.dumps({'no':'WO-8','status':'Cancelled','lines':[{'kind':'recce','source_id':'rx'},{'kind':'designs','source_id':'dz'}]})])
+                db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('message_log','m1',?)",[json.dumps({'event':'recce_assigned','ref':'recce/rx','status':'sent'})])
+                db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('message_log','m2',?)",[json.dumps({'event':'recce_assigned','ref':'recce/ry','status':'sent'})]);db.commit()
                 r=c.call('delete',{'path':'recce','id':'rx'},expected=400);assert 'WO-7' in json.dumps(r),r
                 db.execute("UPDATE umang_documents SET body=? WHERE collection_path='work_orders' AND id='wx'",[json.dumps({'no':'WO-7','status':'Cancelled','lines':[{'kind':'recce','source_id':'rx'}]})]);db.commit()
                 update('recce','rx',{'delete_reason':'Entered twice'});delete('recce','rx')
                 assert c.call('get&path=recce&id=rx')['data'] is None and c.call('get&path=recce_updates&id=ux1')['data'] is None and c.call('get&path=recce_updates&id=uy')['data']
-                kept=[json.loads(b) for (b,) in db.execute("SELECT body FROM umang_documents WHERE collection_path='deleted_records'")];db.close()
-                assert len(kept)==1 and kept[0]['id']=='rx' and kept[0]['reason']=='Entered twice' and sorted(k['id'] for k in kept[0]['children'])==['ux1','ux2'],kept
+                rows=lambda p:{i:json.loads(b) for i,b in db.execute("SELECT id,body FROM umang_documents WHERE collection_path=?",[p])}
+                assert not rows('deleted_records') and 'm1' not in rows('message_log') and 'm2' in rows('message_log')
+                assert 'wx' not in rows('work_orders') and rows('work_orders')['wz']['lines']==[{'kind':'designs','source_id':'dz'}]
+                assert rows('leads/l1/followups')['fw']['work_nos']==['DSN-1']
+                assert not db.execute("SELECT 1 FROM umang_files WHERE id=?",[photo2['id']]).fetchone() and not (root/'config/umang-uploads'/photo2['id']).exists()
+                # A recce deleted before this change: its kept copy and everything against it go once, by themselves.
+                db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('deleted_records','old',?)",[json.dumps({'path':'recce','id':'rold','body':{'no':'REC-5','lead_id':'l1'},'children':[]})])
+                db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('message_log','m3',?)",[json.dumps({'ref':'recce/rold'})]);db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='recce-purge-v1'");db.commit()
+                c.call('get&path=recce&id=x');assert not rows('deleted_records') and 'm3' not in rows('message_log');db.close()
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()
