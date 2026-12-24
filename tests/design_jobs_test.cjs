@@ -47,7 +47,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
 
  // ---- The new view
  await go('design.pending-jobs');await shot('view');r=await rows();
- assert.deepEqual(Object.keys(r[0]).slice(1,9),['Project No','Customer Name','Designs Approved','Approved On','Designer','Remarks','Design No','Action'].slice(0,8));
+ assert.deepEqual(Object.keys(r[0]).slice(1,10),['Project No','Customer Name','Item Name','Designs Approved','Approved On','Designer','Remarks','Design No','Action']);
  const see=r=>r.map(x=>[x['Project No'],x['Customer Name'],x['Designs Approved'],x.Designer,x.Remarks]);
  assert.deepEqual(see(r),[['26-27/5','Green Pharmacy','1','Studio X','Batch vw'],['26-27/4','Green Pharmacy','1','Ravi','Batch lw'],['26-27/3','ABC Bank','10','Ravi','Batch w1'],['26-27/3','ABC Bank','8','Ravi','Batch w2'],['26-27/3','ABC Bank','3','Ravi','Batch w2'],['26-27/3','ABC Bank','10','Ravi','Batch w3 Client: All fine'],['26-27/2','Sunrise Hotel','2','Ravi','Batch hw2'],['26-27/2','Sunrise Hotel','3','Neha','Batch hw Client: Make the logo bigger']],'one row for each approval; nothing of a project that can have no job');
  assert.equal(await count(),'8 approved lines, 38 designs');assert.deepEqual(await menu('design.pending-jobs'),['Approved Designs Pending Job Creation','8']);
@@ -66,7 +66,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  // ---- One job for three lines
  await tick(2);await tick(3);await tick(5);await page.click('#dj-bar [data-a="dj-add"]');await wait(600);assert.equal(await page.evaluate(()=>location.hash),'#design.add-job');await shot('form');
  let t=(await page.innerText('#u-pform')).replace(/\s+/g,' ');assert(t.includes('26-27/3 · ABC Bank')&&t.includes('UC/3'),t.slice(0,300));assert.equal(await page.locator('#u-pform [name="designer"]').count(),0,'the designer can not be changed');assert(t.includes('Designer Ravi From the approved design.'),t.slice(0,400));
- assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#u-pform .dj-f')].map(c=>[c.dataset.id===undefined?'':c.closest('tr').cells[1].innerText,c.checked,c.disabled])),[['10',true,false],['8',true,false],['3',false,false],['10',true,false]]);
+ assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#u-pform .dj-f')].map(c=>[c.dataset.id===undefined?'':c.closest('tr').cells[2].innerText,c.checked,c.disabled])),[['10',true,false],['8',true,false],['3',false,false],['10',true,false]]);
  const fill=async q=>{await page.fill('[name="ji_qty_0"]',String(q));},save=async()=>{await page.evaluate(()=>document.querySelector('#u-pform').requestSubmit());await wait(700);};
  await fill(28);await save();assert.equal(await page.evaluate(()=>location.hash),'#design.pending-jobs','back to the list for the next ones');assert((await page.innerText('#mod-live')).includes('added with 1 item'));
  const job=()=>page.evaluate(()=>U.rows('jobs').filter(j=>j.project_id==='bank'&&j.status!=='Canceled').map(j=>[j.designer,(j.design_lines||[]).map(id=>U.get('design_updates',id).approved),j.items[0].qty]));
@@ -104,6 +104,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  await page.evaluate(()=>U.P.acts['p-complete']('hotel'));await wait();assert((await page.innerText('#u-modal')).includes('5 approved designs have no job yet'));await page.evaluate(()=>U.closeModal());
 
  // ---- The tick "Client approval required" is gone, and a new design always needs approval
- await go('design.add');assert.equal(await page.locator('#up_approval_required').count(),0);await page.evaluate(()=>{const v=U.P.forms['design.add'].v;Object.assign(v,{src:'P:mall',count:'2',due:'2027-01-20',designer:'u2'});U.paint();document.querySelector('#u-pform').requestSubmit();});await wait(700);assert.deepEqual(await page.evaluate(()=>U.rows('designs').filter(d=>d.project_id==='mall'&&d.id!=='old').map(d=>[d.approval_required,d.status])),[[true,'In Progress']]);
+ await go('design.add');assert.equal(await page.locator('#up_approval_required').count(),0);await page.evaluate(()=>{const v=U.P.forms['design.add'].v;Object.assign(v,{src:'P:mall',count:'2',due:'2027-01-20',designer:'u2'});U.paint();document.querySelector('#u-pform').requestSubmit();});await wait(500);assert((await page.innerText('#u-pform')).includes('Item Name'));assert.equal(await page.evaluate(()=>U.rows('designs').filter(d=>d.project_id==='mall'&&d.id!=='old').length),0,'the item must be chosen');
+ assert.deepEqual(await page.evaluate(()=>[...document.querySelector('#u-pform [name="item_id"]').options].map(o=>o.textContent).filter(t=>!/^Choose/.test(t))),['Glow Sign Board'],'no charges');await shot('add');await page.evaluate(()=>{U.P.forms['design.add'].v.item_id='i1';U.paint();document.querySelector('#u-pform').requestSubmit();});await wait(700);assert.deepEqual(await page.evaluate(()=>U.rows('designs').filter(d=>d.project_id==='mall'&&d.id!=='old').map(d=>[d.item_id,d.approval_required,d.status])),[['i1',true,'In Progress']]);r=await rows();assert.deepEqual(r.filter(x=>x['Item Name']!=='—').map(x=>x['Item Name']),['Glow Sign Board'],'and is seen in the list');
  assert.deepEqual(errors,[]);console.log('PASS design jobs');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});
