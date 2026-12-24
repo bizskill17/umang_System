@@ -240,7 +240,33 @@ function logChange(string $path, string $id): void {
     db()->prepare('INSERT INTO umang_changes(path,id) VALUES(?,?)')->execute([substr($path, 0, 191), substr($id, 0, 96)]);
 }
 /* The token a device keeps for a list: who it was shaped for, and the change-log position it is up to date with. */
-function changeShape(): string { return canManageUsers() ? 'm' : 'v'; }
+function changeShape(): string { return canManageUsers() ? 'm' : (rdLimited() ? 'r' : 'v'); }
+/* Recce and design: an employee without full access sees only those they work on, or that belong to a lead they own
+   or are assigned, or a project they own or control. Admins and users ticked "See all recce and design" see all. */
+const RD_PATHS = ['recce', 'designs', 'recce_updates', 'design_updates'];
+function rdLimited(): bool {
+    static $r = null; global $user; if ($r !== null) return $r;
+    if (!$user || !empty($user['owner']) || !is_array($user['allowed_views'] ?? null) || ($user['see_all_rd'] ?? '') === 'Yes') return $r = false;
+    $role = document('masters/user-roles/rows', (string)($user['role_id'] ?? ''));
+    return $r = !($role && strtolower(trim((string)($role['name'] ?? ''))) === 'admin');
+}
+function rdVisible(): array {
+    static $v = null; global $user; if ($v !== null) return $v;
+    $me = (string)$user['id']; $leads = []; $projects = []; $v = ['recce' => [], 'designs' => []];
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='leads'")->fetchAll(PDO::FETCH_ASSOC) as $r) { $b = json_decode($r['body'], true); if (($b['owner_id'] ?? '') === $me || ($b['assigned_to'] ?? '') === $me) $leads[$r['id']] = 1; }
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='projects'")->fetchAll(PDO::FETCH_ASSOC) as $r) { $b = json_decode($r['body'], true); if (($b['owner'] ?? '') === $me || ($b['controller'] ?? '') === $me) $projects[$r['id']] = 1; }
+    foreach (['recce' => 'assigned_to', 'designs' => 'designer'] as $c => $who) foreach (query('SELECT id,body FROM umang_documents WHERE collection_path=?', [$c])->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $b = json_decode($r['body'], true);
+        if (($b[$who] ?? '') === $me || isset($leads[(string)($b['lead_id'] ?? '')]) || isset($projects[(string)($b['project_id'] ?? '')])) $v[$c][$r['id']] = 1;
+    }
+    return $v;
+}
+function rdAllowed(string $p, string $id, ?array $b): bool {
+    if (!in_array($p, RD_PATHS, true) || !rdLimited()) return true;
+    $v = rdVisible();
+    if ($p === 'recce' || $p === 'designs') return isset($v[$p][$id]);
+    return isset($v[$p === 'recce_updates' ? 'recce' : 'designs'][(string)($b[$p === 'recce_updates' ? 'recce_id' : 'design_id'] ?? '')]);
+}
 function document(string $path, string $id, bool $lock = false): ?array {
     $raw = query('SELECT body FROM umang_documents WHERE collection_path=? AND id=?' . ($lock ? ' FOR UPDATE' : ''), [$path, $id])->fetchColumn();
     return $raw === false ? null : json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
@@ -475,7 +501,12 @@ if ($action === 'batch') {
     $pruned = (int)(query("SELECT v FROM umang_versions WHERE path='#pruned'")->fetchColumn() ?: 0);
     // MySQL can finish an earlier save after a later one, so look back a little; repeats are harmless.
     $back = lite() ? 0 : 25;
-    $since = []; foreach ($paths as $i => $p) { $t = $known[array_search($p, $origPaths, true)] ?? ''; if (preg_match('/^([mv]):(\d+)$/', $t, $m) && $m[1] === $shape && (int)$m[2] >= $pruned && (int)$m[2] <= $cur) $since[$p] = max(0, (int)$m[2] - $back); }
+    $since = []; foreach ($paths as $i => $p) { $t = $known[array_search($p, $origPaths, true)] ?? ''; if (preg_match('/^([mvr]):(\d+)$/', $t, $m) && $m[1] === $shape && (int)$m[2] >= $pruned && (int)$m[2] <= $cur) $since[$p] = max(0, (int)$m[2] - $back); }
+    // Who may see a recce or design depends on leads and projects too: when those change, these lists are sent again in full.
+    if (rdLimited() && ($rdp = array_values(array_intersect(array_keys($since), RD_PATHS)))) {
+        $lo = min(array_map(fn($p) => $since[$p], $rdp));
+        if (query("SELECT 1 FROM umang_changes WHERE seq>? AND path IN ('leads','projects','*') LIMIT 1", [$lo])->fetchColumn()) foreach ($rdp as $p) unset($since[$p]);
+    }
     $full = array_values(array_diff($paths, array_keys($since))); $delta = []; $changed = [];
     if ($since) {
         $low = min($since); $dp = array_keys($since);
@@ -495,12 +526,12 @@ if ($action === 'batch') {
     $lists = []; foreach ($full as $p) $lists[$p] = [];
     if ($full) {
         $rows = query('SELECT collection_path,id,body FROM umang_documents WHERE collection_path IN (' . implode(',', array_fill(0, count($full), '?')) . ') ORDER BY collection_path,id', $full)->fetchAll(PDO::FETCH_ASSOC);
-        foreach ($rows as $row) $lists[$row['collection_path']][] = ['id' => $row['id'], 'data' => shapeDoc($row['collection_path'], json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR))];
+        foreach ($rows as $row) if (rdAllowed($row['collection_path'], $row['id'], $rd = json_decode($row['body'], true))) $lists[$row['collection_path']][] = ['id' => $row['id'], 'data' => shapeDoc($row['collection_path'], json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR))];
     }
     $deltas = [];
     foreach ($delta as $p => $ids) {
         $got = [];
-        foreach (array_chunk($ids, 400) as $chunk) foreach (query('SELECT id,body FROM umang_documents WHERE collection_path=? AND id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', array_merge([$p], $chunk))->fetchAll(PDO::FETCH_ASSOC) as $row) $got[$row['id']] = ['id' => $row['id'], 'data' => shapeDoc($p, json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR))];
+        foreach (array_chunk($ids, 400) as $chunk) foreach (query('SELECT id,body FROM umang_documents WHERE collection_path=? AND id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', array_merge([$p], $chunk))->fetchAll(PDO::FETCH_ASSOC) as $row) if (rdAllowed($p, $row['id'], json_decode($row['body'], true))) $got[$row['id']] = ['id' => $row['id'], 'data' => shapeDoc($p, json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR))];
         $deltas[$p] = ['rows' => array_values($got), 'del' => array_values(array_diff($ids, array_keys($got)))];
     }
     $vers = []; foreach ($paths as $p) $vers[$p] = $shape . ':' . $cur;
@@ -514,11 +545,11 @@ $id = (string)($input['id'] ?? $_GET['id'] ?? '');
 if ($action !== 'list' && !preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id)) reject('Invalid record ID.');
 if ($action === 'list') {
     $rows = query('SELECT id,body FROM umang_documents WHERE collection_path=? ORDER BY id', [$path])->fetchAll(PDO::FETCH_ASSOC);
-    $out = []; foreach ($rows as $row) { $body = json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR); if ($path === 'masters/users/rows') { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); } $out[] = ['id' => $row['id'], 'data' => $body]; }
+    $out = []; foreach ($rows as $row) { $body = json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR); if (!rdAllowed($path, $row['id'], $body)) continue; if ($path === 'masters/users/rows') { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); } $out[] = ['id' => $row['id'], 'data' => $body]; }
     reply(['docs' => $out]);
 }
 if ($action === 'get') {
-    $body = document($path, $id); if ($path === 'masters/users/rows' && $body) { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); }
+    $body = document($path, $id); if ($body && !rdAllowed($path, $id, $body)) $body = null; if ($path === 'masters/users/rows' && $body) { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); }
     reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]);
 }
 if (in_array($path, ['message_log','message_queue','message_runs'], true)) reject('Messages are written by the server only.', 403);

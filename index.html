@@ -1719,6 +1719,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["password", "Password", "password"],
       ["role_id", "User Role", "select", 0, { of: "user-roles" }], ["designation_id", "Designation", "select", 0, { of: "designation" }],
       ["signature", "Signature", "image", 0, { hint: "PNG or JPG of the signature." }],
+      ["see_all_rd", "See all recce and design", "stage", 0, { choices: ["Yes"], hint: "Choose Yes for a recce or design in-charge. Otherwise this user sees only the recce and design they work on, or of leads they own or are assigned, or projects they own or control. Admins always see all." }],
       ["allowed_views", "View Permissions", "perms"]
     ], cols: ["name", "email", "mobile", "role_id", "designation_id"] },
     "m-user-roles": { coll: "user-roles", one: "User Role", many: "User Roles", fields: [["name", "User Role", "text", 1]], cols: ["name"] },
@@ -1876,7 +1877,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       opts.forEach(function (x) { h += '<option value="' + esc(x.id) + '"' + (x.id === val ? " selected" : "") + ">" + esc(x.name) + "</option>"; });
       h += "</select>";
       if (o.quickAdd) h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-act="add-customer-category" title="Add new category" aria-label="Add new category"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>';
-      return '<div class="field">' + label + h + err + "</div>";
+      return '<div class="field">' + label + h + hint + err + "</div>";
     }
     if (t === "multi") {
       var sel = Array.isArray(val) ? val : [], list = active(o.of);

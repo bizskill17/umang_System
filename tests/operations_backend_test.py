@@ -102,6 +102,25 @@ def main():
                 put('quotations','q2',{'status':'Approved','customer_id':'c1'})
                 employee=Client(c.base);employee.login('Quotation Team',password)
                 employee.call('set',{'path':'projects','id':'p3','data':{'quotation_id':'q2','status':'In Progress'}})
+                # Recce and design: an employee sees only those linked to them; "See all" and the Admin role see all.
+                rd=dict(user,name='Field Staff',email='f@example.invalid',allowed_views=['recce.in-progress','design.in-progress'])
+                put('masters/users/rows','fs',rd)
+                for i,b in {'la':{'owner_id':'fs'},'lb':{'assigned_to':'fs'},'lc':{}}.items():put('leads',i,dict({'customer_id':'c1','firm_id':'f1'},**b))
+                put('projects','pc',{'status':'Canceled','controller':'fs'});put('projects','po',{'status':'Canceled','owner':'zz'})
+                for i,b in {'ra':{'lead_id':'la'},'rb':{'lead_id':'lb'},'rc':{'lead_id':'lc'},'rd':{'lead_id':'lc','assigned_to':'fs'},'re':{'project_id':'pc'},'rf':{'project_id':'po'}}.items():put('recce',i,dict({'units':1},**b))
+                for i,b in {'da':{'lead_id':'la'},'dc':{'lead_id':'lc'},'dd':{'lead_id':'lc','designer':'fs'}}.items():put('designs',i,dict({'count':1},**b))
+                put('recce_updates','ua',{'recce_id':'ra'});put('recce_updates','uc',{'recce_id':'rc'});put('design_updates','va',{'design_id':'da'});put('design_updates','vc',{'design_id':'dc'})
+                staff=Client(c.base);staff.login('Field Staff',password)
+                def seen(cl):
+                    b=cl.call('batch&paths=recce,designs,recce_updates,design_updates&vers=');return {k:sorted(r['id'] for r in v) for k,v in b['lists'].items()}
+                v=seen(staff);assert v=={'recce':['ra','rb','rd','re'],'designs':['da','dd'],'recce_updates':['ua'],'design_updates':['va']},v
+                assert staff.call('get&path=recce&id=rc')['data'] is None and staff.call('get&path=recce&id=ra')['data']
+                assert sorted(r['id'] for r in staff.call('list&path=recce')['docs'])==['ra','rb','rd','re']
+                tok=staff.call('batch&paths=recce&vers=')['vers']['recce']
+                update('leads','lc',{'owner_id':'fs'})
+                b=staff.call('batch&paths=recce&vers='+tok);assert 'rc' in [r['id'] for r in b['lists']['recce']],b
+                update('masters/users/rows','fs',{'see_all_rd':'Yes'});staff=Client(c.base);staff.login('Field Staff',password);assert len(seen(staff)['recce'])>=6
+                assert len(seen(c)['recce'])>=6
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()
