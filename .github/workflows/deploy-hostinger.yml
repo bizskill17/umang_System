@@ -137,7 +137,7 @@ jobs:
           - live_fixes add_job_form work_order_ui
           - parts job_types project_sheet
           - returns receipts list_tools requisition pending_quotation employee
-          - operations proforma date_time
+          - operations proforma date_time project_tiles
           - quotation_revise mobile migration_ui pager spinner
     steps:
       - uses: actions/checkout@v4

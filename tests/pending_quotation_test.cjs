@@ -27,7 +27,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const offered=async id=>{await go('projects.add-job');await wait(300);return page.evaluate(id=>[...document.querySelectorAll('#up_project_id option')].some(o=>o.value===id),id);};
  const add=o=>page.evaluate(async o=>{try{await U.add('jobs',o);return '';}catch(e){return e.msg||e.message;}},Object.assign({project_id:'p1',customer_id:'c1',status:'Pending',items:[],date:D},o));
  assert.equal(await has('projects.pending-quotation','26-27/1'),true);assert.equal((await text()).includes('26-27/3'),false,'not a finished project');assert((await text()).includes('Not made'));
- assert.equal(await has('projects.pending-jobs','26-27/1'),false);assert.equal(await has('projects.in-progress','26-27/1'),false);assert.equal(await offered('p1'),false);
+ assert.equal(await has('projects.pending-jobs','26-27/1'),false);assert.equal(await has('projects.in-progress','26-27/1'),true,'its sheet is submitted');assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','p1'))),[],'no job can be made yet, so it is under no tile');assert.equal(await offered('p1'),false);
  // An open Add Job form for such a project says why; the server refuses too.
  await go('projects.pending-quotation');await page.evaluate(()=>U.P.acts['p-job']('p1|'));await wait(500);assert((await text()).includes('no approved quotation yet'));assert.equal(await page.locator('.ji-table').count(),0);assert((await add({})).includes('no approved quotation'));
  // Add Quotation from the view opens the quotation for this project.
