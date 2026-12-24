@@ -84,18 +84,18 @@ def main():
                 put('design_updates','w1',{'design_id':'dd','kind':'work','completed':10});put('design_updates','a1',{'design_id':'dd','kind':'approval','approved':10,'update_id':'w1'});put('design_updates','a2',{'design_id':'dd','kind':'approval','approved':11})
                 put('design_updates','a3',{'design_id':'dl','kind':'approval','approved':1});put('design_updates','a4',{'design_id':'de','kind':'approval','approved':1})
                 dline=lambda **o:dict({'project_id':'pd','quotation_id':'qd','status':'Pending','items':[]},**o);djob=lambda id:c.call('get&path=jobs&id='+id)['data']
-                put('jobs','jd1',dline(design_lines=['a1','w1'],no='26/27 - 1'),400)      # work that the client has not approved
-                put('jobs','jd1',dline(design_lines=['a4'],no='26/27 - 1'),400)           # another project
-                put('jobs','jd1',dline(design_lines=['nothing'],no='26/27 - 1'),400)
-                put('jobs','jd1',dline(design_lines=['a1','a1'],designer='u1',no='26/27 - 1'));assert djob('jd1')['design_lines']==['a1'] and djob('jd1')['designer']=='u7'
-                r=put('jobs','jd2',dline(design_lines=['a1','a2'],no='26/27 - 2'),400);assert 'already in Job 26/27 - 1' in json.dumps(r).replace('\\/','/'),r
-                put('jobs','jd2',dline(design_lines=['a2'],no='26/27 - 2'))
+                put('jobs','jd1',dline(design_lines=['a1','w1']),400)      # work that the client has not approved
+                put('jobs','jd1',dline(design_lines=['a4']),400)           # another project
+                put('jobs','jd1',dline(design_lines=['nothing']),400)
+                put('jobs','jd1',dline(design_lines=['a1','a1'],designer='u1'));assert djob('jd1')['design_lines']==['a1'] and djob('jd1')['designer']=='u7'
+                r=put('jobs','jd2',dline(design_lines=['a1','a2']),400);assert 'already in Job '+djob('jd1')['no'] in json.dumps(r).replace('\\/','/'),r
+                put('jobs','jd2',dline(design_lines=['a2']))
                 update('jobs','jd1',{'designer':'u1'});assert djob('jd1')['designer']=='u7'      # stays the designer of the design
                 update('jobs','jd1',{'design_lines':['a1','a2']},400);update('jobs','jd1',{'design_lines':['a1','a3']})   # a design given on the lead of the project
                 update('jobs','jd2',{'status':'Canceled'});update('jobs','jd1',{'design_lines':['a1','a3','a2']});assert djob('jd1')['design_lines']==['a1','a3','a2']
                 update('jobs','jd1',{'design_lines':[]});update('jobs','jd1',{'designer':'u1'});assert djob('jd1')['designer']=='u1'   # without a design it is chosen by hand
-                put('jobs','jd3',dline(design_lines=['a3'],no='26/27 - 3'));assert djob('jd3')['designer']==''   # made by a vendor
-                put('jobs','jd4',dline(design_lines=['a2'],rework={'ref':'x'},no='26/27 - 4'),400)
+                put('jobs','jd3',dline(design_lines=['a3']));assert djob('jd3')['designer']==''   # made by a vendor
+                put('jobs','jd4',dline(design_lines=['a2'],rework={'ref':'x'}),400)
                 # A charge may be added to an approved quotation at once, waiting to be checked; goods and other changes may not.
                 items=[line('b','12',lk='1')];chg={'kind':'charge','item_id':'h','qty':'1','rate':'2000','lk':'2','chk':'pending'}
                 update('quotations','qr',{'total':300,'items':items+[line('z','1',lk='2')]},400)

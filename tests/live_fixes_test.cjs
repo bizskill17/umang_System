@@ -66,7 +66,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  // Add Job shows no job number; the server gives it when the job is saved, and the message shows it.
  await page.evaluate(([pid,qid])=>U.P.acts['p-job'](pid+'|'+qid),[p[0].id,q.id]);await page.waitForTimeout(700);assert(!(await page.innerText('#u-pform')).includes('Job No'),'no job number in the form');
  await page.evaluate(()=>{document.querySelectorAll('[name^="ji_qty_"]').forEach(e=>{e.value=e.max&&e.max!=='Infinity'?e.max:'1';e.dispatchEvent(new Event('input',{bubbles:true}));});});const pc=page.locator('[name="ji_st_printing_0_0"]');if(await pc.count())await pc.check();await shot('j1-add-job');
- await page.click('#u-pform button[type=submit]');await page.waitForTimeout(1800);{const t=await text();const jj=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0]||null)));assert(jj&&jj.no&&t.includes('Job '+jj.no+' saved'),t.slice(0,800));assert.equal(jj.no,(await page.evaluate(()=>U.fy2(U.today())))+' - 1');}await shot('j2-job-saved');
+ await page.click('#u-pform button[type=submit]');await page.waitForTimeout(1800);{const t=await text();const jj=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0]||null)));assert(jj&&jj.no&&t.includes('Job '+jj.no+' added with'),t.slice(0,800));assert.equal(jj.no,(await page.evaluate(()=>U.fy2(U.today())))+' - 1');}await shot('j2-job-saved');
  // The linked quotation can still be revised.
  await page.evaluate(id=>U.P.acts['q-revise'](id),q.id);await page.waitForTimeout(400);if(await page.locator('#u-mform').count())await page.keyboard.press('Escape');
  // Customer master: only the matching sub-categories.

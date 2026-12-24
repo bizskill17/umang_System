@@ -6338,7 +6338,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         try { var got = await U.db.collection("jobs").doc(ref.id).get(); body.no = (got.exists && got.data().no) || ""; } catch (e) { body.no = ""; }
         if (window.UmangServer && window.UmangServer.pollNow) await window.UmangServer.pollNow();
         if (v.rework && p.status === "Completed") await U.upd("projects", p.id, { status: "In Progress", reopened: (p.reopened || []).concat([{ at: U.now(), by: U.meId() || "", reason: "Free rework job " + body.no, completion: p.completion || null }]) });
-        return { go: v._back || "projects.jobs-in-progress", msg: "Job " + (body.no ? body.no + " " : "") + "saved with " + items.length + " item" + (items.length === 1 ? "" : "s") + "." };
+        return { go: v._back || "projects.jobs-in-progress", msg: "Job " + (body.no ? body.no + " " : "") + "added with " + items.length + " item" + (items.length === 1 ? "" : "s") + "." };
       }
     });
   });

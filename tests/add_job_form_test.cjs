@@ -46,7 +46,7 @@ const SHOTS=process.env.JOB_SHOTS||'';
  if(SHOTS){await page.locator('#u-pform').screenshot({path:SHOTS+'/add-job.png'});await page.evaluate(()=>{const w=document.querySelector('.ji-table').closest('.mv-table-wrap');w.scrollLeft=w.scrollWidth;});await page.waitForTimeout(150);await page.locator('.ji-table').screenshot({path:SHOTS+'/add-job-actions.png'});}
  await page.fill('[name="ji_qty_1"]','4');await save();assert((await page.locator('#u-pform').innerText()).includes('in all rows together (6)'));
  await page.fill('[name="ji_qty_1"]','3');await save();
- const j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs').find(x=>x.id!=='old'))));assert((await page.locator('body').innerText()).includes('Job '+(await page.evaluate(()=>U.fy2(U.today())+' - 456'))+' saved'),'number shown after saving');
+ const j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs').find(x=>x.id!=='old'))));assert((await page.locator('body').innerText()).includes('Job '+(await page.evaluate(()=>U.fy2(U.today())+' - 456'))+' added with'),'number shown after saving');
  assert.equal(j.no,await page.evaluate(()=>U.fy2(U.today())+' - 456'));assert.equal(j.date,await page.evaluate(()=>U.today()));assert.equal(j.quotation_id,'q1');
  assert.deepEqual(j.items.map(i=>[i.type,i.qty]),[['Readymade',2],['Readymade',3],['Production',2]]);
  // q1 is done; q2 is still waiting.
