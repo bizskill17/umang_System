@@ -670,6 +670,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/job-steps/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['id'] !== $id && stepSlug((string)(json_decode($r['body'], true)['name'] ?? '')) === $slug) businessError('This step is already there.');
         $body['name'] = $name;
     }
+    if ($path === 'jobs' && !$old) jobNumber($body);
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
@@ -807,6 +808,20 @@ function purgeRecce(string $id, array $r, array $more = []): void {
 }
 function purgeFilesNow(): void { global $PURGE_FILES, $privateStorage; foreach ($PURGE_FILES as $fid) @unlink($privateStorage . '/' . $fid); $PURGE_FILES = []; }
 function mNameOf(string $id): string { $u = $id === '' ? null : document('masters/users/rows', $id); return (string)($u['name'] ?? ''); }
+/* A new job gets its number here, in the same save: the highest number of its financial year + 1, while no other job can take one.
+   A save that fails takes no number, so none goes missing. A number sent with the job (older entries) is kept only if no other job has it. */
+function jobNumber(array &$b): void {
+    $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['date'] ?? '')) ? $b['date'] : (new DateTime('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
+    $y = (int)substr($d, 0, 4); $st = (int)substr($d, 5, 2) >= 4 ? $y : $y - 1; $fy = sprintf('%02d-%02d', $st % 100, ($st + 1) % 100);
+    query('INSERT IGNORE INTO umang_leases(lease_key,holder,expires_at) VALUES(?,?,0)', ['jobno/' . $fy, '']);
+    query('SELECT holder FROM umang_leases WHERE lease_key=? FOR UPDATE', ['jobno/' . $fy]);
+    $top = 0; $used = [];
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs'")->fetchAll(PDO::FETCH_COLUMN) as $raw) { $x = json_decode($raw, true); $used[(string)($x['no'] ?? '')] = 1; if (($x['fy'] ?? '') === $fy) $top = max($top, (int)($x['seq'] ?? 0)); }
+    if (trim((string)($b['no'] ?? '')) !== '') { if (isset($used[(string)$b['no']])) businessError('Job number ' . $b['no'] . ' is already used. Save again to get the next number.'); return; }
+    $start = (int)((document('counters', 'job-' . $fy) ?? [])['next'] ?? 0); if ($start > $top + 1) $top = $start - 1; // a starting number set for the year is kept
+    $b['fy'] = $fy; $b['seq'] = $top + 1; $b['no'] = str_replace('-', '/', $fy) . ' - ' . ($top + 1);
+    query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['counters', 'job-' . $fy, json_encode(['next' => $top + 2])]);
+}
 function requireScreenshot(mixed $file): void {
     if (!is_array($file) || empty($file['id'])) businessError('Upload the sending screenshot.');
     $stored = query('SELECT mime FROM umang_files WHERE id=?', [(string)$file['id']])->fetchColumn();
