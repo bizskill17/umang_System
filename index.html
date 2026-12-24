@@ -3707,8 +3707,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     fs.forEach(function (f) { if (f.k !== "sheet_documents") return; (v["__fs_" + f.k] || []).forEach(function (file) { if (file.size > 20 * 1024 * 1024) throw {code:"too_large"}; if (!/\.(pptx?|pdf|jpe?g|png|webp)$/i.test(file.name)) throw {code:"unsupported_type"}; }); });
     for (var i = 0; i < fs.length; i++) {
       var f = fs[i];
-      if (f.type === "file" && v["__f_" + f.k]) { v[f.k] = await U.upload(v["__f_" + f.k]); delete v["__f_" + f.k]; }
-      if (f.type === "files" && v["__fs_" + f.k]) { var up = (v[f.k] || []).slice(); for (var j = 0; j < v["__fs_" + f.k].length; j++) up.push(await U.upload(v["__fs_" + f.k][j])); v[f.k] = up; delete v["__fs_" + f.k]; }
+      if (f.type === "file" && v["__f_" + f.k]) { v[f.k] = await U.upload(v["__f_" + f.k], f.accept); delete v["__f_" + f.k]; }
+      if (f.type === "files" && v["__fs_" + f.k]) { var up = (v[f.k] || []).slice(); for (var j = 0; j < v["__fs_" + f.k].length; j++) up.push(await U.upload(v["__fs_" + f.k][j], f.accept)); v[f.k] = up; delete v["__fs_" + f.k]; }
     }
     return v;
   };

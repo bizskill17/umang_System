@@ -63,7 +63,7 @@ function extra(v){
 function readRows(fm,v){
  var w=fm.querySelector('#dl-wrap');if(w&&v.rows)w.querySelectorAll('tbody tr[data-i]').forEach(function(tr){var r=v.rows[+tr.getAttribute('data-i')];if(!r||r.st)return;tr.querySelectorAll('[data-f]').forEach(function(e){var k=e.getAttribute('data-f');r[k]=k==='_t'?e.checked:txt(e.value);});});
  if(v._src!==v.src){v._src=v.src;var old=null;v.rows.forEach(function(r){if(r._new&&!r.item_id&&key(r.description)){old=old||past(U.srcCustomer(v.src));if(old[key(r.description)])r.item_id=old[key(r.description)];}});}
- var f=v.__f_doc;if(f&&f!==v._seen){v._seen=f;if(/\.(xlsx|csv|xls)$/i.test(f.name)){f.isSheet=true;fill(v,f);}else v._msg='';}}
+ var f=v.__f_doc;if(f&&f!==v._seen){v._seen=f;if(/\.(xlsx|csv|xls)$/i.test(f.name))fill(v,f);else v._msg='';}}
 function state(){return P.forms[FK];}
 function readForm(){var fm=document.getElementById('u-pform'),s=state();if(!fm||!s||P.formKey!==FK)return s&&s.v;s.v=U.read(fm,P.formCfg.fields(s.v),s.v);readRows(fm,s.v);return s.v;}
 function paint(){var s=document.querySelector('.dl-scroll'),y=s?s.scrollTop:0;U.paint();s=document.querySelector('.dl-scroll');if(s)s.scrollTop=y;}
