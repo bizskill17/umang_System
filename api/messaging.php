@@ -14,7 +14,7 @@ const MSG_EVENTS = [
     'lead_assigned' => ['instant', 'Lead Assigned', true], 'recce_assigned' => ['instant', 'Recce Assigned', true],
     'recce_updated' => ['instant', 'Recce Updated', false], 'design_assigned' => ['instant', 'Design Assigned', true],
     'design_updated' => ['instant', 'Design Updated', false], 'quotation_assigned' => ['instant', 'Quotation Assigned', true],
-    'quotation_made' => ['instant', 'Quotation Made', false], 'quotation_checked' => ['instant', 'Quotation Checked', false],
+    'quotation_made' => ['instant', 'Quotation Made', true], 'quotation_checked' => ['instant', 'Quotation Checked', false],
     'quotation_sent' => ['instant', 'Quotation Sent', false], 'quotation_status' => ['instant', 'Quotation Status Updated', false],
     'follow_up' => ['instant', 'Follow Up Done', false], 'lead_canceled' => ['instant', 'Lead Canceled', false],
     'project_created' => ['instant', 'New Project', true], 'project_canceled' => ['instant', 'Project Canceled', true], 'project_completed' => ['instant', 'Project Completed', true, 'all'],
@@ -192,7 +192,7 @@ function msgOnWrite(string $path, string $id, ?array $old, array $new): void {
         $qno = ['Quotation No' => $q['no'] ?? ''];
         if (!$old) { msgQueue('quotation_assigned', mLines('Quotation Assigned', $rows + ['Owner' => mName('users', $l['owner_id'] ?? ($q['sales_person'] ?? '')), 'Assigned To' => mName('users', $q['assigned_to'] ?? ''), 'Assigned Date' => msgDmy($q['assigned_date'] ?? msgToday())]), $q['assigned_to'] ?? null, "quotations/$id"); return; }
         if ($st === $was) return;
-        if ($st === 'Pending Checking') msgQueue('quotation_made', mLines('Quotation Made', $rows + ['Owner' => mName('users', $l['owner_id'] ?? ($q['sales_person'] ?? '')), 'Prepared By' => mName('users', $q['prepared_by'] ?? ($q['made_by'] ?? '')), 'Prepared Date' => msgDmy($q['date'] ?? msgToday())] + $qno + ['Amount' => mMoney($q['total'] ?? 0), 'Revision' => !empty($q['revision']) ? 'R' . $q['revision'] : '']), null, "quotations/$id");
+        if ($st === 'Pending Checking') msgQueue('quotation_made', mLines('Quotation Made', $rows + ['Owner' => mName('users', $l['owner_id'] ?? ($q['sales_person'] ?? '')), 'Prepared By' => mName('users', $q['prepared_by'] ?? ($q['made_by'] ?? '')), 'Prepared Date' => msgDmy($q['date'] ?? msgToday())] + $qno + ['Amount' => mMoney($q['total'] ?? 0), 'Revision' => !empty($q['revision']) ? 'R' . $q['revision'] : '']), (string)($q['checker'] ?? '') ?: null, "quotations/$id");
         elseif ($st === 'Pending Sending') { $c = $q['checked'] ?? []; msgQueue('quotation_checked', mLines('Quotation Checked', $rows + $qno + ['Checked By' => mName('users', $c['by'] ?? ''), 'Checked Date' => msgDmy($c['date'] ?? msgToday()), 'Status' => 'Checked', 'Checked Remark' => $c['remarks'] ?? '']), null, "quotations/$id"); }
         elseif ($st === 'Pending Approval') { $s = $q['sent'] ?? []; msgQueue('quotation_sent', mLines('Quotation Sent', $rows + $qno + ['Sent By' => mName('users', $s['by'] ?? ''), 'Sent Date' => msgDmy($s['date'] ?? msgToday()), 'Sent Through' => mName('send-mode', $s['mode'] ?? '') ?: ($s['mode'] ?? ''), 'Next Follow Up' => msgDmy($q['next_fu'] ?? '')]), null, "quotations/$id"); }
         elseif ($st === 'Approved' || $st === 'Rejected') {

@@ -4709,6 +4709,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var was = U.mrows("firm").find(function (x) { return x.id === v.firm_id; }); if (was && v.terms === (was.terms_conditions || "")) v.terms = "";
     v.firm_id = fid;
   }
+  /* A quotation made against a project is approved when it is saved (and again after each revision). One made against a lead goes to its Checker. */
+  function projQ(v) { var q = v && v._id && U.get("quotations", v._id); return q && q.no ? q.made_for === "project" : String((v && v.src) || "").indexOf("P:") === 0; }
+  U.canCheckQ = function (q) { return !q.checker || q.checker === U.meId() || !!(U.isAdmin && U.isAdmin()); };
   function qFields(v) {
     qSrcFirm(v);
     if (v.firm_id && v._termsFirm !== v.firm_id) { var f = U.mrows("firm").find(function (x) { return x.id === v.firm_id; }); if (f && !v.terms) v.terms = f.terms_conditions || ""; v._termsFirm = v.firm_id; }
@@ -4722,6 +4725,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "firm_id", label: "Firm", type: "select", req: 1, live: 1, opts: function () { return U.mact("firm"); }, first: "Choose a firm", hint: "The firm’s short name starts the quotation number." },
       { k: "sales_person", label: "Sales Person", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
       { k: "made_by", label: "Prepared By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
+      { k: "checker", label: "Checker", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose who will check it", show: function (v) { return !projQ(v); }, hint: "Only this person or an Admin can mark it as checked." },
       { k: "expiry", label: "Expiry Date", type: "date", req: 1 },
       { k: "remarks", label: "Remarks", type: "textarea", wide: 1, hint: "For your team only. Not printed on the quotation." }
     ]).concat(up ? [
@@ -4784,10 +4788,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           var key = "quote-" + body.firm_id + "-" + U.fy(v.date), n = await U.seq(key, U.maxSeq("quotations", "seq", function (r) { return r.firm_id === body.firm_id && r.fy === U.fy(v.date); }));
           body.fy = U.fy(v.date); body.seq = n; body.no = short + "-" + fy + "-" + String(n).padStart(4, "0"); body.status = q && q.status !== "Pending Prepare Quotation" && q.status !== "Rejected" ? q.status : "Pending Checking";
         }
+        if (projQ(v)) {
+          body.made_for = "project"; body.checker = "";
+          if (body.status === "Pending Checking") { var nowA = new Date().toISOString(), byA = v._rev ? v._rev.by : v.made_by || "";
+            Object.assign(body, { status: "Approved", approved_at: v._rev ? U.today() : v.date, approved_time: nowA, approved_by: byA, approved_once: true, prepared_at: nowA, prepared_by: v.made_by || "", next_fu: "" });
+            body.history = ((q && q.history) || []).concat([{ status: "Approved", at: nowA, date: body.approved_at, by: byA, revision: body.revision || 0, remarks: "Approved directly (made against a project)" + (v._rev ? ": " + v._rev.reason : "") }]); }
+        }
         if (body.status === "Pending Checking" && (!q || q.status !== "Pending Checking")) { var nowP = new Date().toISOString(); body.prepared_at = nowP; body.prepared_by = v.made_by || ""; body.history = ((q && q.history) || []).concat([Object.assign({ status: "Pending Checking", at: nowP, date: v._rev ? U.today() : v.date, by: v._rev ? v._rev.by : v.made_by || "", revision: body.revision || 0 }, v._rev ? { remarks: v._rev.reason } : {})]); }
         if (q) { await U.upd("quotations", q.id, body); body.no = body.no || q.no; }
         else { body.assigned_to = v.made_by; await U.add("quotations", body); }
-        return { go: "quotations." + (body.status === "Pending Checking" ? "checking" : body.status === "Pending Sending" ? "sending" : "master"), msg: "Quotation " + body.no + " saved" + (body.status === "Pending Checking" ? ". It’s now in Pending Checking." : ".") };
+        return { go: "quotations." + (body.status === "Pending Checking" ? "checking" : body.status === "Pending Sending" ? "sending" : "master"), msg: "Quotation " + body.no + " saved" + (body.status === "Pending Checking" ? ". It’s now in Pending Checking." : body.made_for === "project" && body.status === "Approved" ? " and approved, as it is made against a project." : ".") };
       }
     });
   });
@@ -4805,7 +4815,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("q-revise", function (id) {
     var q = U.get("quotations", id); if (!q) return;
     U.modal({ mod: "quotations", title: "Edit Quotation " + q.no, sub: esc(qCust(q)) + " · " + money(q.total) + " · " + esc(q.status), submit: "Continue to edit",
-      intro: function () { return '<p class="mf-hint">After you save the changes, the quotation goes back to <b>Pending Checking</b> as R' + ((q.revision || 0) + 1) + ", and is sent to the client again. The present version is kept." + (q.status === "Approved" ? " Running jobs continue. New jobs from this quotation wait until it is approved again." : "") + "</p>"; },
+      intro: function () { return q.made_for === "project" ? '<p class="mf-hint">After you save the changes, the quotation is approved again at once as R' + ((q.revision || 0) + 1) + ', because it is made against a project. The present version is kept.</p>' : '<p class="mf-hint">After you save the changes, the quotation goes back to <b>Pending Checking</b> as R' + ((q.revision || 0) + 1) + ", and is sent to the client again. The present version is kept." + (q.status === "Approved" ? " Running jobs continue. New jobs from this quotation wait until it is approved again." : "") + "</p>"; },
       v: { by: U.meId() || "" }, fields: [BY, { k: "reason", label: "Reason for the change", type: "textarea", req: 1 }],
       save: async function (v) { var now = U.get("quotations", id); if (!now || REV.indexOf(now.status) === -1) throw U.fail("This quotation has moved on. Check its present status."); setTimeout(function () { openForm(now, { by: v.by, reason: String(v.reason).trim() }); }, 0); return ""; } });
   });
@@ -5044,6 +5054,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   U.act("q-check", function (id) {
     var q = U.get("quotations", id); if (!q) return;
+    if (!U.canCheckQ(q)) { U.flash("Only " + (U.user(q.checker) || "the checker") + " or an Admin can mark quotation " + q.no + " as checked."); return; }
     U.modal({ mod: "quotations", title: "Check Quotation " + q.no, sub: esc(qCust(q)) + " · " + money(q.total), fields: [BY, { k: "remarks", label: "Remarks", type: "textarea" }], submit: "Mark as checked",
       intro: function () { return '<p class="mf-hint">Open the quotation with <b>View</b> first. If something needs fixing, close this and use <b>Edit</b>.</p>'; },
       save: async function (v) { await U.upd("quotations", id, { status: "Pending Sending", items: (U.get("quotations", id).items || []).map(function (x) { return x.chk === "pending" ? Object.assign({}, x, { chk: "ok", chk_by: v.by, chk_at: new Date().toISOString() }) : x; }), checked: { by: v.by, date: U.today(), at: new Date().toISOString(), remarks: v.remarks || "" }, history: qlog(q, "Pending Sending", v.by) }); return "Quotation " + q.no + " checked. It’s now in Pending Sending."; } });
@@ -5142,6 +5153,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     now: ["Time Now", function () { return '<span class="nowrap" data-qclock="now">' + quoteNow() + "</span>"; }],
     difference: ["Difference (Min)", function (q) { var at = q.assigned_at || q.createdAt; return at ? '<span class="nowrap" data-qclock="elapsed" data-at="' + esc(at) + '">' + quoteElapsed(at) + "</span>" : ""; }, "numcell"],
     made: ["Made By", function (q) { return esc(U.user(q.made_by)); }],
+    checker: ["Checker", function (q) { return esc(U.user(q.checker)); }],
     sales: ["Sales Person", function (q) { return esc(U.user(q.sales_person)); }],
     total: ["Total", function (q) { return q.total != null ? '<span class="nowrap">' + money(q.total) + "</span>" : ""; }, "numcell"],
     sent: ["Sent", function (q) { return q.sent ? '<span class="nowrap">' + U.dt(q.sent.date, q.sent.at) + "</span> " + esc(U.nm("send-mode", q.sent.mode)) : ""; }],
@@ -5152,7 +5164,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!U.base(QB)) return U.loading;
     var st = U.st();
     var rows = U.rows("quotations").filter(filterFn).filter(function (q) {
-      if (st.who && q.made_by !== st.who && q.assigned_to !== st.who) return false;
+      if (st.who && q.made_by !== st.who && q.assigned_to !== st.who && q.checker !== st.who) return false;
       return U.match(st, [q.no, qCust(q), q.lead_no, U.projNo(q.project_id)].join(" "), q.date || q.assigned_date);
     }).sort(sortFn || function (a, b) { return String(b.date || b.assigned_date || "").localeCompare(String(a.date || a.assigned_date || "")) || (b.seq || 0) - (a.seq || 0); });
     var c = cols.map(function (k) { return COLS[k]; });
@@ -5165,7 +5177,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pages(prefix, map) { Object.keys(map).forEach(function (k) { U.page(prefix + k, map[k]); }); }
   var QP = {
     prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd", "asgrem", "prepmin", "now", "difference"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
-    checking: function () { if (!U.base(QB)) return U.loading; return chargeChecks() + list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "total"], acts(["view", ["q-check", "Checked", 1], ["q-edit", "Edit"], "drop"])); },
+    checking: function () { if (!U.base(QB)) return U.loading; return chargeChecks() + list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "checker", "total"], function (q) { return acts(["view"].concat(U.canCheckQ(q) ? [["q-check", "Checked", 1]] : [], [["q-edit", "Edit"], "drop"]))(q); }); },
     sending: function () { return list(function (q) { return q.status === "Pending Sending"; }, ["no", "date", "lead", "proj", "cust", "sales", "total"], acts(["view", ["q-send", "Mark Sent", 1], ["q-edit", "Edit"], "drop"])); },
     "client-approval": function () {
       return list(U.quotePendingApproval, ["no", "date", "lead", "proj", "cust", "sales", "total", "sent", "status"], function (q) {

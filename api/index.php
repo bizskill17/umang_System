@@ -642,6 +642,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
             if ($path === 'quotations') { $body['firm_id'] = $lead['firm_id'] ?? ''; if (!empty($lead['owner_id'])) $body['sales_person'] = $lead['owner_id']; }
         }
     }
+    if ($path === 'quotations' && $old && ($old['status'] ?? '') === 'Pending Checking' && ($body['status'] ?? '') === 'Pending Sending' && !empty($old['checker']) && $old['checker'] !== ($user['id'] ?? '') && !canManageUsers()) businessError('Only ' . (mNameOf((string)$old['checker']) ?: 'the checker') . ' or an Admin can mark this quotation as checked.');
     if ($path === 'quotations' && $old) {
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
         if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed ? !onlyChargesAdded($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0))) businessError('An approved quotation goes back to checking when it is changed.');
@@ -775,6 +776,7 @@ function purgeRecce(string $id, array $r, array $more = []): void {
     }
 }
 function purgeFilesNow(): void { global $PURGE_FILES, $privateStorage; foreach ($PURGE_FILES as $fid) @unlink($privateStorage . '/' . $fid); $PURGE_FILES = []; }
+function mNameOf(string $id): string { $u = $id === '' ? null : document('masters/users/rows', $id); return (string)($u['name'] ?? ''); }
 function requireScreenshot(mixed $file): void {
     if (!is_array($file) || empty($file['id'])) businessError('Upload the sending screenshot.');
     $stored = query('SELECT mime FROM umang_files WHERE id=?', [(string)$file['id']])->fetchColumn();

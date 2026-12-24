@@ -136,6 +136,12 @@ def main():
                 db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('deleted_records','old',?)",[json.dumps({'path':'recce','id':'rold','body':{'no':'REC-5','lead_id':'l1'},'children':[]})])
                 db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('message_log','m3',?)",[json.dumps({'ref':'recce/rold'})]);db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='recce-purge-v1'");db.commit()
                 c.call('get&path=recce&id=x');assert not rows('deleted_records') and 'm3' not in rows('message_log');db.close()
+                # Only the checker of a quotation, or an Admin, marks it checked.
+                put('quotations','qc1',{'status':'Pending Checking','customer_id':'c1','checker':'zz'})
+                r=employee.call('update',{'path':'quotations','id':'qc1','data':{'status':'Pending Sending'}},expected=400);assert 'or an Admin' in json.dumps(r),r
+                update('masters/users/rows','quser',{'name':'Quotation Team'});update('quotations','qc1',{'checker':'quser'})
+                employee.call('update',{'path':'quotations','id':'qc1','data':{'status':'Pending Sending'}})
+                put('quotations','qc2',{'status':'Pending Checking','customer_id':'c1','checker':'zz'});update('quotations','qc2',{'status':'Pending Sending'})
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()
