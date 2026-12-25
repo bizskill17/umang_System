@@ -2529,7 +2529,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function lost() { dbState = "error"; rerender(); }
   function errMsg(e) {
     if (e && e.code === "quota_exceeded") return "The data store is full. Contact the administrator.";
-    if (e && e.code === "invalid_argument") { canWrite = false; return "You don’t have permission to save here. Ask the owner for edit access."; }
+    if (e && e.msg && e.code !== "unavailable") return e.msg; // the server says why: no right, only viewing as another person …
     return "Couldn’t save. Check your connection and try again.";
   }
   async function nextSeq(fy) {
@@ -4445,6 +4445,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.designItems = function (cur) { return U.goods(cur).map(function (x) { return { id: x.id, name: x.name }; }); };
   // Who can be chosen as Designer: active users whose Designation is Designer (owner, 25/12/2026). A person already chosen stays in the list. If nobody has that designation, all users are offered, so work never stops.
   U.onBoot(function () { U.watch(U.m("designation")); });
+  // The + that adds a name to a master shows only to a person whose name the server will save (permittedWrite and designerNewItem in api/index.php).
+  U.mayAdd = function (coll) {
+    var A = window.UmangAuth || {}, k = "master:m-" + coll, sees = function (x) { return !A.allow || A.allow("projects", x); };
+    return sees("m-" + coll) && (!window.UmangCan || window.UmangCan("add", k)) || coll === "part-names" && (A.full || Array.isArray(A.allowed) && A.allowed.indexOf("master:m-items") !== -1 || U.isDesigner(U.get(U.m("users"), U.meId())));
+  };
   U.isDesigner = function (u) { return !!u && /\bdesigner\b/i.test(U.nm("designation", u.designation_id)); };
   U.designers = function (cur) {
     U.watch(U.m("designation")); var all = U.mact("users"), is = U.isDesigner;
@@ -4728,8 +4733,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var h = '<select id="' + id + '" name="' + id + '"' + lab + (opts.lazy ? ' data-lazy="goods"' : "") + ' data-onchange="q-calc"><option value="">' + (f[0] === "item_id" ? "Select Particulars" : f[0] === "uom" ? "Select Unit" : "Select GST %") + "</option>";
       opts.forEach(function (o) { h += '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; });
       h += "</select>";
-      if (f[0] === "item_id") h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-item" data-id="' + i + '" title="Create quotation item" aria-label="Create quotation item">+</button></div>';
-      if (f[0] === "uom") h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-unit" data-id="' + i + '" title="Add new unit" aria-label="Add new unit for item ' + (i + 1) + '">+</button></div>';
+      if (f[0] === "item_id" && U.mayAdd("part-names")) h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-item" data-id="' + i + '" title="Create quotation item" aria-label="Create quotation item">+</button></div>';
+      if (f[0] === "uom" && U.mayAdd("uom")) h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-unit" data-id="' + i + '" title="Add new unit" aria-label="Add new unit for item ' + (i + 1) + '">+</button></div>';
       return h;
     }
     return '<input id="' + id + '" name="' + id + '"' + lab + ' type="' + (f[2] === "num" ? "number" : "text") + '"' + (f[2] === "num" ? ' inputmode="decimal" step="any" min="0"' : ' placeholder="Enter item description"') + ' value="' + esc(val) + '" data-oninput="q-calc">';
@@ -5172,7 +5177,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       intro: function () { return '<p class="mf-hint">The charge is added to the approved quotation at once. Jobs carry on. It must be checked before it is billed.</p>'; },
       fields: function (v) { return [
         { k: "quotation_id", label: "Quotation", type: "select", req: 1, opts: function () { return qs.map(function (q) { return { id: q.id, name: q.no + " · " + money(q.total) }; }); }, first: "Choose a quotation", show: function () { return qs.length > 1; } },
-        { k: "item_id", label: "Charge", type: "select", req: 1, live: 1, opts: function () { return U.charges().map(function (x) { return { id: x.id, name: x.name }; }).concat([{ id: NEW, name: "＋ New charge" }]); }, first: "Choose a charge" },
+        { k: "item_id", label: "Charge", type: "select", req: 1, live: 1, opts: function () { return U.charges().map(function (x) { return { id: x.id, name: x.name }; }).concat(U.mayAdd("part-names") ? [{ id: NEW, name: "＋ New charge" }] : []); }, first: "Choose a charge" },
         { k: "name", label: "Name of the new charge", type: "text", req: 1, show: function (v) { return v.item_id === NEW; } },
         { k: "basis", label: "Charged by", type: "select", req: 1, live: 1, opts: function () { return [{ id: "lump", name: "Lumpsum" }, { id: "qty", name: "By quantity" }]; }, first: "Choose" },
         { k: "qty", label: "Quantity", type: "number", req: 1, min: 0, step: "any", show: function (v) { return v.basis === "qty"; } },
@@ -6282,7 +6287,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var dim = function (k) { return manual ? '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '"' + lab(k === "width" ? "Width" : "Height") + ' data-oninput="ji-calc">' : '<input type="text" class="erp-ro" value="' + esc(it[k]) + '" readonly tabindex="-1"' + lab(k === "width" ? "Width" : "Height") + ">"; };
       var lk = it._lock > 0;
       var pSel = '<select name="ji_src_' + i + '"' + lab("Particular") + (long ? ' data-lazy="goods" data-pre="I:"' : "") + (lk ? ' disabled title="Work has started on this item, so it can\u2019t be changed."' : ' data-onchange="ji-pick"') + ">" + o + "</select>";
-      if (!lk && !(hasQ && !upQ)) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>';
+      if (!lk && !(hasQ && !upQ) && U.mayAdd("part-names")) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button></div>';
       h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id">' + pSel + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + "</td>" +
         '<td class="qc-type"><select name="ji_type_' + i + '"' + lab("Item Type") + (lk || (it.src && it.make) ? " disabled" + (it.src && it.make ? ' title="Set on the quotation. Change it there."' : "") : ' data-onchange="ji-pick"') + '><option value="">Choose</option>' + ITYPES.map(function (t) { return "<option" + (it.type === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select></td>" +
         '<td class="qc-width">' + dim("width") + '</td><td class="qc-height">' + dim("height") + "</td>" +
@@ -6327,7 +6332,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (lazy) names = cur ? [cur] : [];
     if (cur && !names.some(function (x) { return x.toLowerCase() === cur.toLowerCase(); })) names.unshift(cur);
     var o = '<option value="">' + (count > 1 ? "Choose part name" : "Same as item") + "</option>" + names.map(function (x) { return '<option value="' + esc(x) + '"' + (x.toLowerCase() === cur.toLowerCase() ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("");
-    return '<div class="sel-add"><select name="ji_pn_' + id + '"' + (lazy ? ' data-lazy="part-names"' : "") + ' aria-label="Part name for ' + who + '">' + o + "</select>" + (U.ro() || (P.cur === "design.add-job" && !may("projects", "m-part-names")) ? "" : '<button type="button" class="sel-plus" data-a="pn-add" data-id="' + id + '" title="Add a new part name" aria-label="Add a new part name for ' + who + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>') + "</div>";
+    return '<div class="sel-add"><select name="ji_pn_' + id + '"' + (lazy ? ' data-lazy="part-names"' : "") + ' aria-label="Part name for ' + who + '">' + o + "</select>" + (U.ro() || !U.mayAdd("part-names") ? "" : '<button type="button" class="sel-plus" data-a="pn-add" data-id="' + id + '" title="Add a new part name" aria-label="Add a new part name for ' + who + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>') + "</div>";
   }
   U.act("pn-add", function (id) {
     var a = String(id).split("_"), k = +a.pop(), i = a.join("_");
@@ -7584,7 +7589,7 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/operations.css?v=20261110wrap">
 <link rel="stylesheet" href="assets/lead-dashboard.css?v=20261113b1">
-<script src="assets/operations.js?v=20261224a"></script>
+<script src="assets/operations.js?v=20261225a"></script>
 <script src="assets/lead-dashboard.js?v=20261117ld9"></script>
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261117dk5"></script>
@@ -7632,7 +7637,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/receipts.js?v=20261224a"></script>
 <script src="assets/installation.js?v=20261224a"></script>
 <script src="assets/returns.js?v=20261224a"></script>
-<script src="assets/design-lines.js?v=20261225c"></script>
+<script src="assets/design-lines.js?v=20261225d"></script>
 <script src="assets/quote-sheet.js?v=20261225a"></script>
 <script src="assets/view-as.js?v=20261223a"></script>
 

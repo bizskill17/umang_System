@@ -63,7 +63,7 @@ function rowHtml(v,r,i,no){
  +'<td><select data-ss="1" class="dl-u'+(r.uom?'':' ph')+'" data-f="uom" data-onchange="dl-unit" aria-label="Unit'+w+'"'+bad('uom')+'><option value="">Unit</option>'+(r.uom?UOPT.replace('<option>'+r.uom+'<','<option selected>'+r.uom+'<'):UOPT)+'</select></td>'
  +'<td><input type="number" min="0" step="any" inputmode="decimal" data-f="qty" aria-label="Quantity'+w+'" value="'+E(r.qty==null?'':r.qty)+'" data-oninput="dl-ct"'+bad('qty')+'></td>'
  +'<td><button type="button" class="qi-del dl-x" data-a="dl-del" data-id="'+i+'" aria-label="Remove design '+no+'" title="Remove">'+BIN+'</button></td></tr>';}
-function extra(v){PLUS=!U.ro()&&(allow('projects','m-part-names')||U.isDesigner(U.get(U.m('users'),U.meId())));
+function extra(v){PLUS=!U.ro()&&U.mayAdd('part-names');
  var no=noOf(v),g=groups(v).length,left=v.rows.filter(function(r){return!blank(r)&&!r.st&&!r.item_id;}).length,rq=' <span class="req" aria-hidden="true">*</span>';
  return'<div class="dl-wrap" id="dl-wrap"><div class="dl-head"><h3>Designs'+rq+'<span id="dl-ct">'+countOf(v.rows)+'</span></h3><div class="dl-tools">'
  +(g?'<button type="button" class="mv-btn ghost sm dl-mi" data-a="dl-match">Match Items <i>'+g+'</i></button>':'')+'<button type="button" class="mv-btn ghost sm" data-a="dl-bulk">Update Ticked Designs</button><button type="button" class="mv-btn ghost sm" data-a="dl-template">Download Template</button><button type="button" class="mv-btn ghost sm" data-a="dl-add">+ Add Row</button></div></div>'

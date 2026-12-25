@@ -10,7 +10,7 @@ $cmd = (string)($input['cmd'] ?? ''); $now = gmdate('Y-m-d\TH:i:s\Z'); $by = (st
 $allowed = writeRights(); $note = ['invoices.credit-notes', 'invoices.invoice-master', 'invoices.add', 'invoices.pending-tally'];
 $need = ['return' => null, 'return_cancel' => null, 'note_save' => $note, 'note_cancel' => $note, 'post' => $note, 'unlock' => $note, 'cancel_order' => null];
 if (!array_key_exists($cmd, $need)) reject('Unknown action.');
-if (empty($user['owner']) && is_array($allowed)) { $ok = $need[$cmd] === null ? (bool)array_filter($allowed, fn($v) => str_starts_with((string)$v, 'projects.')) : (bool)array_intersect($need[$cmd], $allowed); if (!$ok) reject('You do not have permission for this.', 403); }
+if (empty($user['owner']) && is_array($allowed)) { $ok = $need[$cmd] === null ? (bool)array_filter($allowed, fn($v) => str_starts_with((string)$v, 'projects.')) : seesAndWrites($need[$cmd], ['invoices']); if (!$ok) reject('You do not have permission for this.', 403); }
 $date = vfDate($input['date'] ?? $today); if ($date > $today) reject('The date can\'t be in the future.');
 $reason = trim((string)($input['reason'] ?? '')); if (mb_strlen($reason) > 1000) reject('The reason is too long.');
 $like = function (string $path, string $id): array { return $id === '' ? [] : rcLike($path, $id); };

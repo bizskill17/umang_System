@@ -199,8 +199,30 @@ def main():
                 for i in ['rm1','rm2']:
                     rv.call('set',{'path':'recce_updates','id':'u'+i,'data':{'recce_id':i,'completed':1,'by':'pr'}});rv.call('update',{'path':'recce','id':i,'data':{'done':{'completed':1},'status':'In Progress'}});assert c.call('get&path=recce&id='+i)['data']['done']['completed']==1
                     rv.call('update',{'path':'recce','id':i,'data':{'assigned_to':'zz'}},expected=403);rv.call('update',{'path':'recce','id':i,'data':{'status':'Canceled'}},expected=403);rv.call('update',{'path':'recce_updates','id':'u'+i,'data':{'recce_id':'rm3'}},expected=403)
-                for who in (rv,ra):who.call('set',{'path':'recce_updates','id':'uz9','data':{'recce_id':'rm3','completed':1}},expected=403);who.call('update',{'path':'recce','id':'rm3','data':{'status':'Completed'}},expected=403)
+                for who in (rv,):who.call('set',{'path':'recce_updates','id':'uz9','data':{'recce_id':'rm3','completed':1}},expected=403);who.call('update',{'path':'recce','id':'rm3','data':{'status':'Completed'}},expected=403)
                 assert c.call('get&path=recce_updates&id=uz9')['data'] is None,'no entry without its recce'
+                # What a screen lets a person enter is saved: Add or Edit on a screen where work is done is enough for that work, also where it writes in another section.
+                ra.call('set',{'path':'recce_updates','id':'uz8','data':{'recce_id':'rm3','completed':1}});ra.call('update',{'path':'recce','id':'rm3','data':{'done':{'completed':1}}})
+                fu={'status':'Pending Follow Up','remarks':'1st Follow-up','auto':True};lead=lambda i:put('leads',i,{'customer_id':'c1','firm_id':'f1','status':'In Progress'})
+                for n,(a,e) in enumerate([(1,0),(0,1),(1,1)]):
+                    k=['leads.pending-assignee'];w=mk('wk%d'%n,'Worker %d'%n,allowed_views=k,perm_add=k if a else [],perm_edit=k if e else []);l='lw%d'%n;lead(l)
+                    w.call('update',{'path':'leads','id':l,'data':{'assigned_to':'pr','last_fu':fu}});w.call('set',{'path':'leads/'+l+'/followups','id':'f1','data':fu})
+                    w.call('set',{'path':'recce','id':'rw%d'%n,'data':{'lead_id':l,'source_locked':True,'units':1,'customer_id':'c1'}});w.call('set',{'path':'recce','id':'rx%d'%n,'data':{'units':1,'customer_id':'c1'}},expected=403);w.call('update',{'path':'recce','id':'rw%d'%n,'data':{'units':2}},expected=403)
+                    w.call('set',{'path':'masters/part-names/rows','id':'pw%d'%n,'data':{'name':'Lead Name %d'%n,'status':'Active'}},expected=403)
+                qf=mk('qf','Quote Follower',allowed_views=['quotations.follow-ups'],perm_add=[],perm_edit=['quotations.follow-ups']);put('quotations','qfu',{'customer_id':'c1','lead_id':'lw0','status':'Pending Checking'})
+                qf.call('set',{'path':'leads/lw0/followups','id':'f2','data':{'status':'Follow Up Again','remarks':'x','quotation_id':'qfu'}});qf.call('update',{'path':'leads','id':'lw0','data':{'last_fu':fu}})
+                qf.call('set',{'path':'leads/lw1/followups','id':'f2','data':{'status':'Follow Up Again','remarks':'x','quotation_id':'qfu'}},expected=403);qf.call('update',{'path':'leads','id':'lw1','data':{'last_fu':fu}},expected=403);qf.call('update',{'path':'leads','id':'lw0','data':{'last_fu':fu,'owner_id':'qf'}},expected=403)
+                nm={'name':'Brand New Item','status':'Active'};qf.call('set',{'path':'masters/part-names/rows','id':'pn1','data':nm},expected=403)   # the + is not shown to this person
+                # View only never saves any of it, and Add on the form for a new entry does not change old ones.
+                vk=['leads.pending-assignee','quotations.follow-ups','invoices.add-receipt','invoices.pending-tally'];vv=mk('vv','Views Only',allowed_views=vk,perm_add=[],perm_edit=[])
+                for p,i,d in [('leads','lw0',{'last_fu':fu}),('quotations','qfu',{'remarks':'x'})]:vv.call('update',{'path':p,'id':i,'data':d},expected=403)
+                for p in ['leads/lw0/followups','masters/part-names/rows','masters/uom/rows','recce']:vv.call('set',{'path':p,'id':'vvx','data':dict(nm,name='Never',lead_id='lw0',source_locked=True,quotation_id='qfu')},expected=403)
+                ad.call('update',{'path':'leads','id':'lw0','data':{'remarks':'x'}},expected=403)
+                # A money button on another screen of Invoices: the view of its own screen and a right to save in Invoices. Not from another section.
+                rc={'cmd':'save','customer_id':'','firm_id':''}
+                m1=mk('mo1','Money One',allowed_views=['invoices.add-receipt','invoices.client-ledger'],perm_add=[],perm_edit=['invoices.client-ledger']);m2=mk('mo2','Money Two',allowed_views=['invoices.add-receipt','leads.in-progress'],perm_add=[],perm_edit=['leads.in-progress']);m3=mk('mo3','Money Three',allowed_views=['invoices.client-ledger'],perm_add=[],perm_edit=['invoices.client-ledger'])
+                assert 'Choose a client' in json.dumps(m1.call('receipt',rc,expected=400))
+                for x in (vv,m2,m3):x.call('receipt',rc,expected=403)
                 # Data: Own only for leads, All for recce, whatever the role; role Employee with nothing Own sees all.
                 put('masters/user-roles/rows','emp',{'name':'Employee'})
                 ow=mk('po','Own Leads',allowed_views=['leads.in-progress','recce.in-progress'],data_own=['leads'])
