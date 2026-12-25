@@ -6756,6 +6756,25 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var m = {}; rows.forEach(function (b) { var k = b.job_id + "|" + b.lid + "|" + b.stage; m[k] = (m[k] || 0) + (Number(b.completed) || 0); });
     SD.rows = rows; SD.map = m; return m;
   }
+  /* Everything that happened to one assignment of a step, oldest first: given, given to someone else, and each update with its remarks. */
+  function stageLog(a) {
+    var re = a.reassigned || [], first = re.length ? re[0].from : whoName(a), left = n(a.qty), out = [];
+    out.push({ at: a.createdAt || a.date, d: U.dta(a), what: "Assigned", who: first, rem: String(a.remarks || "").split(/(?:^|\n)Reassigned: /)[0] });
+    re.forEach(function (x) { out.push({ at: x.at, d: U.dmyt(x.at), what: "Assignee Changed", who: x.to, rem: x.remarks }); });
+    (a.log || []).forEach(function (x) { left = q3(left - n(x.qty)); out.push({ at: x.at || x.date, d: x.at ? U.dmyt(x.at) : U.dmy(x.date), what: "Updated", who: U.user(x.by), qty: n(x.qty), left: Math.max(0, left), rem: x.remarks }); });
+    return out.map(function (x, i) { return [x, i]; }).sort(function (x, y) { return x[1] && y[1] ? String(x[0].at).localeCompare(String(y[0].at)) || x[1] - y[1] : x[1] - y[1]; }).map(function (x) { return x[0]; });
+  }
+  function stageRem(a) { var l = stageLog(a).filter(function (x) { return String(x.rem || "").trim(); }); return l.length ? l[l.length - 1].rem : ""; } // the latest remarks
+  U.act("st-history", function (id) {
+    var a = U.get("job_assign", id); if (!a) return; var j = U.get("jobs", a.job_id) || {}, it = unitOf(j, a.lid, a.stage);
+    U.info(a.stage + " History", "Job " + esc(jno(j, it)) + " · " + esc(itemName(it)) + " · " + esc(cust(j)) + " · Completed: <b>" + U.num(a.completed) + "</b> of " + U.num(a.qty),
+      '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Date</th><th>Entry</th><th>Name</th><th class="numcell">Completed Qty</th><th class="numcell">Pending</th><th>Remarks</th></tr></thead><tbody>' + stageLog(a).map(function (x) {
+        return '<tr><td class="nowrap">' + (x.d || "—") + '</td><td class="nowrap">' + x.what + "</td><td>" + (esc(x.who) || "—") + '</td><td class="numcell">' + (x.qty == null ? "" : U.num(x.qty)) + '</td><td class="numcell">' + (x.left == null ? "" : U.num(x.left)) + '</td><td><span class="cell-wrap" style="white-space:pre-line">' + (esc(x.rem) || "—") + "</span></td></tr>"; }).join("") + "</tbody></table></div>", "projects");
+  });
+  document.addEventListener("click", function (e) {
+    var tr = e.target.closest && e.target.closest("tr.st-row"); if (!tr || e.target.closest("button, a, input, select, label") || String(window.getSelection())) return;
+    var m = /(?:^| )sid-(\S+)/.exec(tr.className); if (m) P.acts["st-history"](m[1]);
+  });
   function stagePages(stage) {
     var s = SP.slug(stage), low = stage.toLowerCase(); if (P.pages["projects.assign-" + s]) return;
     U.page("projects.assign-" + s, function () {
@@ -6767,7 +6786,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         [stage === ASM ? "Parts Ready For" : "Ready for " + stage, function (r) { return U.num(stageIn(r.j, r.it, stage)); }, "numcell"], ["Assigned", function (r) { return U.num(used(r.j.id, r.it.lid, stage)); }, "numcell"], ["Available", function (r) { return "<b>" + U.num(avail(r.j, r.it, stage)) + "</b>"; }, "numcell"],
         ["Target", function (r) { return '<span class="nowrap">' + U.dmy(r.j.target) + "</span>"; }], ['<span class="sr-only">Actions</span>', function (r) { return U.btn("st-assign", r.j.id + "|" + r.it.lid + "|" + stage, "Assign", true); }, "act"]], rows, null, stage === ASM ? "No item has all its parts ready for Assembly." : "Nothing waiting to be assigned to " + low + ".") + "</div>" + U.count(rows.length, "item");
     });
-    function alist(filter, actions) {
+    function alist(filter, actions, master) {
       if (!base([U.m("vendors")])) return U.loading;
       var st = U.st(), rows = U.rows("job_assign").filter(function (a) { return a.stage === stage; }).filter(filter).map(function (a) { var j = U.get("jobs", a.job_id) || {}; return { a: a, j: j, it: unitOf(j, a.lid, a.stage), p: proj(j.project_id) }; })
         .filter(function (r) { if (st.who && r.a.assignee !== st.who) return false; return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it), whoName(r.a)].join(" "), r.a.date); })
@@ -6776,11 +6795,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         [whoLabel(stage), function (r) { return r.a.vendor_id && !r.a.machine_id ? "" : esc(whoName(r.a)); }], ["Vendor", function (r) { return esc(U.nm("vendors", r.a.vendor_id)); }],
         ["Assigned", function (r) { return U.num(r.a.qty); }, "numcell"], ["Completed", function (r) { return U.num(r.a.completed); }, "numcell"], ["Pending", function (r) { return r.a.closed ? '<span class="dim">Closed</span>' : "<b>" + U.num(n(r.a.qty) - n(r.a.completed)) + "</b>"; }, "numcell"],
         ["Target", function (r) { return '<span class="nowrap' + (!r.a.closed && r.a.target && r.a.target < U.today() ? " late" : "") + '">' + U.dmy(r.a.target) + "</span>"; }]];
+      if (master) c.push(["Remarks", function (r) { var t = stageRem(r.a); return t ? '<span class="cell-wrap">' + esc(t) + "</span>" : ""; }]);
       if (actions) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
-      return U.bar(st, [], true) + U.table(c, rows, null, "Nothing here yet.") + U.count(rows.length, "assignment");
+      return U.bar(st, [], true) + U.table(c, rows, master ? function (r) { return "click-row st-row sid-" + esc(r.a.id); } : null, "Nothing here yet.") + U.count(rows.length, "assignment");
     }
     U.page("projects.pending-" + s, function () { return alist(U.jobStagePending, function (r) { return '<span class="row-acts st-acts">' + U.btn("st-update", r.a.id, "Update", true) + '<button type="button" class="mv-btn ghost sm st-chg" data-a="st-change" data-id="' + esc(r.a.id) + '" title="Change Assignee" aria-label="Change assignee"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></button></span>'; }); });
-    U.page("projects." + s + "-master", function () { return alist(function () { return true; }); });
+    U.page("projects." + s + "-master", function () { return alist(function () { return true; }, function (r) { return U.btn("st-history", r.a.id, "History"); }, true); });
   }
   /* Pages and menu follow the Job Steps master. A step made inactive stays in the menu while an open job still needs it. */
   var stepSig = "";
