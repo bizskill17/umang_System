@@ -12,16 +12,21 @@ var FROM={completed:[''],approved:['completed'],revised:['completed','approved']
 function on(d){return!!(d&&Array.isArray(d.lines)&&d.lines.length);}
 function st(l){return l.st||'';}
 function allow(s,k){return!window.UmangAuth||!window.UmangAuth.allow||window.UmangAuth.allow(s,k);}
-function iname(id){return U.nm('items',id)||'Item';}
-function names(ls){var o=[];ls.forEach(function(l){var n=iname(l.item_id);if(o.indexOf(n)<0)o.push(n);});return o;}
+/* Item Name of a design comes from the Part Names master only (owner, 25/12/2026). A row also keeps the name itself (item), so the lists do not have to load thousands of names.
+   Rows saved before that have an item of the Items master and keep it. */
+function look(id){return id?U.nm('part-names',id)||U.nm('items',id):'';}
+function iname(id){return look(id)||'Item';}
+function rname(l){return look(l.item_id)||l.item||'Item';}
+function partItems(cur){var a=U.mact('part-names').map(function(x){return{id:x.id,name:x.name};});if(cur&&!a.some(function(x){return x.id===cur;}))a.unshift({id:cur,name:iname(cur)});return a;}
+function names(ls){var o=[];ls.forEach(function(l){var n=rname(l);if(o.indexOf(n)<0)o.push(n);});return o;}
 function short(ls){var n=names(ls);return n.length>2?n[0]+' + '+(n.length-1)+' more':n.join(', ');}
 function live(d){return d.lines.filter(function(l){return l.st!=='canceled';});}
 /* The numbers of a design from its rows. The server works them out again on every save. */
 function numbers(ls,status){var c={completed:0,cancel:0,approved:0},q=0,it={};ls.forEach(function(l){if(l.st==='canceled'){c.cancel++;return;}q+=num(l.qty);it[l.item_id]=1;if(l.st)c.completed++;if(l.st==='approved')c.approved++;});
  var ids=Object.keys(it);return{count:ls.length,done:c,job_qty:q3(q),item_id:ids.length===1?ids[0]:'',uom:'',status:status==='Canceled'?status:ls.length>c.completed+c.cancel?'In Progress':c.completed>c.approved?'Pending Approval':'Completed'};}
-var KEEP=['k','item_id','description','location','width','height','qty','uom','sh','st','ok','rv','at','by','note'];
+var KEEP=['k','item_id','item','description','location','width','height','qty','uom','sh','st','ok','rv','at','by','note'];
 function body(rows,seq,status){seq=num(seq);rows.forEach(function(r){seq=Math.max(seq,num(r.k));});
- var ls=rows.map(function(r){var o={};KEEP.forEach(function(k){if(r[k]!=null&&r[k]!=='')o[k]=r[k];});['width','height','qty'].forEach(function(k){o[k]=q3(r[k]);});o.description=txt(r.description);o.location=txt(r.location);o.k=String(o.k||++seq);return o;});
+ var ls=rows.map(function(r){var o={};KEEP.forEach(function(k){if(r[k]!=null&&r[k]!=='')o[k]=r[k];});['width','height','qty'].forEach(function(k){o[k]=q3(r[k]);});o.description=txt(r.description);o.location=txt(r.location);var nm=look(o.item_id);if(nm)o.item=nm;o.k=String(o.k||++seq);return o;});
  return Object.assign({lines:ls,line_seq:seq},numbers(ls,status));}
 function step(d,what,ks,v){var b={design_id:d.id,kind:what==='approved'?'approval':what==='revised'?'revise':'work',step:what,lines:ks,by:v.by||'',remarks:txt(v.remarks)};b[what==='canceled'?'cancel':what]=ks.length;
  return U.add('design_updates',b).then(function(r){if(window.UmangServer)return window.UmangServer.fresh?window.UmangServer.fresh():window.UmangServer.pollNow();
@@ -43,21 +48,21 @@ function countOf(rows){var n=0,q=0;rows.forEach(function(r){if(!blank(r)&&r.st!=
 function groups(v){var m={},o=[];v.rows.forEach(function(r){var k=key(r.description);if(r.st||r.item_id||!k)return;if(m[k])m[k].n++;else o.push(m[k]={k:k,name:txt(r.description),n:1});});return o.sort(function(a,b){return b.n-a.n;});}
 function noOf(v){var top=num(v.line_seq);v.rows.forEach(function(r){top=Math.max(top,num(r.k));});return v.rows.map(function(r){return r.k?String(r.k):String(++top);});}
 var BIN='<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
-// "+" beside Item Name, for designers (owner, 25/12/2026) and for a person who may add to the Items master (the server checks it too)
+// "+" beside Item Name, for designers (owner, 25/12/2026) and for a person who may add to the Part Names master (the server checks it too)
 var PLUS=false;
 function plus(id,what){return'<button type="button" class="sel-plus dl-plus" data-a="dl-new" data-id="'+id+'" title="Add new item" aria-label="Add new item '+E(what)+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';}
 function rowHtml(v,r,i,no){
  var miss=v._chk&&!blank(r)?missing(r):[],bad=function(k){return miss.indexOf(k)>=0?' aria-invalid="true"':'';},w=' for design '+no;
- if(r.st)return'<tr data-i="'+i+'" class="dl-lk"><td></td><td class="dl-n">'+no+'</td><td>'+E(r.description)+'</td><td><b>'+E(iname(r.item_id))+'</b> '+tag(r)+'</td><td>'+E(r.location)+'</td><td>'+U.num(r.width)+'</td><td>'+U.num(r.height)+'</td><td>'+E(r.uom)+'</td><td>'+U.num(r.qty)+'</td><td></td></tr>';
+ if(r.st)return'<tr data-i="'+i+'" class="dl-lk"><td></td><td class="dl-n">'+no+'</td><td>'+E(r.description)+'</td><td><b>'+E(rname(r))+'</b> '+tag(r)+'</td><td>'+E(r.location)+'</td><td>'+U.num(r.width)+'</td><td>'+U.num(r.height)+'</td><td>'+E(r.uom)+'</td><td>'+U.num(r.qty)+'</td><td></td></tr>';
  return'<tr data-i="'+i+'"'+(r.item_id||blank(r)?'':' class="dl-no"')+'><td><input type="checkbox" class="dl-t" data-f="_t" aria-label="Tick design '+no+'"'+(r._t?' checked':'')+'></td><td class="dl-n">'+no+'</td>'
  +'<td>'+(r.sh?'<div class="dl-d">'+E(r.description)+'</div>':'<input type="text" data-f="description" aria-label="Design Description'+w+'" value="'+E(r.description||'')+'" data-oninput="dl-ct">')+'</td>'
- +'<td>'+(PLUS?'<div class="sel-add">':'')+'<select data-f="item_id" data-lazy="design-items" data-onchange="dl-item" aria-label="Item Name'+w+'"'+bad('item_id')+'><option value="">Choose item</option>'+(r.item_id?'<option value="'+E(r.item_id)+'" selected>'+E(iname(r.item_id))+'</option>':'')+'</select>'+(PLUS?plus('r'+i,'for design '+no)+'</div>':'')+'</td>'
+ +'<td>'+(PLUS?'<div class="sel-add">':'')+'<select data-f="item_id" data-lazy="design-items" data-onchange="dl-item" aria-label="Item Name'+w+'"'+bad('item_id')+'><option value="">Choose item</option>'+(r.item_id?'<option value="'+E(r.item_id)+'" selected>'+E(rname(r))+'</option>':'')+'</select>'+(PLUS?plus('r'+i,'for design '+no)+'</div>':'')+'</td>'
  +'<td><input type="text" data-f="location" aria-label="Location'+w+'" value="'+E(r.location||'')+'" data-oninput="dl-ct"></td>'
  +['width','height'].map(function(k){return'<td><input type="number" min="0" step="any" inputmode="decimal" data-f="'+k+'" aria-label="'+(k==='width'?'Width':'Height')+w+'" value="'+E(r[k]==null?'':r[k])+'" data-oninput="dl-ct"'+bad(k)+'></td>';}).join('')
  +'<td><select data-ss="1" class="dl-u'+(r.uom?'':' ph')+'" data-f="uom" data-onchange="dl-unit" aria-label="Unit'+w+'"'+bad('uom')+'><option value="">Unit</option>'+(r.uom?UOPT.replace('<option>'+r.uom+'<','<option selected>'+r.uom+'<'):UOPT)+'</select></td>'
  +'<td><input type="number" min="0" step="any" inputmode="decimal" data-f="qty" aria-label="Quantity'+w+'" value="'+E(r.qty==null?'':r.qty)+'" data-oninput="dl-ct"'+bad('qty')+'></td>'
  +'<td><button type="button" class="qi-del dl-x" data-a="dl-del" data-id="'+i+'" aria-label="Remove design '+no+'" title="Remove">'+BIN+'</button></td></tr>';}
-function extra(v){PLUS=!U.ro()&&(allow('projects','m-items')||U.isDesigner(U.get(U.m('users'),U.meId())));
+function extra(v){PLUS=!U.ro()&&(allow('projects','m-part-names')||U.isDesigner(U.get(U.m('users'),U.meId())));
  var no=noOf(v),g=groups(v).length,left=v.rows.filter(function(r){return!blank(r)&&!r.st&&!r.item_id;}).length,rq=' <span class="req" aria-hidden="true">*</span>';
  return'<div class="dl-wrap" id="dl-wrap"><div class="dl-head"><h3>Designs'+rq+'<span id="dl-ct">'+countOf(v.rows)+'</span></h3><div class="dl-tools">'
  +(g?'<button type="button" class="mv-btn ghost sm dl-mi" data-a="dl-match">Match Items <i>'+g+'</i></button>':'')+'<button type="button" class="mv-btn ghost sm" data-a="dl-bulk">Update Ticked Designs</button><button type="button" class="mv-btn ghost sm" data-a="dl-template">Download Template</button><button type="button" class="mv-btn ghost sm" data-a="dl-add">+ Add Row</button></div></div>'
@@ -78,7 +83,7 @@ var oldForm=P.pages[FK],oldFields=[
  {k:'doc',label:'Document (Excel sheet, PDF or photo)',type:'file',accept:'.xlsx,.csv,.xls,.pdf,.jpg,.jpeg,.png,.webp'},{k:'remarks',label:'Remarks',type:'textarea',wide:false}];
 U.page(FK,function(){
  var s=state();if(s&&s.v._id&&!on(U.get('designs',s.v._id)))return oldForm(); // given before designs were kept in rows
- if(!U.base(['designs',U.m('items'),U.m('designation')]))return U.loading;
+ if(!U.base(['designs',U.m('items'),U.m('part-names'),U.m('designation')]))return U.loading;
  if(s&&!s.v.rows)s.v.rows=(s.v.lines||[]).map(function(l){return Object.assign({},l);});
  if(s&&!s.v.rows.length)s.v.rows=[{},{},{}];
  return U.formPage(FK,{still:1,init:function(){return{date:U.today(),rows:[{},{},{}]};},title:function(v){return v._id?'Edit Design '+((U.get('designs',v._id)||{}).no||''):'Add Design';},fields:function(){return oldFields;},extra:extra,readExtra:readRows,
@@ -104,13 +109,13 @@ U.act('dl-item',function(e){var i=+e.closest('tr').getAttribute('data-i'),v=read
 document.addEventListener('keydown',function(e){var t=e.target;if(e.key!=='Enter'||!t.matches||!t.matches('#dl-wrap tbody input:not([type=checkbox])'))return;e.preventDefault();var tr=t.closest('tr').nextElementSibling;while(tr&&!tr.querySelector('[data-f]'))tr=tr.nextElementSibling;var n=tr&&tr.querySelector('input[data-f="'+t.getAttribute('data-f')+'"]');if(n){n.focus();n.select();}}); // Enter goes to the same box of the next design
 U.act('dl-add',function(){var v=readForm();if(!v)return;var last=v.rows[v.rows.length-1]||{};v.rows.push({uom:last.uom||''});var tb=document.querySelector('#dl-wrap tbody'),i=v.rows.length-1;tb.insertAdjacentHTML('beforeend',rowHtml(v,v.rows[i],i,noOf(v)[i]));var e=tb.lastElementChild.querySelector('[data-f="description"]');e.scrollIntoView({block:'nearest'});e.focus();});
 U.act('dl-del',function(i){var v=readForm();if(!v)return;v.rows.splice(+i,1);if(!v.rows.length)v.rows=[{}];paint();});
-window.UmangLazy=Object.assign(window.UmangLazy||{},{'design-items':function(sel){var cur=sel.value,h='<option value="">Choose item</option>';U.designItems(cur).forEach(function(x){h+='<option value="'+E(x.id)+'"'+(x.id===cur?' selected':'')+'>'+E(x.name)+'</option>';});sel.innerHTML=h;}});
+window.UmangLazy=Object.assign(window.UmangLazy||{},{'design-items':function(sel){var cur=sel.value,h='<option value="">Choose item</option>';partItems(cur).forEach(function(x){h+='<option value="'+E(x.id)+'"'+(x.id===cur?' selected':'')+'>'+E(x.name)+'</option>';});sel.innerHTML=h;}});
 
 /* ---- close matches: words may be misspelled, in another order, or some may be missing. A word that many of our items have ("Board", "Sign") counts little.
    What is found here is only a suggestion in Match Items; nothing is filled without the person pressing Save there. ---- */
 function words(s){return key(s).replace(/[^a-z0-9]+/g,' ').split(' ').filter(function(w){return w&&!/^\d+(x\d*)*(ft|feet|in|inch|cm|mm|m)?$/.test(w);}).map(function(w){return(w.length>3?w.replace(/s$/,''):w).replace(/y/g,'i').replace(/ph/g,'f');});}
-function same(a,b){if(a===b)return 1;var n=a.length,m=b.length,L=Math.max(n,m);if(Math.min(n,m)<4||Math.abs(n-m)>2)return 0;var p=[],pp=[],i,j,c;for(j=0;j<=m;j++)p[j]=j;for(i=1;i<=n;i++){c=[i];for(j=1;j<=m;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],pp[j-2]+1);}pp=p;p=c;}var s=1-p[m]/L;return s>=.74?s:0;}
-function finder(){var items=U.designItems().map(function(x){return{id:x.id,name:x.name,w:words(x.name)};}).filter(function(x){return x.w.length;}),df={};items.forEach(function(x){x.w.forEach(function(w,i){if(x.w.indexOf(w)===i)df[w]=(df[w]||0)+1;});});
+function same(a,b){if(a===b)return 1;var n=a.length,m=b.length,L=Math.max(n,m);if(Math.min(n,m)<5||Math.abs(n-m)>2||(Math.min(n,m)===5&&n===m))return 0;var p=[],pp=[],i,j,c;for(j=0;j<=m;j++)p[j]=j;for(i=1;i<=n;i++){c=[i];for(j=1;j<=m;j++){c[j]=Math.min(p[j]+1,c[j-1]+1,p[j-1]+(a[i-1]===b[j-1]?0:1));if(i>1&&j>1&&a[i-1]===b[j-2]&&a[i-2]===b[j-1])c[j]=Math.min(c[j],pp[j-2]+1);}pp=p;p=c;}var s=1-p[m]/L;return s>=.74?s:0;}
+function finder(){var items=partItems().map(function(x){return{id:x.id,name:x.name,w:words(x.name)};}).filter(function(x){return x.w.length;}),df={};items.forEach(function(x){x.w.forEach(function(w,i){if(x.w.indexOf(w)===i)df[w]=(df[w]||0)+1;});});
  var wt=function(w){return 1/Math.sqrt(df[w]||1);},sum=function(l){return l.reduce(function(s,w){return s+wt(w);},0);};
  return function(text){var q=words(text),qj=q.join(''),qs=sum(q);if(!q.length)return[];
   return items.map(function(x){var hit=0,back=0;x.w.forEach(function(w){var b=0;q.forEach(function(t){b=Math.max(b,same(w,t));});hit+=b*wt(w);});q.forEach(function(t){var b=0,k=t;x.w.forEach(function(w){var z=same(w,t);if(z>b){b=z;k=w;}});back+=b*wt(k);});
@@ -127,9 +132,9 @@ function newItem(text,done){
  var keys=function(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!busy)close();}else if(e.key==='Tab'){var f=[].slice.call(el.querySelectorAll('input,button')),i=f.indexOf(document.activeElement);e.preventDefault();e.stopImmediatePropagation();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};document.addEventListener('keydown',keys,true);
  box.addEventListener('input',hint);hint();box.focus();box.select();el.addEventListener('click',function(e){if(!busy&&e.target.closest('[data-x]'))close();});
  el.firstChild.addEventListener('submit',async function(e){e.preventDefault();e.stopPropagation();if(busy)return;var name=txt(box.value).replace(/\s+/g,' ');if(!name){say('Enter the item name.');return;}
-  var hit=U.rows(U.m('items')).filter(function(x){return key(x.name)===key(name);})[0];if(hit&&hit.category==='Charge'){say('“'+hit.name+'” is a charge in the Items master. Use another name.');return;}if(hit&&hit.status==='Inactive'){say('“'+hit.name+'” is inactive in the Items master. Make it active there.');return;}
+  var hit=U.rows(U.m('part-names')).filter(function(x){return key(x.name)===key(name);})[0];if(hit&&hit.status==='Inactive'){say('“'+hit.name+'” is inactive in the Part Names master. Make it active there.');return;}
   busy=true;say('');var b=el.querySelector('[type=submit]');b.disabled=true;b.textContent='Saving…';
-  try{var id=hit?hit.id:(await U.add(U.m('items'),{name:name,photo:null,status:'Active'})).id;for(var i=0;i<60&&!U.get(U.m('items'),id);i++)await new Promise(function(r){setTimeout(r,100);});close();done(id,hit?hit.name:name);}
+  try{var id=hit?hit.id:(await U.add(U.m('part-names'),{name:name,status:'Active'})).id;for(var i=0;i<60&&!U.get(U.m('part-names'),id);i++)await new Promise(function(r){setTimeout(r,100);});close();done(id,hit?hit.name:name);}
   catch(x){busy=false;b.disabled=false;b.textContent='Save';say(U.err(x));}});}
 function choose(sel,id,name){if(!sel)return;if(![].some.call(sel.options,function(o){return o.value===id;}))sel.add(new Option(name,id));sel.value=id;sel.dispatchEvent(new Event('change',{bubbles:true}));}
 U.act('dl-new',function(id,btn){var sel=document.querySelector(id[0]==='m'?'#dl-m'+id.slice(1):'#dl-wrap tr[data-i="'+id.slice(1)+'"] [data-f="item_id"]'),tr=sel&&sel.closest('tr');if(!tr)return;var d=tr.querySelector(id[0]==='m'?'td:nth-child(2) b':'[data-f="description"],.dl-d'),sq=sel.id||'';
@@ -147,7 +152,7 @@ U.act('dl-match',function(){var v=readForm(),g=v&&groups(v);if(!g||!g.length)ret
 U.act('dl-bulk',function(){var v=readForm();if(!v)return;var t=v.rows.filter(function(r){return r._t&&!r.st;});
  if(!t.length){v._msg='Tick the designs first. Use the box on top to tick all.';v._bad=1;paint();return;}
  U.modal({mod:'design',title:'Update Ticked Designs',sub:'<b>'+pl(t.length,'design')+'</b> ticked. Fill only what should change; an empty box changes nothing.',v:{},submit:'Update',
-  fields:[{k:'item_id',label:'Item Name',type:'select',opts:function(x){return U.designItems(x&&x.item_id);},first:'No change'},{k:'location',label:'Location',type:'text'},{k:'width',label:'Width',type:'number',min:0,step:'any'},{k:'height',label:'Height',type:'number',min:0,step:'any'},{k:'uom',label:'Unit',type:'select',opts:function(){return UNITS.map(function(x){return{id:x,name:x};});},first:'No change'},{k:'qty',label:'Quantity',type:'number',min:0,step:'any'}],
+  fields:[{k:'item_id',label:'Item Name',type:'select',opts:function(x){return partItems(x&&x.item_id);},first:'No change'},{k:'location',label:'Location',type:'text'},{k:'width',label:'Width',type:'number',min:0,step:'any'},{k:'height',label:'Height',type:'number',min:0,step:'any'},{k:'uom',label:'Unit',type:'select',opts:function(){return UNITS.map(function(x){return{id:x,name:x};});},first:'No change'},{k:'qty',label:'Quantity',type:'number',min:0,step:'any'}],
   validate:function(x){return['item_id','location','width','height','uom','qty'].some(function(k){return txt(x[k]);})?null:'Fill at least one box.';},
   save:async function(x){t.forEach(function(r){['item_id','location','width','height','uom','qty'].forEach(function(k){if(txt(x[k]))r[k]=txt(x[k]);});r._t=false;});v._msg='';setTimeout(paint,0);return'';}});});
 
@@ -178,9 +183,9 @@ function columns(rows){for(var r=0;r<Math.min(rows.length,15);r++){var at={},n=0
 function unitOf(x){return UNIT[txt(x).toLowerCase().replace(/[.\s]/g,'').replace(/[’′]/g,"'").replace(/[”″]|''/g,'"')]||'';}
 function number(x){var m=/^(\d[\d,]*\.?\d*|\.\d+)\s*(.*)$/.exec(txt(x));if(!m||(m[2]&&!unitOf(m[2])))return['',''];return[String(q3(m[1].replace(/,/g,''))),m[2]?unitOf(m[2]):''];}
 // what this client's descriptions were matched with in earlier designs
-function past(cust){var m={},ok={};U.designItems().forEach(function(x){ok[x.id]=1;});if(cust)U.by('designs','customer_id',cust).filter(function(d){return d.customer_id===cust&&on(d);}).sort(function(a,b){return String(a.createdAt).localeCompare(String(b.createdAt));}).forEach(function(d){d.lines.forEach(function(l){var k=key(l.description);if(k&&ok[l.item_id])m[k]=l.item_id;});});return m;}
+function past(cust){var m={},ok={};partItems().forEach(function(x){ok[x.id]=1;});if(cust)U.by('designs','customer_id',cust).filter(function(d){return d.customer_id===cust&&on(d);}).sort(function(a,b){return String(a.createdAt).localeCompare(String(b.createdAt));}).forEach(function(d){d.lines.forEach(function(l){var k=key(l.description);if(k&&ok[l.item_id])m[k]=l.item_id;});});return m;}
 function toRows(sheet,cust){
- var c=columns(sheet);if(!c)return null;var ours={},old=past(cust),odd={},n=0,out=[],skip=SAMPLE.map(function(r){return r.join('|').toLowerCase();});U.designItems().forEach(function(x){ours[key(x.name)]=x.id;});
+ var c=columns(sheet);if(!c)return null;var ours={},old=past(cust),odd={},n=0,out=[],skip=SAMPLE.map(function(r){return r.join('|').toLowerCase();});partItems().forEach(function(x){ours[key(x.name)]=x.id;});
  sheet.slice(c.from).forEach(function(r){var g=function(f){return c.at[f]==null?'':txt(r[c.at[f]]);};if(!r.some(function(x){return txt(x);}))return;
   if(skip.indexOf([g('description'),g('item'),g('location'),g('width'),g('height'),g('uom'),g('qty')].join('|').toLowerCase())>=0)return; // the example rows of the template
   var ds=g('description'),it=g('item'),id=ours[key(it)]||'';if(!ds)ds=it;else if(it&&!id&&key(it)!==key(ds))ds+=' ('+it+')';if(!id)id=ours[key(ds)]||'';if(!id)id=old[key(ds)]||'';
@@ -210,7 +215,7 @@ function can(l,what){return FROM[what].indexOf(st(l))>=0&&!jobOf(l);}
 var ICON={completed:'<path d="m5 12 5 5L20 7"/>',approved:'<path d="M7 11v9H4v-9zM7 11l4-8a2.500 2.500 0 0 1 2.500 2.500V9H19a2 2 0 0 1 2 2.300l-1.200 7A2 2 0 0 1 17.800 20H7"/>',revised:'<path d="M4 4v6h6M4.500 10A8 8 0 1 1 4 14"/>',canceled:'<path d="M6 6l12 12M18 6 6 18"/>'};
 var WORD={completed:'Design Completed',approved:'Client Approved',revised:'Revise',canceled:'Cancel'},STEPS=['completed','approved','revised','canceled'];
 function ico(what,k){return'<button type="button" class="dl-ic '+what+'" data-dv="step" data-id="'+what+'|'+E(k)+'" title="'+WORD[what]+'" aria-label="'+WORD[what]+', design '+E(k)+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.200" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'+ICON[what]+'</svg></button>';}
-function find(l){return[l.k,iname(l.item_id),l.description,l.location,l.note].join(' ').toLowerCase();}
+function find(l){return[l.k,rname(l),l.description,l.location,l.note].join(' ').toLowerCase();}
 function shown(d){var q=DV.q.toLowerCase().split(/\s+/).filter(Boolean);return d.lines.filter(function(l){return(DV.tab==='*'||st(l)===DV.tab)&&(!q.length||q.every(function(w){return find(l).indexOf(w)>=0;}));});}
 function closeView(){var el=document.getElementById('dl-view'),r=DV&&DV.ret;DV=null;if(el)el.remove();document.body.classList.remove('dl-open');if(r&&r.focus&&document.contains(r))r.focus();}
 function view(id,tab){var d=U.get('designs',id);if(!on(d))return false;['design_updates','jobs',U.m('items')].forEach(function(c){U.watch(c);});closeView();
@@ -220,7 +225,7 @@ function acts(d){return off(d)?[]:STEPS.filter(mayDo);}
 function free(l){return st(l)!=='canceled'&&!jobOf(l);}
 var DASH='<span class="dim">—</span>';
 // name, what stands in it, class of the cell, text for Excel
-var COLS=[['No.',function(l){return E(l.k);},'dl-n',function(l){return Number(l.k)||l.k;}],['Status',function(l){var j=jobOf(l);return'<span class="nowrap">'+tag(l)+'</span>'+(j?'<span class="dl-job">Job '+E(j.no)+'</span>':'');},'',function(l){return ST[st(l)][0]+(num(l.rv)?' R'+num(l.rv):'');}],['Design Description',function(l){return E(l.description);},'',function(l){return l.description||'';}],['Item Name',function(l){return E(iname(l.item_id));},'strong',function(l){return iname(l.item_id);}],['Location',function(l){return E(l.location);},'',function(l){return l.location||'';}],
+var COLS=[['No.',function(l){return E(l.k);},'dl-n',function(l){return Number(l.k)||l.k;}],['Status',function(l){var j=jobOf(l);return'<span class="nowrap">'+tag(l)+'</span>'+(j?'<span class="dl-job">Job '+E(j.no)+'</span>':'');},'',function(l){return ST[st(l)][0]+(num(l.rv)?' R'+num(l.rv):'');}],['Design Description',function(l){return E(l.description);},'',function(l){return l.description||'';}],['Item Name',function(l){return E(rname(l));},'strong',function(l){return rname(l);}],['Location',function(l){return E(l.location);},'',function(l){return l.location||'';}],
  ['Size',function(l){return'<span class="nowrap">'+U.num(l.width)+' × '+U.num(l.height)+' '+E(l.uom)+'</span>';},'',function(l){return l.width+' x '+l.height+' '+l.uom;}],['Quantity',function(l){return U.num(l.qty);},'numcell',function(l){return num(l.qty);}],['Remarks',function(l){return l.note?'<span class="cell-wrap">'+E(l.note)+'</span>':'';},'',function(l){return l.note||'';}],
  ['Last Update',function(l){return l.at?'<span class="nowrap">'+U.dmyt(l.at)+'</span><span class="dl-by">'+E(U.user(l.by))+'</span>':'';},'',function(l){return l.at?U.dmyt(l.at)+' '+U.user(l.by):'';}]];
 function barHtml(d){
@@ -243,7 +248,7 @@ function ticked(){var el=document.getElementById('dl-view'),d=U.get('designs',DV
 function ask(what,ks){
  var d=U.get('designs',DV.id),go=d.lines.filter(function(l){return ks.indexOf(l.k)>=0&&can(l,what);}).map(function(l){return l.k;});if(!go.length)return;var rest=ks.length-go.length,one=go.length===1&&d.lines.find(function(l){return l.k===go[0];});
  var need=what==='revised'||what==='canceled',lab={completed:'Remarks',approved:'Customer Remarks',revised:'What does the client want changed?',canceled:'Why is it canceled?'}[what];
- U.modal({mod:'design',small:1,title:WORD[what],sub:(one?'Design <b>'+E(one.k)+'</b> · '+E([one.description,iname(one.item_id),one.location].filter(Boolean).join(' · ')):'<b>'+pl(go.length,'design')+'</b>')+(rest>0?'<br>'+pl(rest,'other ticked design')+' can’t get this step now.':'')+(what==='revised'?'<br>'+(one?'It goes':'They go')+' back to Pending Design.':''),
+ U.modal({mod:'design',small:1,title:WORD[what],sub:(one?'Design <b>'+E(one.k)+'</b> · '+E([one.description,rname(one),one.location].filter(Boolean).join(' · ')):'<b>'+pl(go.length,'design')+'</b>')+(rest>0?'<br>'+pl(rest,'other ticked design')+' can’t get this step now.':'')+(what==='revised'?'<br>'+(one?'It goes':'They go')+' back to Pending Design.':''),
   v:{by:what==='completed'?d.designer||'':''},fields:[{k:'by',label:'Update By',type:'select',req:1,opts:function(){return U.mact('users');},first:'Choose a person'},{k:'remarks',label:lab,type:'textarea',req:need?1:0}],
   save:async function(v){await step(U.get('designs',d.id),what,go,v);if(DV){DV.t={};DV.bad=0;DV.msg=pl(go.length,'design')+{completed:' completed. Now waiting for the client’s approval.',approved:' approved by the client.',revised:' sent back to Pending Design.',canceled:' canceled.'}[what];draw();}return'';}});}
 function history(){var d=U.get('designs',DV.id),W={completed:'Design Completed',approved:'Client Approved',revised:'Revise',canceled:'Canceled'},l=U.by('design_updates','design_id',d.id).filter(function(u){return u.design_id===d.id;}).sort(function(a,b){return String(b.createdAt).localeCompare(String(a.createdAt));});
@@ -259,7 +264,7 @@ window.addEventListener('hashchange',function(){if(DV)closeView();});
 U.onChange(function(){if(DV)draw();});
 
 /* What the other screens ask about a design with rows. waiting: one row of Pending Client Approval. */
-U.DL={on:on,UNITS:UNITS,body:body,step:step,view:view,item:function(d){return short(live(d).length?live(d):d.lines);},find:function(d){return d.lines.map(function(l){return[iname(l.item_id),l.description,l.location].join(' ');}).join(' ');},
+U.DL={iname:iname,on:on,UNITS:UNITS,body:body,step:step,view:view,item:function(d){return short(live(d).length?live(d):d.lines);},find:function(d){return d.lines.map(function(l){return[rname(l),l.description,l.location].join(' ');}).join(' ');},
  ofEntry:ofEntry,saidItem:function(u,d){return on(d)?short(d.lines.filter(function(l){return(u.lines||[]).indexOf(l.k)>=0;})):'';},entryItem:function(u,d){return short(ofEntry(u,d));},entryQty:function(u,d){return q3(ofEntry(u,d).reduce(function(s,l){return s+num(l.qty);},0));},approved:function(u,d){return ofEntry(u,d).length;},
  waiting:function(d){var w=d.lines.filter(function(l){return l.st==='completed';}),k=d.done||{},last=w.slice().sort(function(a,b){return String(b.at).localeCompare(String(a.at));})[0]||{};return{u:{id:'',createdAt:last.at||'',by:'',remarks:w.length===1?last.note:''},d:d,completed:num(k.completed),approved:num(k.approved),waiting:w.length};},
  word:function(u){return{completed:'Work',approved:'Client approval',revised:'Revise ('+num(u.revised)+')',canceled:'Canceled'}[u.step]||'Work';}};

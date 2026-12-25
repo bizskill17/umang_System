@@ -3221,13 +3221,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function workHtml(c, users) {
     var rec = c === "recce", rows = modal.wr[c] = modal.wr[c] && modal.wr[c].length ? modal.wr[c] : [workRow()], req = ' <span class="req">*</span>', nm1 = rec ? "Recce" : "Design";
     var who = (rec || !window.U ? users : window.U.designers()).map(function (u) { return { id: "u:" + u.id, name: u.name }; }).concat((window.U ? (window.U.watch(window.U.m("vendors")), window.U.mact("vendors")) : []).map(function (x) { return { id: "v:" + x.id, name: x.name + " (Vendor)" }; }));
-    var items = !rec && window.U ? (window.U.watch(window.U.m("items")), window.U.designItems()) : [], units = (window.U && window.U.DL ? window.U.DL.UNITS : []).map(function (x) { return { id: x, name: x }; });
+    if (!rec && window.U) { window.U.watch(window.U.m("items")); window.U.watch(window.U.m("part-names")); }
+    var units = (window.U && window.U.DL ? window.U.DL.UNITS : []).map(function (x) { return { id: x, name: x }; });
     var size = function (p, r, k, label) { return fuField(p + k, label + req, '<input type="number" id="fu_' + p + k + '" name="' + p + k + '" min="0" step="any" inputmode="decimal" value="' + esc(r[k] || "") + '">'); };
     var h = '<div class="fu-work"><h3>' + nm1 + "</h3>";
     rows.forEach(function (r, i) {
       var p = c + i + "_";
       h += '<div class="fu-work-row' + (rec ? "" : " ds") + '" role="group" aria-label="' + nm1 + " " + (i + 1) + '">' +
-        (rec ? "" : fuField(p + "item", "Item Name" + req, '<select id="fu_' + p + 'item" name="' + p + 'item">' + opts(items, r.item, "Choose an item") + "</select>")) +
+        (rec ? "" : fuField(p + "item", "Item Name" + req, '<select id="fu_' + p + 'item" name="' + p + 'item" data-lazy="design-items">' + opts(r.item && window.U ? [{ id: r.item, name: window.U.DL.iname(r.item) }] : [], r.item, "Choose an item") + "</select>")) +
         (rec ? fuField(p + "n", "No of Recce" + req, '<input type="number" id="fu_' + p + 'n" name="' + p + 'n" min="1" step="1" inputmode="numeric" value="' + esc(r.n) + '">')
           : size(p, r, "w", "Width") + size(p, r, "h", "Height") + fuField(p + "uom", "Unit" + req, '<select id="fu_' + p + 'uom" name="' + p + 'uom">' + opts(units, r.uom, "Unit") + "</select>") + size(p, r, "jq", "Quantity")) +
         fuField(p + "due", (rec ? "Target Date" : "Due Date") + req, '<input type="date" id="fu_' + p + 'due" name="' + p + 'due" value="' + esc(r.due) + '">') +

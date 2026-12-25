@@ -25,7 +25,7 @@ def main():
                 row=lambda **k:dict(dict(item_id='i1',description='Main Board',location='Tezpur',width=10,height=3,uom='Foot',qty=2),**k)
                 st=lambda id:{l['k']:l.get('st','') for l in get('designs',id)['lines']}
                 nums=lambda id:(lambda d:(d['count'],d['done']['completed'],d['done']['cancel'],d['done']['approved'],d['job_qty'],d['status']))(get('designs',id))
-                put('masters/items/rows','i1',{'name':'Front Sign Board'});put('masters/items/rows','i2',{'name':'Flex Banner'})
+                put('masters/part-names/rows','i1',{'name':'Front Sign Board'});put('masters/part-names/rows','i2',{'name':'Flex Banner'});put('masters/items/rows','it',{'name':'Glow'})
                 put('leads','l1',{'customer_id':'c1','firm_id':'f1','owner_id':'u1'});put('quotations','qd',{'status':'Approved','customer_id':'c1','items':[{'lk':'0','qty':'50'}]});put('projects','p1',{'customer_id':'c1','lead_id':'l1','status':'In Progress','sheet_status':'Submitted'})
                 base={'no':'DSN-26-27/1','project_id':'p1','customer_id':'c1','designer':'u7','due':'2027-01-10','approval_required':True}
                 # Every row is checked; what is worked out is never taken from the browser.
@@ -33,10 +33,11 @@ def main():
                 assert 'lines' not in get('designs','bad');r=update('designs','bad',{'lines':[row()]},400);assert says(r,'before designs were kept in rows'),r
                 for k,t in [('item_id','choose an item'),('width','enter the width'),('height','enter the height'),('qty','enter the quantity'),('uom','choose the unit')]:
                     for v in ['',None,0] if k!='uom' else ['','mm','Nos']:r=put('designs','x',dict(base,lines=[row(),row(**{k:v})]),400);assert says(r,'Row 2: '+t),(k,v,r)
+                r=put('designs','x',dict(base,lines=[row(item_id='it')]),400);assert says(r,'choose an item'),r   # an item of the Items master is not taken any more
                 put('designs','x',dict(base,lines=[row(width=-1)]),400);put('designs','x',dict(base,lines=[row(width='1e999')]),400);put('designs','x',dict(base,lines=['a']),400);put('designs','x',dict(base,lines=[row()]*1001),400);assert get('designs','x') is None
                 put('designs','d1',dict(base,status='Completed',count=99,done={'approved':99},job_qty=5000,lines=[row(description=' Main  Board ',st='approved',ok='zz',rv=7,junk='x'),row(item_id='i2',location='',description='',width='12.3456',qty='1'),row(sh=True)]))
                 d=get('designs','d1');assert nums('d1')==(3,0,0,0,5,'In Progress') and d['line_seq']==3 and d['item_id']=='' ,d
-                assert d['lines']==[{'k':'1','item_id':'i1','description':'Main  Board','location':'Tezpur','width':10,'height':3,'qty':2,'uom':'Foot'},{'k':'2','item_id':'i2','description':'','location':'','width':12.346,'height':3,'qty':1,'uom':'Foot'},{'k':'3','item_id':'i1','description':'Main Board','location':'Tezpur','width':10,'height':3,'qty':2,'uom':'Foot','sh':1}],d['lines']
+                assert d['lines']==[{'k':'1','item_id':'i1','item':'Front Sign Board','description':'Main  Board','location':'Tezpur','width':10,'height':3,'qty':2,'uom':'Foot'},{'k':'2','item_id':'i2','item':'Flex Banner','description':'','location':'','width':12.346,'height':3,'qty':1,'uom':'Foot'},{'k':'3','item_id':'i1','item':'Front Sign Board','description':'Main Board','location':'Tezpur','width':10,'height':3,'qty':2,'uom':'Foot','sh':1}],d['lines']
                 # Steps: each only from its own status; a reason for Revise and Cancel; the numbers follow.
                 seq=[0]
                 def step(what,ks,status=200,did='d1',who=c,**k):
@@ -89,12 +90,12 @@ def main():
                 put('designs','d5',dict(base,no='DSN-26-27/5',lines=[row(),row()]));put('designs','d6',dict(base,no='DSN-26-27/6',designer='u8',lines=[row()]))
                 e=Client(c.base);e.login('Ravi',pw);ids=[x['id'] for x in e.call('list&path=designs')['docs']];assert 'd5' in ids and 'd6' not in ids,ids
                 step('completed',['1'],did='d5',who=e);assert st('d5')=={'1':'completed','2':''};i='nope';r=e.call('set',{'path':'design_updates','id':i,'data':{'design_id':'d6','step':'completed','lines':['1'],'by':'u7'}},expected=403);assert st('d6')=={'1':''},r
-                # A designer may add an item by its name, and nothing else in the Items master.
-                I=lambda i,d,status:e.call('set',{'path':'masters/items/rows','id':i,'data':d},expected=status)
+                # A designer may add an item by its name, and nothing else in the Part Names master.
+                I=lambda i,d,status:e.call('set',{'path':'masters/part-names/rows','id':i,'data':d},expected=status)
                 I('n1',{'name':'Convex Mirror','status':'Active'},403);put('masters/designation/rows','dg',{'name':'Designer'});update('masters/users/rows','u7',{'designation_id':'dg'})
-                I('n1',{'name':'Convex Mirror','photo':None,'status':'Active'},200);assert get('masters/items/rows','n1')['name']=='Convex Mirror'
-                I('n1',{'name':'Changed','status':'Active'},403);I('n2',{'name':' convex  MIRROR','status':'Active'},403);I('n2',{'name':'Transport X','category':'Charge','status':'Active'},403);I('n2',{'name':'','status':'Active'},403)
-                e.call('update',{'path':'masters/items/rows','id':'i1','data':{'name':'z'}},expected=403);e.call('delete',{'path':'masters/items/rows','id':'n1'},expected=403);e.call('set',{'path':'masters/uom/rows','id':'q','data':{'name':'Q','status':'Active'}},expected=403)
+                I('n1',{'name':'Convex Mirror','status':'Active'},200);assert get('masters/part-names/rows','n1')['name']=='Convex Mirror'
+                I('n1',{'name':'Changed','status':'Active'},403);I('n2',{'name':' convex  MIRROR','status':'Active'},403);I('n2',{'name':'Transport X','photo':'x','status':'Active'},403);I('n2',{'name':'','status':'Active'},403)
+                e.call('update',{'path':'masters/part-names/rows','id':'i1','data':{'name':'z'}},expected=403);e.call('delete',{'path':'masters/part-names/rows','id':'n1'},expected=403);e.call('set',{'path':'masters/uom/rows','id':'q','data':{'name':'Q','status':'Active'}},expected=403)
                 print('Design rows on the server passed: checks, steps, reasons, revisions, jobs, edits, two people at once and the designer.')
             finally:
                 proc.terminate();proc.wait(timeout=10)

@@ -321,13 +321,13 @@ function canManageUsers(): bool {
     return $role && ($role['status'] ?? 'Active') !== 'Inactive'
         && strcasecmp(trim((string)($role['name'] ?? '')), 'Admin') === 0;
 }
-// A designer (designation Designer) may add a new item by its name, with the + beside Item Name (owner, 25/12/2026). Nothing else in the Items master: no change, no charge item, no name that is there already.
+// A designer (designation Designer) may add a new item by its name, with the + beside Item Name (owner, 25/12/2026). It goes to the Part Names master. Nothing else there: no change, no name that is there already.
 function designerNewItem(string $id, array $d): bool {
     global $user;
     if (!preg_match('/\bdesigner\b/i', (string)((document('masters/designation/rows', (string)($user['designation_id'] ?? '')) ?? [])['name'] ?? ''))) return false;
     $key = fn($n) => strtolower(preg_replace('/\s+/', ' ', trim((string)$n))); $name = $key($d['name'] ?? '');
-    if ($name === '' || strlen($name) > 200 || !empty($d['category']) || !empty($d['photo']) || ($d['status'] ?? '') !== 'Active' || document('masters/items/rows', $id) !== null) return false;
-    foreach (query("SELECT body FROM umang_documents WHERE collection_path='masters/items/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($key((json_decode($r['body'], true) ?: [])['name'] ?? '') === $name) return false;
+    if ($name === '' || strlen($name) > 200 || array_diff(array_keys($d), ['name','status','createdAt','updatedAt']) || ($d['status'] ?? '') !== 'Active' || document('masters/part-names/rows', $id) !== null) return false;
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='masters/part-names/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($key((json_decode($r['body'], true) ?: [])['name'] ?? '') === $name) return false;
     return true;
 }
 function permittedWrite(string $path): bool {
@@ -597,7 +597,7 @@ if (in_array($path, ['message_log','message_queue','message_runs'], true)) rejec
 if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
-if (!permittedWrite($path) && !($path === 'masters/items/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? [])))) reject('You do not have permission to save here. Contact the administrator.', 403);
+if (!permittedWrite($path) && !($path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? [])))) reject('You do not have permission to save here. Contact the administrator.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 // An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }
@@ -751,7 +751,8 @@ function designLines(array &$b, ?array $old): void {
             $out[] = $w; continue;
         }
         $row = 'Row ' . ($i + 1) . ': '; $n = ['k' => $w ? $k : ''];
-        $n['item_id'] = $x = trim((string)($l['item_id'] ?? '')); if ($x === '' || (($w['item_id'] ?? '') !== $x && !($items[$x] ??= document('masters/items/rows', $x) !== null))) businessError($row . 'choose an item.'); // always an item of our own list
+        $n['item_id'] = $x = trim((string)($l['item_id'] ?? '')); if ($x === '' || (($w['item_id'] ?? '') !== $x && !($items[$x] ??= document('masters/part-names/rows', $x)))) businessError($row . 'choose an item.'); // always a name of our own list: Part Names
+        $n['item'] = ($w['item_id'] ?? '') === $x ? (string)($w['item'] ?? '') : (string)($items[$x]['name'] ?? ''); if ($n['item'] === '') unset($n['item']); // the lists show it without loading the whole master
         foreach (['description', 'location'] as $f) $n[$f] = mb_substr(trim((string)($l[$f] ?? '')), 0, 500);
         foreach (['width' => 'width', 'height' => 'height', 'qty' => 'quantity'] as $f => $t) { $x = $l[$f] ?? ''; if (!is_numeric($x) || !is_finite((float)$x) || (float)$x <= 0) businessError($row . 'enter the ' . $t . '.'); $n[$f] = round((float)$x, 3); }
         $n['uom'] = (string)($l['uom'] ?? ''); if (!in_array($n['uom'], DESIGN_UNITS, true)) businessError($row . 'choose the unit: Foot, Inch, cm or Metre.');
