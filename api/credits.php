@@ -7,7 +7,7 @@
 if (!defined('UMANG_VENDOR_FINANCE')) exit;
 if ($action !== 'credit') return;
 $cmd = (string)($input['cmd'] ?? ''); $now = gmdate('Y-m-d\TH:i:s\Z'); $by = (string)($input['by'] ?? ''); $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
-$allowed = $user['allowed_views'] ?? null; $note = ['invoices.credit-notes', 'invoices.invoice-master', 'invoices.add', 'invoices.pending-tally'];
+$allowed = writeRights(); $note = ['invoices.credit-notes', 'invoices.invoice-master', 'invoices.add', 'invoices.pending-tally'];
 $need = ['return' => null, 'return_cancel' => null, 'note_save' => $note, 'note_cancel' => $note, 'post' => $note, 'unlock' => $note, 'cancel_order' => null];
 if (!array_key_exists($cmd, $need)) reject('Unknown action.');
 if (empty($user['owner']) && is_array($allowed)) { $ok = $need[$cmd] === null ? (bool)array_filter($allowed, fn($v) => str_starts_with((string)$v, 'projects.')) : (bool)array_intersect($need[$cmd], $allowed); if (!$ok) reject('You do not have permission for this.', 403); }

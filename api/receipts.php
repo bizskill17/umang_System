@@ -39,7 +39,7 @@ $cmd = (string)($input['cmd'] ?? ''); $now = gmdate('Y-m-d\TH:i:s\Z'); $by = (st
 $pay = ['add-receipt', 'receipt-master', 'client-advances', 'not-yet-paid', 'partly-paid', 'follow-up-again'];
 $need = ['save' => $pay, 'adjust' => $pay, 'undo' => $pay, 'reverse' => $pay, 'cert' => array_merge($pay, ['tds-pending']), 'uncert' => array_merge($pay, ['tds-pending']), 'refund' => $pay, 'refund_undo' => $pay, 'post' => ['pending-tally', 'add'], 'unlock' => ['pending-tally', 'add'], 'opening' => ['opening-balances'], 'opening_cancel' => ['opening-balances']][$cmd] ?? null;
 if ($need === null) reject('Unknown receipt action.');
-$allowed = $user['allowed_views'] ?? null;
+$allowed = writeRights();
 if (empty($user['owner']) && is_array($allowed) && !array_intersect(array_map(fn($x) => 'invoices.' . $x, $need), $allowed)) reject('You do not have permission to record client money.', 403);
 $fyOf = fn(string $d): string => (function (int $y) { return substr((string)$y, 2) . '/' . substr((string)($y + 1), 2); })((int)substr($d, 0, 4) - ((int)substr($d, 5, 2) >= 4 ? 0 : 1));
 $past = function (mixed $v, string $what) use ($today): string { $d = vfDate($v); if ($d > $today) vfFail($what . ' can\'t be in the future.'); return $d; };

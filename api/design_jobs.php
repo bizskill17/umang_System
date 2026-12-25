@@ -116,7 +116,7 @@ function djRatesRight(): bool { return partRight(['invoices.']) || (!partUser() 
 /* Tasks Pending Assigning: many tasks of one step are given to one machine or one vendor in one save. */
 if ($action === 'jobtasks') {
     $stage = (string)($input['stage'] ?? ''); $tasks = (array)($input['tasks'] ?? []); $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $stage), '-'));
-    $full = partRight(['projects.assign-' . $slug]); if (!$full && !partRight(['design.pending-assign'])) reject('You do not have permission to assign tasks.', 403);
+    $may = writeRights(); $full = $may === null || in_array('projects.assign-' . $slug, $may, true); if (!$full && !in_array('design.pending-assign', $may, true)) reject('You do not have permission to assign tasks.', 403);
     txBegin(); if ($stage === '' || $stage === 'Assembly') vfFail('Choose a step.'); if (!$tasks || count($tasks) > 1000) vfFail('Tick between 1 and 1000 tasks.');
     $machine = (string)($input['machine_id'] ?? ''); $vendor = $machine === '' ? (string)($input['vendor_id'] ?? '') : '';
     if ($machine !== '' && ((document('masters/machines/rows', $machine) ?? [])['job_step'] ?? '') !== $stage) vfFail('Choose a machine of this step.');

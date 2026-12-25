@@ -342,6 +342,13 @@ function permModules(): array {
 }
 /* The rights table: Add (new records) and Edit (changes). Masters follow it exactly. In the other sections a new lead or
    complaint needs Add there; any other save needs Add or Edit on a screen of that section. Before the table: as permittedWrite. */
+/* The screens on which this person may save: Add or Edit in the rights table. Before the table: every screen they can open. null = all.
+   Every route that saves something must check this list, never allowed_views, which only says what may be seen. */
+function writeRights(): ?array {
+    global $user; $v = $user['allowed_views'] ?? null; if (!empty($user['owner']) || !is_array($v)) return null;
+    $a = $user['perm_add'] ?? null; $e = $user['perm_edit'] ?? null; if (!is_array($a) && !is_array($e)) return $v;
+    return array_values(array_unique(array_merge(is_array($a) ? $a : [], is_array($e) ? $e : [])));
+}
 function permitsChange(string $path, ?array $old): bool {
     global $user; if (!empty($user['owner']) || !is_array($user['allowed_views'] ?? null)) return true;
     $add = $user['perm_add'] ?? null; $edit = $user['perm_edit'] ?? null; if (!is_array($add) && !is_array($edit)) return true;
@@ -353,6 +360,7 @@ function permitsChange(string $path, ?array $old): bool {
     if ($path === 'projects') $mods = array_merge($mods, ['leads', 'quotations']);
     if ($path === 'jobs') $mods[] = 'design';
     if (!$old && in_array($root, ['leads', 'complaints'], true)) return $in($add, [$root]);
+    if ($old && in_array($root, ['leads', 'recce', 'designs', 'quotations', 'complaints', 'dispatches', 'wastage'], true) && $path === $root) return $in($edit, $mods); // an entry that is there already needs Edit
     return $in($add, $mods) || $in($edit, $mods);
 }
 function permittedWrite(string $path): bool {

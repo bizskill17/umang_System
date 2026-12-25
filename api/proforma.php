@@ -82,7 +82,7 @@ function pfInvoiceGuard(array $new, array $old): void {
 
 if ($action !== 'proforma') return;
 $cmd = (string)($input['cmd'] ?? '');
-$allowed = $user['allowed_views'] ?? null;
+$allowed = writeRights();
 if (empty($user['owner']) && is_array($allowed) && !array_intersect(['invoices.pending-tally', 'invoices.add', 'invoices.add-proforma'], $allowed)) reject('You do not have permission to post proformas in Tally.', 403);
 $now = gmdate('Y-m-d\TH:i:s\Z'); $by = (string)($input['by'] ?? '');
 txBegin();

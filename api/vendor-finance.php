@@ -99,7 +99,7 @@ function vfRelease(string $wid,string $reason,int $release=PHP_INT_MAX): void {
     }
 }
 if($action==='workorder'&&in_array((string)($input['command']??''),['material_settings','tds_deposit'],true)){ // not tied to one vendor
-    $allowed=$user['allowed_views']??null;$now=gmdate('Y-m-d\TH:i:s\Z');
+    $allowed=writeRights();$now=gmdate('Y-m-d\TH:i:s\Z');
     if($input['command']==='material_settings'){
       if(!canManageUsers())reject('Only an admin can change the material margin.',403);txBegin();$old=document('app_settings','material',true)??[];
       $bp=function(mixed $v,string $w):int{$s=trim((string)$v);if(!preg_match('/^\d{1,3}(\.\d{1,2})?$/',$s)||(float)$s>200)vfFail('Enter the margin of '.$w.' from 0 to 200%.');return (int)round((float)$s*100);};
@@ -115,7 +115,7 @@ if($action==='workorder'&&in_array((string)($input['command']??''),['material_se
 if($action==='workorder'){
     $command=(string)($input['command']??'');$vendor=(string)($input['vendor_id']??'');$firm=(string)($input['firm_id']??'');$request=(string)($input['request_id']??'');
     if(!preg_match('/^[a-zA-Z0-9_-]{16,96}$/',$request))reject('A unique request reference is required.');
-    $allowed=$user['allowed_views']??null;$isOrder=in_array($command,['save_order','cancel_order','mark_shared','download','record_bill','accept'],true);
+    $allowed=$command==='download'?($user['allowed_views']??null):writeRights();$isOrder=in_array($command,['save_order','cancel_order','mark_shared','download','record_bill','accept'],true);
     $views=$isOrder?['outsource.pending-work-orders','outsource.work-orders','outsource.create-work-order','outsource.make-department','outsource.make-vendor','outsource.track-department','outsource.track-vendor','outsource.invoice-department','outsource.invoice-vendor','outsource.fill-rate']:['outsource.vendor-payments','outsource.advances','outsource.pending-payments','outsource.vendor-ledger','outsource.pay-vendors','outsource.material-issue','outsource.issue-material','outsource.material-with-vendors'];
     if(in_array($command,['opening','opening_cancel'],true))$views=['outsource.opening-balances'];if(in_array($command,['post_material','unlock_material'],true))$views=['invoices.pending-tally','invoices.add'];
     if(empty($user['owner'])&&is_array($allowed)&&!array_intersect($views,$allowed))reject('You do not have permission for this Work Order or payment action.',403);

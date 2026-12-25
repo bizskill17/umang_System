@@ -4,7 +4,7 @@
 if (!defined('UMANG_VENDOR_FINANCE')) exit;
 if ($action !== 'ims') return;
 if (!$user) reject('Sign in first.', 401, 'unauthenticated');
-$allowed = $user['allowed_views'] ?? null;
+$allowed = in_array((string)($input['cmd'] ?? ''), ['masters', 'status'], true) ? ($user['allowed_views'] ?? null) : writeRights();
 if (empty($user['owner']) && is_array($allowed) && !array_filter($allowed, fn($v) => is_string($v) && str_starts_with($v, 'requisition.'))) reject('You do not have access to Material Requisition.', 403);
 $imsBase = rtrim((string)($config['ims_url'] ?? 'https://ims.umangcommunications.com'), '/');
 
