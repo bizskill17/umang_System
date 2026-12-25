@@ -4708,8 +4708,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (k === "uom") return U.mact("uom").map(function (x) { return [x.name, x.name]; });
     return U.mact("gst").sort(function (a, b) { return (+a.name) - (+b.name); }).map(function (x) { return [String(x.name), x.name + "%"]; });
   }
-  function cellIn(f, i, val, opts) {
-    var id = "qi_" + f[0] + "_" + i, lab = ' aria-label="' + esc(f[1] + " for item " + (i + 1)) + '"';
+  function cellIn(f, i, val, opts, red) {
+    var id = "qi_" + f[0] + "_" + i, lab = ' aria-label="' + esc(f[1] + " for item " + (i + 1)) + '"' + (red ? ' aria-invalid="true"' : "");
     if (f[2] === "sel") {
       var h = '<select id="' + id + '" name="' + id + '"' + lab + (opts.lazy ? ' data-lazy="goods"' : "") + ' data-onchange="q-calc"><option value="">' + (f[0] === "item_id" ? "Select Particulars" : f[0] === "uom" ? "Select Unit" : "Select GST %") + "</option>";
       opts.forEach(function (o) { h += '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; });
@@ -4738,7 +4738,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   document.addEventListener("change", function (event) {
     var input = event.target;
     if (!input.matches('#qi-wrap input[type="file"]') || !input.files[0]) return;
-    var box = input.closest('.qi-photo-control'), img = box.querySelector('img');
+    var box = input.closest('.qi-photo-control'); if (!box) return; var img = box.querySelector('img'); // not the item sheet
     img.src = quotePhotoURL(input.files[0]); img.hidden = false;
     box.querySelector('.qi-photo-upload span').textContent = 'Replace Photo';
     box.querySelector('.qi-photo-name').textContent = input.files[0].name;
@@ -4764,10 +4764,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var items = v.items && v.items.length ? v.items : [{}];
     var opts = {}; ["uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
-    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools"><button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>';
+    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools">' + U.QS.button(items) + '<button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>' + U.QS.note(v);
     h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Type <span class="req">*</span></th><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
-      var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], k === "item_id" ? selOpts(k, it) : opts[k] || []) + "</td>"; };
+      var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], k === "item_id" ? selOpts(k, it) : opts[k] || [], U.QS.empty(it, k)) + "</td>"; };
       if (isCharge(it)) {
         var L = lump(it);
         h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + '<td class="qc-out">—</td>' + cell("description") +
@@ -4799,6 +4799,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var v = P.forms["quotations.add"].v; readItems(fm, v);
     var put = function (id, html) { var e = document.getElementById(id); if (e) e.innerHTML = html; };
     v.items.forEach(function (it, i) { var c = calc(it); put("qo_area_" + i, c.area === "" ? "—" : U.num(c.area)); put("qo_base_" + i, U.num(c.base)); put("qo_gst_" + i, U.num(c.gst)); put("qo_amt_" + i, "<b>" + U.num(c.amount) + "</b>"); });
+    v.items.forEach(function (it, i) { if (it._sig) IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; if (!e) return; if (U.QS.empty(it, f[0])) e.setAttribute("aria-invalid", "true"); else e.removeAttribute("aria-invalid"); }); });
+    var mb = document.getElementById("q-match"), ml = U.QS.left(v.items); if (mb) { mb.hidden = !ml; mb.querySelector("i").textContent = ml; }
     var t = totals(v.items, v.round_off);
     [["qt_sub", t.subtotal], ["qt_gst", t.gst], ["qt_total", t.total]].forEach(function (x) { put(x[0], money(x[1])); });
   });
@@ -4828,34 +4830,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       U.paint(); return hit ? "\u201c" + name + "\u201d already exists, so it was selected." : "Unit added.";
     } });
   });
-  U.act("q-download-template", function () {
-    var units = U.mact("uom").slice(0, 4).map(function (x) { return x.name; });
-    var tab = String.fromCharCode(9), nl = String.fromCharCode(10); var text = ["Particulars","Width","Height","Quantity","Unit"].join(tab) + nl + ["Example Item","","","1",(units[0] || "")].join(tab) + nl;
-    var a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type: "application/vnd.ms-excel"})); a.download = "quotation_items_template.xls"; a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); }, 1000);
-  });
-  U.act("q-upload-template", function () {
-    var input = document.getElementById("q-template-file"); if (!input) return;
-    input.value = ""; input.onchange = function () {
-      var file = input.files && input.files[0]; if (!file) return;
-      var reader = new FileReader(); reader.onload = async function () {
-        var raw = String(reader.result || ""), tab = String.fromCharCode(9), nl = String.fromCharCode(10), cr = String.fromCharCode(13); var lines = raw.replace(new RegExp(cr, "g"), "").split(nl).filter(function (x) { return x.trim(); });
-        var rows = lines.slice(1).map(function (line) { return line.split(line.indexOf(tab) >= 0 ? tab : ",").map(function (x) { return x.trim().replace(/^"|"$/g, ""); }); });
-        var allowed = U.mact("uom").map(function (x) { return x.name; }), st = P.forms["quotations.add"]; if (!st) return;
-        var added = 0, errors = [], items = st.v.items || [];
-        for (var i = 0; i < rows.length; i++) {
-          var row = rows[i], name = row[0], unit = row[4], qty = row[3];
-          if (!name) continue;
-          if (allowed.indexOf(unit) === -1) { errors.push("Row " + (i + 2) + ": invalid Unit."); continue; }
-          if (!qty || isNaN(Number(qty)) || Number(qty) <= 0) { errors.push("Row " + (i + 2) + ": invalid Quantity."); continue; }
-          var found = U.mact("part-names").filter(function (x) { return String(x.name).toLowerCase() === name.toLowerCase(); }).sort(function (a, b) { return chargeItem(a) - chargeItem(b); })[0];
-          if (!found) found = await U.add(U.m("part-names"), {name: name, status: "Active"});
-          items.push(Object.assign({item_id: found.id, width: row[1] || "", height: row[2] || "", qty: qty, uom: unit}, chargeItem(found) ? {kind: "charge", basis: "qty", width: "", height: ""} : {make: "Production"}));
-          added++;
-        }
-        st.v.items = items; U.paint(); U.flash(added + " quotation item(s) imported." + (errors.length ? " " + errors.join(" ") : ""));
-      }; reader.readAsText(file);
-    }; input.click();
-  });
+  // Download, Upload and Match Items: assets/quote-sheet.js
   U.act("q-add-row", function () { var st = P.forms["quotations.add"]; U.render(); st = P.forms["quotations.add"]; st.v.items = (st.v.items || []).concat([{}]); U.paint(); var n = st.v.items.length - 1, e = document.getElementById("qi_item_id_" + n + "-ss"); if (e) e.focus(); });
   U.act("q-del-row", function (i) { U.render(); var st = P.forms["quotations.add"]; if (st.v.items.length > 1) st.v.items.splice(+i, 1); U.paint(); });
 
@@ -4919,6 +4894,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           var it = items[i], n = "Item " + (v.items.indexOf(it) + 1);
           if (!it.item_id && !it.description) return n + ": choose an item or enter a description.";
           if (!(parseFloat(it.qty) > 0)) return n + ": enter a qty above 0.";
+          if (it._sig && !it.uom && !lump(it)) return n + ": choose a unit."; // from a sheet
           if (it.rate === "" || isNaN(parseFloat(it.rate))) return n + (lump(it) ? ": enter the amount in Rate." : ": enter a rate.");
           if (isCharge(it) && !(parseFloat(it.rate) > 0)) return n + ": the charge must be above 0.";
           if ((it.width !== "" || it.height !== "") && !(it.width !== "" && it.height !== "")) return n + ": enter both width and height, or neither.";
@@ -4933,7 +4909,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         if (was && v._rev && was.firm_id && v.firm_id !== was.firm_id) throw U.fail("The firm can’t be changed on a quotation that was already sent. Make a new quotation instead.");
         if (v.mode === "upload") v.items = [];
         for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } if (!line.photo) line.photo = (U.item(line.item_id) || {}).photo || null; }
-        var items = v.items.filter(function (it) { return it.item_id || it.description || it.qty || it.rate; }).map(function (it) { return Object.assign({}, it, calc(it)); });
+        var items = v.items.filter(function (it) { return it.item_id || it.description || it.qty || it.rate; }).map(function (it) { var o = Object.assign({}, it, calc(it)); delete o._sig; return o; });
         var nk = Math.max((was && was.line_seq) || 0, (was && was.items || []).length); items.forEach(function (it) { if (/^\d+$/.test(String(it.lk == null ? "" : it.lk))) nk = Math.max(nk, Number(it.lk) + 1); });
         items.forEach(function (it) { if (it.lk == null || it.lk === "") it.lk = String(nk++); });
         var body = Object.assign(U.pick(v, qFields(v)), U.srcFields(v), totals(items, v.round_off), { items: items, terms: v.terms || "" });
@@ -7639,7 +7615,8 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/receipts.js?v=20261224a"></script>
 <script src="assets/installation.js?v=20261224a"></script>
 <script src="assets/returns.js?v=20261224a"></script>
-<script src="assets/design-lines.js?v=20261224a"></script>
+<script src="assets/design-lines.js?v=20261225b"></script>
+<script src="assets/quote-sheet.js?v=20261225a"></script>
 <script src="assets/view-as.js?v=20261223a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">

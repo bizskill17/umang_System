@@ -48,7 +48,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const at=async(w,h)=>{await w.evaluate(h=>{location.hash='';location.hash=h;},h);await w.waitForTimeout(350);};
  const call=(w,n,b)=>w.evaluate(async([n,b])=>{try{await window.UmangServer[n](b);return 'SAVED';}catch(e){return e.msg||e.message||String(e);}},[n,b]);
  const V=await login('Only View'),keys=await V.evaluate(()=>UmangPermKeys()),left={};
- const calm=/^(u-cancel-form|cancel-form|clear|clear-f|u-clear|view|st-tile|pw-tile|ta-tile|os-tab|dk-|ldx-|ldm-|msb-tab|msb-pick|dl-template|dl-bulk|dl-add|dl-del|q-download-template|q-upload-template|q-add-row|q-del-row|q-new-item|q-new-unit|mi-add|mi-del|q-view|p-view|j-view|q-pdf)/;
+ const calm=/^(u-cancel-form|cancel-form|clear|clear-f|u-clear|view|st-tile|pw-tile|ta-tile|os-tab|dk-|ldx-|ldm-|msb-tab|msb-pick|dl-template|dl-bulk|dl-add|dl-del|q-download-template|q-upload-template|q-match|q-add-row|q-del-row|q-new-item|q-new-unit|mi-add|mi-del|q-view|p-view|j-view|q-pdf)/;
  for(const k of keys){await at(V,k.startsWith('master:')?'masters.'+k.slice(7):k);const b=await V.evaluate(()=>[...document.querySelectorAll('.content button[data-a],.content button[data-act],.content button[type=submit]')].filter(e=>e.offsetParent&&!e.disabled).map(e=>(e.getAttribute('data-a')||e.getAttribute('data-act')||'submit')));const x=[...new Set(b)].filter(n=>!calm.test(n));if(x.length)left[k]=x;}
  if(process.env.LIST)console.log(JSON.stringify(left));assert.deepEqual(left,{},'buttons that save on view-only screens');
  const rec={cmd:'save',customer_id:'c1',firm_id:'f1',amount:'100',mode:'UPI',ref:'1',date:D,by:'vw',lines:[]},req='perm-test-request-0001';
