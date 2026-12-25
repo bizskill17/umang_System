@@ -11,7 +11,7 @@ def main():
         (root/'config/database.php').write_text('<?php return json_decode('+repr(json.dumps(config))+',true);')
         with socket.socket() as sock:sock.bind(('127.0.0.1',0));port=sock.getsockname()[1]
         with open(root/'server.log','wb') as log:
-            proc=subprocess.Popen([os.environ.get('UMANG_PHP','php'),'-S',f'127.0.0.1:{port}','-t',str(web)],stdout=log,stderr=log,env=dict(os.environ,PHP_CLI_SERVER_WORKERS='4'))
+            proc=subprocess.Popen([os.environ.get('UMANG_PHP','php'),'-d','opcache.enable=0','-S',f'127.0.0.1:{port}','-t',str(web)],stdout=log,stderr=log,env=dict(os.environ,PHP_CLI_SERVER_WORKERS='4'))
             try:
                 for _ in range(100):
                     try:
