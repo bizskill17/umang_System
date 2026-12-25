@@ -139,7 +139,7 @@ jobs:
       matrix:
         tests:
           - vendors quotation_mode part_list design_flow_live datefmt design_lines design_rows_live
-          - live_fixes add_job_form work_order_ui
+          - live_fixes add_job_form work_order_ui perm_table
           - parts job_types project_sheet
           - returns receipts list_tools requisition pending_quotation employee
           - operations proforma date_time project_tiles tile_tasks

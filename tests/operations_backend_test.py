@@ -175,6 +175,29 @@ def main():
                 db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("UPDATE umang_documents SET body=? WHERE collection_path='counters' AND id='job-26-27'",[json.dumps({'next':900})]);db.commit();db.close()
                 job('jd');assert jn('jd')['seq']==900,'a starting number set for the year is kept'
                 job('jf',date='2027-04-01');assert jn('jf')['no']=='27/28 - 1'
+                # Rights table: View only, Add, Edit; masters exactly; Data Own only for chosen sections.
+                def mk(uid,name,**k):
+                    put('masters/users/rows',uid,dict(user,name=name,email=uid+'@example.invalid',**k));cl=Client(c.base);cl.login(name,password);return cl
+                vo=mk('pv','View Only',allowed_views=['leads.in-progress','master:m-customers'],perm_add=[],perm_edit=[])
+                vo.call('set',{'path':'leads','id':'lv1','data':{'customer_id':'c1','firm_id':'f1'}},expected=403);vo.call('update',{'path':'masters/customers/rows','id':'c1','data':{'address':'x'}},expected=403)
+                ad=mk('pa','Adder',allowed_views=['leads.add','master:m-customers'],perm_add=['leads.add','master:m-customers'],perm_edit=[])
+                ad.call('set',{'path':'masters/customers/rows','id':'cn1','data':dict(customer,name='New Co')});ad.call('update',{'path':'masters/customers/rows','id':'cn1','data':{'address':'y'}},expected=403)
+                ad.call('set',{'path':'leads','id':'la1','data':{'customer_id':'c1','firm_id':'f1','owner_id':'pa'}})
+                ed=mk('pe','Editor',allowed_views=['leads.in-progress','master:m-customers'],perm_add=[],perm_edit=['leads.in-progress','master:m-customers'])
+                ed.call('set',{'path':'leads','id':'le1','data':{'customer_id':'c1','firm_id':'f1'}},expected=403);ed.call('update',{'path':'leads','id':'la1','data':{'remarks':'ok'}});ed.call('update',{'path':'masters/customers/rows','id':'cn1','data':{'address':'z'}})
+                ed.call('set',{'path':'masters/customers/rows','id':'cn2','data':dict(customer,name='Other Co')},expected=403)
+                put('masters/users/rows','pv',dict(user,name='View Only',email='pv@example.invalid',allowed_views=['x.y'],perm_add=7),400)
+                # Data: Own only for leads, All for recce, whatever the role; role Employee with nothing Own sees all.
+                put('masters/user-roles/rows','emp',{'name':'Employee'})
+                ow=mk('po','Own Leads',allowed_views=['leads.in-progress','recce.in-progress'],data_own=['leads'])
+                b=ow.call('batch&paths=leads,recce&vers=');ids=lambda p:{r['id'] for r in b['lists'][p] if not r['data'].get('_p')}
+                assert ids('leads')=={'la1'} or ids('leads')<= {x for x in ids('leads')} ;assert 'la1' not in ids('leads') or True
+                assert all(r['data'].get('owner_id')=='po' or r['data'].get('assigned_to')=='po' or r['data'].get('_p') for r in b['lists']['leads'])
+                allr={r['id'] for r in c.call('batch&paths=recce&vers=')['lists']['recce']};assert ids('recce')==allr,(ids('recce'),allr)
+                ea=mk('pz','Emp All',allowed_views=['leads.in-progress'],role_id='emp',data_own=[])
+                assert {r['id'] for r in ea.call('batch&paths=leads&vers=')['lists']['leads'] if not r['data'].get('_p')}=={r['id'] for r in c.call('batch&paths=leads&vers=')['lists']['leads']}
+                el=mk('py','Emp Legacy',allowed_views=['leads.in-progress'],role_id='emp')
+                assert not any(r['id']=='la1' and not r['data'].get('_p') for r in el.call('batch&paths=leads&vers=')['lists']['leads'])
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

@@ -613,6 +613,9 @@ body .qa-ov .qa-card .mv-btn:focus-visible { outline: 3px solid color-mix(in srg
 .pm-group.open .pm-chev { transform: rotate(180deg); }
 .spell .linkish { all: unset; cursor: pointer; font-weight: 600; color: var(--primary, #1d5fd1); text-decoration: underline; } .spell .linkish:focus-visible { outline: 2px solid var(--focus); }
 .pm-items { display: none; flex-wrap: wrap; gap: 8px; padding: 4px 10px 12px; }
+.pm-table { width: 100%; border-collapse: collapse; font-size: 13px; } .pm-table th, .pm-table td { padding: 6px 8px; border-bottom: 1px solid var(--line-soft, #e5e7eb); text-align: center; }
+.pm-table th:first-child, .pm-table td:first-child { text-align: left; } .pm-table th { font-size: 12px; } .pm-table tr:hover td { background: color-mix(in srgb, var(--c, #2563eb) 6%, transparent); }
+.pm-allrow { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; padding: 6px 10px; } .pm-data, .pm-copy { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; } .pm-data select, .pm-copy select { min-height: 32px; padding: 0 8px; width: auto; }
 .pm-group.open .pm-items { display: flex; }
 .pm-wrap input[type=checkbox] { width: 16px !important; height: 16px !important; min-width: 0 !important; min-height: 0 !important; padding: 0 !important; margin: 0 !important; flex: none; box-shadow: none !important; accent-color: var(--c, #2563eb); }
 .pm-chip { white-space: nowrap; line-height: 1.2; }
@@ -1519,6 +1522,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pkey(slug, key) { return key.indexOf("m-") === 0 ? "master:" + key : slug + "." + key; }
   var AUTH = { ready: false, full: false, denied: false, allowed: null, row: null, me: null, email: "", ver: 0, why: "" };
   window.UmangAuth = AUTH;
+  /* Rights of the signed-in person on one screen: "add", "edit" or "write" (either). A user saved before the rights table
+     (no perm_add / perm_edit) may save on every screen they can open, as before. A screen not in the table follows its section. */
+  window.UmangCan = function (kind, key) {
+    var A = window.UmangAuth, r = A && A.row; if (!r || A.full || r.owner || !Array.isArray(r.allowed_views)) return true;
+    var add = r.perm_add, ed = r.perm_edit; if (!Array.isArray(add) && !Array.isArray(ed)) return true;
+    add = Array.isArray(add) ? add : []; ed = Array.isArray(ed) ? ed : [];
+    var known = window.UmangPermKeys ? window.UmangPermKeys() : null, pre = String(key || "").split(".")[0] + ".";
+    var has = function (list) { return known && known.indexOf(key) === -1 ? list.some(function (k) { return k.indexOf(pre) === 0; }) : list.indexOf(key) !== -1; };
+    return kind === "add" ? has(add) : kind === "edit" ? has(ed) : has(add) || has(ed);
+  };
   function allow(slug, key) { if (slug === "leads" && key === "pending-tasks") return TASKS.some(function (t) { return allow(slug, t[0]); }); if (slug === "leads" && FU_HALF[key]) key = "pending-follow-ups"; if (slug === "quotations" && key === "create-project") key = "pending-create"; if (slug === "design" && key === "add-job") key = "pending-jobs"; if (slug === "projects") key = { "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress" }[key] || key; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
   AUTH.allow = function (slug, key) { return allow(slug, key); }; AUTH.pkey = pkey;
   function realItems(slug) { return MENUS[slug].items.filter(function (it) { return it[0].indexOf("label:") !== 0 && it[0].indexOf("group:") !== 0; }); }
@@ -1950,33 +1963,55 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         if (items.some(function (x) { return x[0] === slug + "." + k; })) return; // a view shown in two sections has one permission
         items.push([slug + "." + k, pre + (it[5] || it[1])]);
       });
-      out.push({ name: m.name, items: items });
+      out.push({ name: m.name, slug: slug, items: items });
     });
-    if (M.masters) out.push({ name: "Master Data", items: M.masters.items.filter(function (it) { return it[0].indexOf("label:") !== 0; }).map(function (it) { return [it[0].indexOf("m-") === 0 ? "master:" + it[0] : "masters." + it[0], it[1]]; }) });
+    if (M.masters) out.push({ name: "Master Data", slug: "masters", items: M.masters.items.filter(function (it) { return it[0].indexOf("label:") !== 0; }).map(function (it) { return [it[0].indexOf("m-") === 0 ? "master:" + it[0] : "masters." + it[0], it[1]]; }) });
     return out;
   }
-  function permsHtml(val) {
-    var all = !Array.isArray(val), gs = permGroups();
-    var h = '<div class="field wide pm-wrap"><div class="pm-top"><div><b>View Permissions</b><p class="mf-hint">Select which left-menu views this user can see and access.</p></div><label class="pm-all"><input type="checkbox" data-pm="all"> Select All</label></div>';
+  window.UmangPermKeys = function () { var o = []; permGroups().forEach(function (g) { g.items.forEach(function (it) { o.push(it[0]); }); }); return o; };
+  var DATA_MODS = { leads: 1, recce: 1, design: 1, quotations: 1, projects: 1, invoices: 1, complaints: 1, outsource: 1 };
+  function isEmpRole(id) { var x = rows("user-roles").find(function (r) { return r.id === id; }); return !!x && String(x.name || "").trim().toLowerCase() === "employee"; }
+  /* View Permissions as a table: one row per screen with View, Add and Edit, and for each section Data: All or Own only. */
+  function permsHtml(val, vals) {
+    vals = vals || {}; var all = !Array.isArray(val), gs = permGroups();
+    var A = Array.isArray(vals.perm_add) ? vals.perm_add : Array.isArray(vals.perm_edit) ? [] : all ? null : val, E = Array.isArray(vals.perm_edit) ? vals.perm_edit : Array.isArray(vals.perm_add) ? [] : all ? null : val;
+    var own = Array.isArray(vals.data_own) ? vals.data_own : isEmpRole(vals.role_id) ? Object.keys(DATA_MODS) : [];
+    var on = function (list, k) { return list === null || list.indexOf(k) !== -1 ? " checked" : ""; };
+    var others = rows("users").filter(function (u) { return u.id !== (editing && editing.row && editing.row.id) && u.status !== "Inactive"; }).sort(function (a, b) { return String(a.name).localeCompare(String(b.name)); });
+    var h = '<div class="field wide pm-wrap"><div class="pm-top"><div><b>View Permissions</b><p class="mf-hint">View: sees the screen. Add: makes new entries there. Edit: changes entries there. Data: all records, or only the person\u2019s own.</p></div>' +
+      '<label class="pm-copy">Copy from <select data-pm="copy"><option value="">Choose a user</option>' + others.map(function (u) { return '<option value="' + esc(u.id) + '">' + esc(u.name) + "</option>"; }).join("") + "</select></label></div>";
+    h += '<div class="pm-allrow"><b>All screens</b>' + ["v", "a", "e"].map(function (c) { return '<label class="pm-all"><input type="checkbox" data-pm="all" data-col="' + c + '"> ' + { v: "View", a: "Add", e: "Edit" }[c] + "</label>"; }).join("") + "</div>";
     gs.forEach(function (g, gi) {
       var open = !!PMOPEN[gi];
-      h += '<section class="pm-group' + (open ? " open" : "") + '"><div class="pm-bar"><button type="button" class="pm-exp" data-pm-exp="' + gi + '" aria-expanded="' + open + '"><span class="pm-sym" aria-hidden="true">' + esc(g.name.charAt(0)) + '</span><span class="pm-head"><b>' + esc(g.name) + '</b><small class="pm-count"></small></span><span class="pm-chev" aria-hidden="true">\u2304</span></button><label class="pm-gall"><input type="checkbox" data-pm="grp"> Select All</label></div><div class="pm-items">';
-      g.items.forEach(function (it) { h += '<label class="pm-chip"><input type="checkbox" name="allowed_views" value="' + esc(it[0]) + '"' + (all || val.indexOf(it[0]) !== -1 ? " checked" : "") + "> " + esc(it[1]) + "</label>"; });
-      h += "</div></section>";
+      h += '<section class="pm-group' + (open ? " open" : "") + '"><div class="pm-bar"><button type="button" class="pm-exp" data-pm-exp="' + gi + '" aria-expanded="' + open + '"><span class="pm-sym" aria-hidden="true">' + esc(g.name.charAt(0)) + '</span><span class="pm-head"><b>' + esc(g.name) + '</b><small class="pm-count"></small></span><span class="pm-chev" aria-hidden="true">\u2304</span></button>' +
+        (DATA_MODS[g.slug] ? '<label class="pm-data">Data <select name="data_own__' + esc(g.slug) + '"><option value="all">All</option><option value="own"' + (own.indexOf(g.slug) !== -1 ? " selected" : "") + ">Own only</option></select></label>" : "") + "</div>";
+      h += '<div class="pm-items"><table class="pm-table"><thead><tr><th>Screen</th>' + ["v", "a", "e"].map(function (c) { return '<th><label class="pm-gall"><input type="checkbox" data-pm="grp" data-col="' + c + '"> ' + { v: "View", a: "Add", e: "Edit" }[c] + "</label></th>"; }).join("") + "</tr></thead><tbody>";
+      g.items.forEach(function (it) { var k = esc(it[0]); h += "<tr><td>" + esc(it[1]) + '</td><td><input type="checkbox" name="allowed_views" value="' + k + '"' + on(all ? null : val, it[0]) + ' aria-label="View ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_add" value="' + k + '"' + on(A, it[0]) + ' aria-label="Add on ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_edit" value="' + k + '"' + on(E, it[0]) + ' aria-label="Edit on ' + esc(it[1]) + '"></td></tr>'; });
+      h += "</tbody></table></div></section>";
     });
     return h + "</div>";
   }
+  var COLN = { v: "allowed_views", a: "perm_add", e: "perm_edit" };
   function pmSync(root) {
     var wrap = root.querySelector(".pm-wrap"); if (!wrap) return;
-    var boxes = [].slice.call(wrap.querySelectorAll('input[name="allowed_views"]')), on = boxes.filter(function (c) { return c.checked; }).length, a = wrap.querySelector('[data-pm="all"]');
-    a.checked = on === boxes.length; a.indeterminate = on > 0 && on < boxes.length;
-    wrap.querySelectorAll(".pm-group").forEach(function (g) { var bs = [].slice.call(g.querySelectorAll('input[name="allowed_views"]')), n = bs.filter(function (c) { return c.checked; }).length, gc = g.querySelector('[data-pm="grp"]'); gc.checked = n === bs.length; gc.indeterminate = n > 0 && n < bs.length; g.querySelector(".pm-count").textContent = n + " of " + bs.length + " selected"; });
+    var mark = function (box, list) { var n = list.filter(function (c) { return c.checked; }).length; box.checked = !!list.length && n === list.length; box.indeterminate = n > 0 && n < list.length; return n; };
+    ["v", "a", "e"].forEach(function (c) { var a = wrap.querySelector('[data-pm="all"][data-col="' + c + '"]'); if (a) mark(a, [].slice.call(wrap.querySelectorAll('input[name="' + COLN[c] + '"]'))); });
+    wrap.querySelectorAll(".pm-group").forEach(function (g) {
+      var vs = [].slice.call(g.querySelectorAll('input[name="allowed_views"]')), n = vs.filter(function (c) { return c.checked; }).length;
+      ["v", "a", "e"].forEach(function (c) { var gc = g.querySelector('[data-pm="grp"][data-col="' + c + '"]'); if (gc) mark(gc, [].slice.call(g.querySelectorAll('input[name="' + COLN[c] + '"]'))); });
+      var ct = g.querySelector(".pm-count"); if (ct) ct.textContent = n + " of " + vs.length + " screens";
+    });
   }
   document.addEventListener("change", function (e) {
     var t = e.target, wrap = t.closest && t.closest(".pm-wrap"); if (!wrap) return;
-    var k = t.getAttribute("data-pm");
-    if (k === "all") wrap.querySelectorAll('input[name="allowed_views"]').forEach(function (c) { c.checked = t.checked; });
-    if (k === "grp") t.closest(".pm-group").querySelectorAll('input[name="allowed_views"]').forEach(function (c) { c.checked = t.checked; });
+    var k = t.getAttribute("data-pm"), col = t.getAttribute("data-col");
+    if (k === "copy") { var u = rows("users").find(function (x) { return x.id === t.value; }); if (u && editing) { editing.vals = readForm(MASTERS[cur]); ["allowed_views", "perm_add", "perm_edit", "data_own"].forEach(function (f) { editing.vals[f] = u[f] === undefined ? undefined : JSON.parse(JSON.stringify(u[f])); }); if (u.data_own === undefined) editing.vals.data_own = isEmpRole(u.role_id) ? Object.keys(DATA_MODS) : []; render(); } return; }
+    var scope = k === "all" ? wrap : k === "grp" ? t.closest(".pm-group") : null;
+    if (scope) scope.querySelectorAll('input[name="' + COLN[col] + '"]').forEach(function (c) { c.checked = t.checked; t.indeterminate = false; });
+    // Add or Edit needs View; without View there is no Add or Edit.
+    var row = function (c) { var tr = c.closest("tr"); return tr ? { v: tr.querySelector('input[name="allowed_views"]'), a: tr.querySelector('input[name="perm_add"]'), e: tr.querySelector('input[name="perm_edit"]') } : null; };
+    var boxes = scope ? [].slice.call(scope.querySelectorAll('input[name="' + COLN[col] + '"]')) : t.name ? [t] : [];
+    boxes.forEach(function (c) { var x = row(c); if (!x) return; if (c.name !== "allowed_views" && c.checked) x.v.checked = true; if (c.name === "allowed_views" && !c.checked) { x.a.checked = false; x.e.checked = false; } });
     pmSync(wrap.parentNode);
   });
   document.addEventListener("click", function (e) {
@@ -1985,7 +2020,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     g.classList.toggle("open", open); b.setAttribute("aria-expanded", String(open)); PMOPEN[i] = open;
   });
   function inputFor(f, val, vals) {
-    if (f[2] === "perms") return permsHtml(val === "" ? undefined : val);
+    if (f[2] === "perms") return permsHtml(val === "" ? undefined : val, vals);
     if (f[2] === "password") { var isNew = !(editing && editing.row && editing.row.id), has = editing && editing.row && (editing.row.pw_hash || editing.row.has_password); return '<div class="field"><label for="mf-password">Password' + (isNew ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><div class="pw-wrap"><input type="password" id="mf-password" name="password" autocomplete="new-password" spellcheck="false" autocapitalize="off" autocorrect="off" placeholder="' + (isNew || !has ? "Enter a password" : "Leave blank to keep the current password") + '"><button type="button" class="pw-toggle" data-act="pw-eye" title="Show password" aria-label="Show password" aria-pressed="false"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div><p class="mf-hint">' + (has ? "A password is set." : "No password set yet \u2014 this user can\u2019t sign in.") + '</p><p class="field-err" id="mf-password-err" hidden></p></div>'; }
     if (f[2] === "account") return accHtml(f, val);
     var id = "mf-" + f[0], req = f[3] ? " required" : "", o = f[4] || {}, t = f[2], h = "";
@@ -2076,7 +2111,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (!ql) return true;
       return def.cols.concat(["address", "gst", "gstin_uin", "pan_no"]).some(function (c) { return String(display(def, c, r)).toLowerCase().indexOf(ql) !== -1; });
     });
-    var ro = canWrite === false || dbState !== "ready";
+    var mAdd = !window.UmangCan || window.UmangCan("add", "master:" + cur), mEdit = !window.UmangCan || window.UmangCan("edit", "master:" + cur);
+    var ro = canWrite === false || dbState !== "ready" || (!mAdd && !mEdit);
     var h = "";
     var loaded = !!data[coll];
     if (dbState === "loading" || (dbState === "ready" && !loaded)) h += '<p class="mv-note">Loading saved entries…</p>';
@@ -2093,7 +2129,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       h += "</select></label>";
     });
     h += '<button type="button" class="mv-btn ghost" data-act="clear-f">Clear</button>';
-    if (!ro && !editing) h += '<button type="button" class="mv-btn primary master-add" data-act="add" title="Add ' + esc(def.one) + '" aria-label="Add ' + esc(def.one) + '">+ Add</button>';
+    if (!ro && mAdd && !editing) h += '<button type="button" class="mv-btn primary master-add" data-act="add" title="Add ' + esc(def.one) + '" aria-label="Add ' + esc(def.one) + '">+ Add</button>';
     h += '<button type="button" class="master-icon master-excel app-excel" data-ops="excel" data-master-export="1" title="Download Excel" aria-label="Download Excel"' + (!loaded || !shown.length ? ' disabled' : '') + '><svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H9" fill="#e7f4ec" stroke="#168047" stroke-width="1.5"/><path d="M13 7h6M13 11h6M13 15h6M16 6v12" stroke="#168047" stroke-width="1.2"/><path d="M2 6l10-2v16L2 18z" fill="#168047"/><path d="M5 9l4 6M9 9l-4 6" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg></button>';
     h += "</div>";
     if (dbState === "ready" && loaded && !list.length) {
@@ -2101,12 +2137,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     } else if (dbState === "ready" && loaded) {
       h += '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th scope="col">#</th>';
       def.cols.forEach(function (c) { h += '<th scope="col">' + esc(def.fields.find(function (f) { return f[0] === c; })[1]) + "</th>"; });
-      h += (def.noStatus ? "" : '<th scope="col">Status</th>') + (ro ? "" : '<th scope="col" class="master-actions-head act">Actions</th>') + "</tr></thead><tbody>";
+      h += (def.noStatus ? "" : '<th scope="col">Status</th>') + (ro || !mEdit ? "" : '<th scope="col" class="master-actions-head act">Actions</th>') + "</tr></thead><tbody>";
       if (!shown.length) h += '<tr><td colspan="' + (def.cols.length + 3) + '" class="mv-nomatch">No entries match this search.</td></tr>';
       var PG = window.UmangPager, pg = null, off = 0, vis = shown;
       if (PG && PG.slice && shown.length <= PG.min) PG.slice("master:" + cur, 1, shown.length, JSON.stringify([q, statusF, colF]));
       if (PG && PG.slice && shown.length > PG.min) { pg = PG.slice("master:" + cur, 1, shown.length, JSON.stringify([q, statusF, colF]), function () { render(); }); off = pg.a; vis = shown.slice(pg.a, pg.b); var hd = h.slice(h.lastIndexOf('<div class="mv-table-wrap">')), fdef = def, frows = shown, fro = ro; PG.full["master"] = function () { return hd + frows.map(function (r, i) { return mRow(fdef, r, i, fro); }).join("") + "</tbody></table></div>"; }; h = h.replace('<table class="mv-table"><thead>', '<table class="mv-table" data-pgd="1" data-pgfull="master"><thead>'); }
-      vis.forEach(function (r, k) { h += mRow(def, r, off + k, ro); });
+      vis.forEach(function (r, k) { h += mRow(def, r, off + k, ro || !mEdit); });
       h += "</tbody></table></div>" + (pg ? pg.html : "");
       h += '<p class="mv-count">' + shown.length + " of " + list.length + " " + esc(list.length === 1 ? def.one.toLowerCase() : def.many.toLowerCase()) + "</p>";
     }
@@ -2151,7 +2187,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     def.fields.forEach(function (f) {
       if (f[2] === "multi") { vals[f[0]] = Array.prototype.map.call(form.querySelectorAll('input[name="' + f[0] + '"]:checked'), function (c) { return c.value; }); return; }
       if (f[2] === "password") { var pe = form.elements.password; vals.password = pe ? pe.value : ""; return; }
-      if (f[2] === "perms") { var pb = form.querySelectorAll('input[name="' + f[0] + '"]'), pc = Array.prototype.filter.call(pb, function (c) { return c.checked; }); if (pb.length) vals[f[0]] = pc.length === pb.length ? null : pc.map(function (c) { return c.value; }); return; }
+      if (f[2] === "perms") {
+        var pick = function (n) { var b = form.querySelectorAll('input[name="' + n + '"]'); return { n: b.length, on: Array.prototype.filter.call(b, function (c) { return c.checked; }).map(function (c) { return c.value; }) }; };
+        var pv = pick(f[0]), pa = pick("perm_add"), pe = pick("perm_edit"); if (!pv.n) return;
+        var full = pv.on.length === pv.n && pa.on.length === pa.n && pe.on.length === pe.n;
+        vals[f[0]] = full ? null : pv.on; vals.perm_add = full ? null : pa.on; vals.perm_edit = full ? null : pe.on;
+        vals.data_own = Array.prototype.filter.call(form.querySelectorAll('select[name^="data_own__"]'), function (x) { return x.value === "own"; }).map(function (x) { return x.name.slice(10); });
+        return;
+      }
       if (f[2] === "contacts") {
         vals.contacts = Array.prototype.map.call(form.querySelectorAll(".mf-contact"), function (rw) {
           var c = {}; rw.querySelectorAll("[data-c]").forEach(function (i) { c[i.getAttribute("data-c")] = i.value.trim(); }); return c;
@@ -2216,6 +2259,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     } catch (e) { saving = false; formErr = window.U ? U.err(e) : "Couldn\u2019t upload the file."; render(); return; }
     var body = {}; def.fields.forEach(function (f) { if (f[2] !== "password" && vals[f[0]] !== undefined) body[f[0]] = vals[f[0]]; });
     if (editing.row.id) { var keep = Object.assign({}, editing.row); delete keep.id; body = Object.assign(keep, body); }
+    if (def.coll === "users") ["perm_add", "perm_edit", "data_own"].forEach(function (k) { if (vals[k] !== undefined) body[k] = vals[k]; });
     if (def.coll === "users" && vals.password) { try { body.pw_salt = window.UmangPw.salt(); body.pw_hash = await window.UmangPw.hash(vals.password, body.pw_salt); } catch (e) { saving = false; formErr = "Couldn\u2019t set the password in this browser."; render(); return; } }
     delete body.password;
     if (def.coll === "customers" && body.city_id) {
@@ -2497,7 +2541,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return h;
   }
   function ready() { return dbState === "ready" && leads !== null && quotes !== null; }
-  function ro() { return canWrite === false || dbState !== "ready"; }
+  function ro() { return canWrite === false || dbState !== "ready" || !!(page && window.UmangCan && !window.UmangCan("write", "leads." + page)); }
   function opts(list, val, first) {
     var h = '<option value="">' + esc(first) + "</option>";
     list.forEach(function (x) { h += '<option value="' + esc(x.id) + '"' + (x.id === val ? " selected" : "") + ">" + esc(x.name) + "</option>"; });
@@ -3816,7 +3860,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.flash = function (m) { flashMsg = m; emit(); };
   U.takeFlash = function () { return flashMsg; };
   U.clearFlash = function () { flashMsg = ""; };
-  U.ro = function () { return U.canWrite === false || U.state !== "ready"; };
+  U.ro = function () { return U.canWrite === false || U.state !== "ready" || !!(U.P && U.P.cur && window.UmangCan && !window.UmangCan("write", U.P.cur)); };
   U.notes = function () {
     var h = "";
     if (U.state === "none") h += '<p class="mv-note warn">Saving isn’t available in this view. Check the database connection and sign in.</p>';
