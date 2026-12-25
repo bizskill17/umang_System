@@ -175,6 +175,12 @@ def main():
                 db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("UPDATE umang_documents SET body=? WHERE collection_path='counters' AND id='job-26-27'",[json.dumps({'next':900})]);db.commit();db.close()
                 job('jd');assert jn('jd')['seq']==900,'a starting number set for the year is kept'
                 job('jf',date='2027-04-01');assert jn('jf')['no']=='27/28 - 1'
+                # DC numbers the same way; the highest number of the year, typed by hand before, is followed.
+                dn=lambda i:c.call('get&path=dispatches&id='+i)['data'];dc=lambda i,status=200,**k:put('dispatches',i,dict({'project_id':'pj','date':'2026-12-25','items':[]},**k),status)
+                dc('dq0',no='26/27 - 456',seq=456,fy='26-27');dc('dq1');assert (dn('dq1')['no'],dn('dq1')['seq'],dn('dq1')['fy'])==('26/27 - 457',457,'26-27')
+                dc('dqx',no='26/27 - 457',status=400);th=[threading.Thread(target=lambda x=x,i=i:x.call('set',{'path':'dispatches','id':'dt%d'%i,'data':{'project_id':'pj','date':'2026-12-25','items':[]}})) for i,x in enumerate(cs)];[t.start() for t in th];[t.join() for t in th]
+                assert sorted(dn('dt%d'%i)['seq'] for i in range(4))==[458,459,460,461];update('dispatches','dq1',{'remarks':'x'});assert dn('dq1')['no']=='26/27 - 457'
+                dc('dq2',date='2027-04-01');assert dn('dq2')['no']=='27/28 - 1'
                 # Rights table: View only, Add, Edit; masters exactly; Data Own only for chosen sections.
                 def mk(uid,name,**k):
                     put('masters/users/rows',uid,dict(user,name=name,email=uid+'@example.invalid',**k));cl=Client(c.base);cl.login(name,password);return cl
