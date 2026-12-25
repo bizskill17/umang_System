@@ -238,6 +238,11 @@ function changeTargets(string $verb, string $sql, array $args): array {
 }
 function logChange(string $path, string $id): void {
     db()->prepare('INSERT INTO umang_changes(path,id) VALUES(?,?)')->execute([substr($path, 0, 191), substr($id, 0, 96)]);
+    if (!empty($GLOBALS['viewAdmin']) && !in_array($path, ['counters', '_migrations'], true)) viewAsNote($path, $id);
+}
+function viewAsNote(string $path, string $id): void { // which Admin saved this in the name of another person
+    global $viewAdmin, $viewAs;
+    db()->prepare('INSERT INTO umang_view_as(at,admin_id,admin_name,person_id,path,id) VALUES(?,?,?,?,?,?)')->execute([gmdate('Y-m-d\TH:i:s\Z'), $viewAdmin['id'], mb_substr($viewAdmin['name'], 0, 190), $viewAs, substr($path, 0, 191), substr($id, 0, 96)]);
 }
 /* The token a device keeps for a list: who it was shaped for, and the change-log position it is up to date with. */
 function changeShape(): string { return canManageUsers() ? 'm' : 'v'; }
@@ -259,13 +264,18 @@ function actor(): ?array {
     return array_merge(safeUser($body), ['id' => $u['id'], 'owner' => false]);
 }
 $user = actor();
-// "View as": an Admin sees the app as another person. The browser tab names the person with every request. Only for looking: nothing can be saved.
-$mayViewAs = $user && canManageUsers(); $viewAs = (string)($_SERVER['HTTP_X_VIEW_AS'] ?? '');
+// "View as": an Admin sees the app as another person. The browser tab names the person with every request. What is saved is saved in the name of that person,
+// with that person's rights (owner, 25/12/2026); umang_view_as keeps which Admin did it. Users, roles and the migration can't be changed there.
+$mayViewAs = $user && canManageUsers(); $viewAs = (string)($_SERVER['HTTP_X_VIEW_AS'] ?? ''); $viewAdmin = null;
 if ($viewAs !== '' && $user && !in_array($action, ['login', 'logout'], true)) {
     $seen = $mayViewAs && preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $viewAs) ? document('masters/users/rows', $viewAs) : null;
     if ($seen && ($seen['status'] ?? '') !== 'Inactive') {
+        if ($method === 'POST') {
+            db()->exec('CREATE TABLE IF NOT EXISTS umang_view_as (at VARCHAR(40) NOT NULL, admin_id VARCHAR(96) NOT NULL, admin_name VARCHAR(191) NOT NULL, person_id VARCHAR(96) NOT NULL, path VARCHAR(191) NOT NULL, id VARCHAR(96) NOT NULL)');
+            $viewAdmin = ['id' => (string)$user['id'], 'name' => (string)($user['name'] ?? '')];
+        }
         $user = array_merge(safeUser($seen), ['id' => $viewAs, 'owner' => false, 'viewing' => true]);
-        if ($method === 'POST' && !($action === 'ims' && ($input['cmd'] ?? '') === 'masters')) reject('You are viewing as ' . ($seen['name'] ?? 'another person') . '. Nothing can be saved. Go back to your own view to make a change.', 403, 'view_only');
+        if ($method === 'POST' && $action === 'migrate') reject('This can be done only in your own view.', 403, 'view_only');
     } elseif ($action !== 'session') reject('This view has ended. Reload the page.', 409, 'view_ended');
 }
 if ($action === 'session') reply(['user' => $user, 'csrf' => $_SESSION['csrf'], 'can_view_as' => $mayViewAs]);
@@ -439,7 +449,7 @@ if ($action === 'upload') {
     $id = bin2hex(random_bytes(16));
     if (!move_uploaded_file($file['tmp_name'], $privateStorage . '/' . $id)) throw new RuntimeException('upload');
     chmod($privateStorage . '/' . $id, 0600);
-    try { query('INSERT INTO umang_files(id,name,mime,size,owner_id) VALUES(?,?,?,?,?)', [$id, mbSafeName((string)$file['name']), $mime, $size, $user['id']]); }
+    try { query('INSERT INTO umang_files(id,name,mime,size,owner_id) VALUES(?,?,?,?,?)', [$id, mbSafeName((string)$file['name']), $mime, $size, $user['id']]); if ($viewAdmin) viewAsNote('umang_files', $id); }
     catch (Throwable $e) { unlink($privateStorage . '/' . $id); throw $e; }
     reply(['id' => $id, 'contentType' => $mime]);
 }
@@ -679,6 +689,7 @@ if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 $designerItem = $path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? []));
 $recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? [])) || sideWrite($path, $id, $action, (array)($input['data'] ?? []));
+if (!empty($user['viewing']) && in_array($path, ['masters/users/rows', 'masters/user-roles/rows'], true)) reject('Users, passwords and rights can be changed only in your own view.', 403, 'view_only');
 if (!permittedWrite($path) && !$designerItem && !$recceWork) reject('You do not have permission to save here. Contact the administrator.', 403);
 if ($action !== 'acquire' && !$designerItem && !$recceWork && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
 // An entry of Recce Worked also changes its recce. Both or none: without the right on the recce the entry is refused too, so none is left behind.

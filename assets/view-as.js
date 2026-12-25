@@ -1,4 +1,4 @@
-/* "View as": an Admin sees the app as another person, with that person's View Permissions and records. Only for looking: the server refuses every save.
+/* "View as": an Admin sees the app as another person, with that person's View Permissions and records. What is saved there is saved in the name of that person, with that person's rights.
    It belongs to this browser tab only (see hostinger.js) and ends with "Back to my view", signing out or closing the tab. */
 (function () {
   'use strict';
@@ -9,7 +9,7 @@
     if (!on) { if (b) b.remove(); return; }
     if (b) return;
     b = document.createElement('div'); b.id = 'va-bar'; b.setAttribute('role', 'status');
-    b.innerHTML = '<span>You are viewing as <b>' + esc(S.user.name) + '</b>. Only for looking, nothing can be saved.</span><button type="button" class="mv-btn sm">Back to my view</button>';
+    b.innerHTML = '<span>You are viewing as <b>' + esc(S.user.name) + '</b>. What you save is saved in this person’s name.</span><button type="button" class="mv-btn sm">Back to my view</button>';
     b.querySelector('button').addEventListener('click', function () { S.viewAs(''); });
     document.body.insertBefore(b, document.body.firstChild);
   }
