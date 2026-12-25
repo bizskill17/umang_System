@@ -349,6 +349,29 @@ function writeRights(): ?array {
     $a = $user['perm_add'] ?? null; $e = $user['perm_edit'] ?? null; if (!is_array($a) && !is_array($e)) return $v;
     return array_values(array_unique(array_merge(is_array($a) ? $a : [], is_array($e) ? $e : [])));
 }
+/* What the screens let a person enter must also be saved (owner, 25/12/2026). The app shows the buttons of a screen when the person has Add or Edit there,
+   so the server takes the same rights. seesAndWrites: the right on one of these screens, or the view of one of them together with a right to save in these sections,
+   because their buttons also stand on other screens. A person with View only never saves. */
+function seesAndWrites(array $need, array $secs): bool {
+    global $user; $w = writeRights(); if ($w === null || array_intersect($need, $w)) return true;
+    if (!array_intersect($need, (array)($user['allowed_views'] ?? []))) return false;
+    foreach ($w as $k) foreach ($secs as $s) if (str_starts_with((string)$k, $s . '.')) return true; return false;
+}
+/* The forms that only make a new entry. Add on any other screen of a section, such as Pending Assignee, is the right to do the work of that screen. */
+const NEW_FORMS = ['leads.add','recce.add','design.add','quotations.add','complaints.add','projects.add','projects.add-job','projects.add-delivery','projects.wastage-form'];
+/* Saves that a screen of one section makes in another section. */
+function sideWrite(string $path, string $id, string $action, array $d): bool {
+    $w = writeRights(); if ($w === null || !in_array($action, ['set','update'], true)) return false;
+    $sec = function (string ...$m) use ($w): bool { foreach ($w as $k) foreach ($m as $x) if (str_starts_with((string)$k, $x . '.')) return true; return false; };
+    $old = document($path, $id);
+    // Assign Work in the follow-up of a lead gives a recce or a design of that lead.
+    if (in_array($path, ['recce','designs'], true)) return $action === 'set' && !$old && !empty($d['source_locked']) && !empty($d['lead_id']) && empty($d['project_id']) && $sec('leads') && (!partUser() || (partFind('leads', (string)$d['lead_id'])['_p'] ?? (partFind('leads', (string)$d['lead_id']) ? 0 : 9)) < 3);
+    // The follow-up of a quotation is also written on its lead.
+    if (preg_match('#^leads/([a-zA-Z0-9_-]{1,96})/followups$#', $path, $m)) { $q = document('quotations', (string)($d['quotation_id'] ?? '-')); return $action === 'set' && !$old && $q && ($q['lead_id'] ?? '') === $m[1] && $sec('quotations'); }
+    if ($path === 'leads') return $action === 'update' && $old && isset($d['last_fu']) && !array_diff(array_keys($d), ['last_fu','status','completed_at','cancel_reason','cancel_reason_id','canceled_at','canceled_time','canceled_by','first_contact_at','first_contact_by','updatedAt'])
+        && $sec('quotations') && (bool)query("SELECT 1 FROM umang_documents WHERE collection_path='quotations' AND body LIKE ? LIMIT 1", ['%"lead_id":"' . $id . '"%'])->fetchColumn();
+    return false;
+}
 function permitsChange(string $path, ?array $old): bool {
     global $user; if (!empty($user['owner']) || !is_array($user['allowed_views'] ?? null)) return true;
     $add = $user['perm_add'] ?? null; $edit = $user['perm_edit'] ?? null; if (!is_array($add) && !is_array($edit)) return true;
@@ -359,8 +382,8 @@ function permitsChange(string $path, ?array $old): bool {
     $root = explode('/', $path)[0]; $mods = permModules()[$root] ?? [];
     if ($path === 'projects') $mods = array_merge($mods, ['leads', 'quotations']);
     if ($path === 'jobs') $mods[] = 'design';
-    if (!$old && in_array($root, ['leads', 'complaints'], true)) return $in($add, [$root]);
-    if ($old && in_array($root, ['leads', 'recce', 'designs', 'quotations', 'complaints', 'dispatches', 'wastage'], true) && $path === $root) return $in($edit, $mods); // an entry that is there already needs Edit
+    if (!$old && $path === $root && in_array($root, ['leads', 'complaints'], true)) return $in($add, [$root]);
+    if ($old && in_array($root, ['leads', 'recce', 'designs', 'quotations', 'complaints', 'dispatches', 'wastage'], true) && $path === $root) return $in($edit, $mods) || $in(array_diff($add, NEW_FORMS), $mods); // an entry that is there already: Edit, or Add on a screen where work is done
     return $in($add, $mods) || $in($edit, $mods);
 }
 /* The person a recce is given to (Assigned To, or Recce Follower & PPT Maker) always may update it and upload its document, without Add or Edit
@@ -403,7 +426,8 @@ if ($action === 'upload') {
     if (!$_POST && !$_FILES && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) reject('This file is too large. Files can be up to 20 MB.', 413, 'too_large'); // above the limit of the hosting PHP drops everything that was sent
     $view = (string)($_POST['view'] ?? '');
     $allowed = $user['allowed_views'] ?? null;
-    if (empty($user['owner']) && ($view === '' || ($allowed !== null && !in_array($view, $allowed, true)))) reject('You do not have permission to upload here.', 403);
+    $sec = explode('.', $view)[0]; $may = writeRights(); // a form can also be opened from another screen of the section, for example Edit in Designs In Progress
+    if (empty($user['owner']) && ($view === '' || ($allowed !== null && !in_array($view, $allowed, true) && !($may === null || array_filter($may, fn($k) => explode('.', (string)$k)[0] === $sec || str_starts_with((string)$k, 'leads.') && in_array($sec, ['recce','design','quotations'], true) || str_starts_with((string)$k, 'projects.') && in_array($sec, ['recce','design','quotations','requisition'], true)))))) reject('You do not have permission to upload here.', 403);
     $file = $_FILES['file'] ?? null;
     if (!$file || $file['error'] !== UPLOAD_ERR_OK) reject('Upload failed. Check the hosting upload limit.', 400, 'upload_failed');
     $size = filesize($file['tmp_name']);
@@ -654,7 +678,7 @@ if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vend
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 $designerItem = $path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? []));
-$recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? []));
+$recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? [])) || sideWrite($path, $id, $action, (array)($input['data'] ?? []));
 if (!permittedWrite($path) && !$designerItem && !$recceWork) reject('You do not have permission to save here. Contact the administrator.', 403);
 if ($action !== 'acquire' && !$designerItem && !$recceWork && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
 // An entry of Recce Worked also changes its recce. Both or none: without the right on the recce the entry is refused too, so none is left behind.
