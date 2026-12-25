@@ -41,12 +41,24 @@ function partScope(): array {
     $own = ['leads'=>['assigned_to','owner_id','entered_by'], 'recce'=>['assigned_to','ppt_by'], 'designs'=>['designer'], 'quotations'=>['assigned_to','made_by','sales_person'], 'projects'=>['owner','controller'], 'job_assign'=>['assignee'], 'installations'=>['assignee'], 'complaints'=>['assigned_to']];
     foreach ($own as $p => $keys) foreach ($D[$p] as $id => $b) foreach ($keys as $k) if (($b[$k] ?? '') === $me) { $set($p, (string)$id, 0); break; }
     foreach ($D['leads'] as $id => $b) if (empty($b['entered_by']) && ($b['rec_by'] ?? '') === $me) $set('leads', (string)$id, 0);
-    // Sections set to Data: All count as their own in full.
-    foreach (partOpen() as $mod) foreach (PART_MODULES[$mod] as $p) foreach ($D[$p] ?? [] as $id => $b) $set($p, (string)$id, 0);
     // 2. What belongs to their own leads and projects
     foreach ($D['projects'] as $id => $b) { if ($at('leads', $b['lead_id'] ?? '', 0)) $set('projects', (string)$id, 1); if ($at('projects', (string)$id, 0) && !empty($b['quotation_id'])) $set('quotations', (string)$b['quotation_id'], 1); }
     // Recce and design of their own lead or project are their own too: they show in the Recce and Design pages (owner's rule, 24/12/2026).
     foreach (['quotations','recce','designs','complaints'] as $p) foreach ($D[$p] as $id => $b) if ($at('leads', $b['lead_id'] ?? '', 0) || $at('projects', $b['project_id'] ?? '', 0)) $set($p, (string)$id, in_array($p, ['recce','designs'], true) ? 0 : 1);
+    /* One file (owner's rule, 25/12/2026): a lead and its project belong together. Lead owner and lead assigned person have the lead with every project made from it;
+       project owner and controller have the project with the lead it came from. All of the file is their own, in every list and count. A person given one task in it has that task only. */
+    $leadMine = $leadOf = $projMine = [];
+    foreach ($D['leads'] as $id => $b) if (($b['owner_id'] ?? '') === $me || ($b['assigned_to'] ?? '') === $me) $leadMine[$id] = 1;
+    foreach ($D['projects'] as $id => $b) {
+        $l = (string)($b['lead_id'] ?? ''); $own = ($b['owner'] ?? '') === $me || ($b['controller'] ?? '') === $me;
+        if ($own || isset($leadMine[$l])) $projMine[$id] = 1; if ($own && $l !== '') $leadOf[$l] = 1;
+    }
+    foreach ($leadMine + $leadOf as $id => $x) $set('leads', (string)$id, 0);
+    foreach ($projMine as $id => $x) { $set('projects', (string)$id, 0); if (!empty($D['projects'][$id]['quotation_id'])) $set('quotations', (string)$D['projects'][$id]['quotation_id'], 0); }
+    foreach (['recce','designs','quotations','complaints'] as $p) foreach ($D[$p] as $id => $b) {
+        $pid = (string)($b['project_id'] ?? ''); $l = (string)($b['lead_id'] ?? '');
+        if ($pid !== '' ? isset($projMine[$pid]) : isset($leadMine[$l]) || isset($leadOf[$l])) $set($p, (string)$id, 0);
+    }
     // A designer opens the recce PPT of the same lead or project.
     $forL = $forP = []; foreach ($D['designs'] as $id => $b) if ($at('designs', (string)$id, 0)) { if (!empty($b['project_id'])) $forP[$b['project_id']] = 1; elseif (!empty($b['lead_id'])) $forL[$b['lead_id']] = 1; }
     foreach ($D['recce'] as $id => $b) if (!empty($b['ppt']) && (!empty($b['project_id']) ? isset($forP[$b['project_id']]) : isset($forL[$b['lead_id'] ?? '']))) $set('recce', (string)$id, 1);
@@ -84,6 +96,8 @@ function partScope(): array {
     if (partRight(['design.pending-assign'])) foreach ($D['jobs'] as $id => $b) if (($b['designer'] ?? '') === $me && !in_array($b['status'] ?? '', ['Canceled'], true)) { $set('jobs', (string)$id, 1); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
     // 5. Updates and follow-ups go with their record
     foreach (['quote_followups'=>['quotation_id','quotations'],'recce_updates'=>['recce_id','recce'],'design_updates'=>['design_id','designs'],'complaint_updates'=>['complaint_id','complaints']] as $p => [$k, $parent]) foreach ($D[$p] as $id => $b) if (isset($L[$parent][$b[$k] ?? ''])) $set($p, (string)$id, $L[$parent][$b[$k]]);
+    // Sections set to Data: All are shown in full. Last of all, so that they never make the records of another section "their own".
+    foreach (partOpen() as $mod) foreach (PART_MODULES[$mod] as $p) foreach ($D[$p] ?? [] as $id => $b) $set($p, (string)$id, 0);
     // 6. Names only: what the records above point to
     $out = array_fill_keys(PART_PATHS, []); $todo = [];
     foreach ($L as $p => $ids) foreach ($ids as $id => $level) { $b = $D[$p][$id]; $todo[] = $b; if ($level) $b['_p'] = $level; $out[$p][$id] = $b; }

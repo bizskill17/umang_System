@@ -198,6 +198,28 @@ def main():
                 assert {r['id'] for r in ea.call('batch&paths=leads&vers=')['lists']['leads'] if not r['data'].get('_p')}=={r['id'] for r in c.call('batch&paths=leads&vers=')['lists']['leads']}
                 el=mk('py','Emp Legacy',allowed_views=['leads.in-progress'],role_id='emp')
                 assert not any(r['id']=='la1' and not r['data'].get('_p') for r in el.call('batch&paths=leads&vers=')['lists']['leads'])
+                # A lead and its project are one file: lead owner, lead assigned person, project owner and project controller see all of it; a person with one task sees that task.
+                screens=['leads.in-progress','recce.in-progress','design.in-progress','quotations.master','projects.in-progress','complaints.all']
+                everything=['leads','recce','design','quotations','projects','invoices','complaints','outsource']
+                P={n:mk('f'+n,'File '+n,allowed_views=screens,data_own=everything) for n in ['lowner','lassign','powner','pctrl','recce','other']}
+                put('leads','fl',{'lead_no':'F5','customer_id':'c1','firm_id':'f1','owner_id':'flowner','assigned_to':'flassign'});put('leads/fl/followups','ff1',{'status':'Follow Up Again','remarks':'call'})
+                put('leads','fz',{'lead_no':'Z','customer_id':'c1','firm_id':'f1','owner_id':'zz'})
+                put('projects','fp',{'status':'In Progress','customer_id':'c1','lead_id':'fl','owner':'fpowner','controller':'fpctrl'});put('projects','fp2',{'status':'In Progress','customer_id':'c1','lead_id':'fl','owner':'zz','controller':'zz'});put('projects','fpz',{'status':'In Progress','customer_id':'c1','lead_id':'fz','owner':'zz'})
+                put('recce','frl',{'units':1,'lead_id':'fl','assigned_to':'frecce'});put('recce','frp',{'units':1,'lead_id':'fl','project_id':'fp','assigned_to':'zz'});put('recce','frz',{'units':1,'lead_id':'fz','assigned_to':'zz'})
+                put('designs','fdl',{'count':1,'lead_id':'fl','designer':'zz'});put('quotations','fq',{'status':'Pending Checking','customer_id':'c1','lead_id':'fl','made_by':'zz','sales_person':'zz'});put('quotations','fqz',{'status':'Approved','customer_id':'c1','lead_id':'fz','made_by':'zz'})
+                put('complaints','fc',{'project_id':'fp','status':'Open','assigned_to':'zz'});put('jobs','fj',{'rework':{'ref':'t'},'project_id':'fp','date':'2026-12-24','items':[]});put('job_assign','fa',{'job_id':'fj','stage':'Printing','assignee':'zz'})
+                allp='leads,recce,designs,quotations,projects,jobs,job_assign,complaints'
+                def shown(cl,top=1):
+                    r=cl.call('batch&paths='+allp+'&vers=')['lists'];return {p:sorted(x['id'] for x in r[p] if x['data'].get('_p',0)<=(0 if p in ('leads','recce','designs','quotations','projects','complaints') else top) and x['id'].startswith('f')) for p in allp.split(',')}
+                full={'leads':['fl'],'recce':['frl','frp'],'designs':['fdl'],'quotations':['fq'],'projects':['fp'],'jobs':['fj'],'job_assign':['fa'],'complaints':['fc']}
+                for n in ['powner','pctrl']:v=shown(P[n]);assert v==full,(n,v)
+                for n in ['lowner','lassign']:v=shown(P[n]);assert v==dict(full,projects=['fp','fp2']),(n,v)
+                v=shown(P['recce']);assert v==dict({k:[] for k in full},recce=['frl']),v
+                v=shown(P['other']);assert v=={k:[] for k in full},v
+                assert P['pctrl'].call('list&path=leads/fl/followups')['docs'] and not P['recce'].call('list&path=leads/fl/followups')['docs']
+                # Data: All in one section does not open the sections set to Own only.
+                mixed=mk('fmix','File mixed',allowed_views=screens,data_own=['recce','quotations','complaints']);v=shown(mixed)
+                assert v['leads']==['fl','fz'] and v['projects']==['fp','fp2','fpz'] and v['recce']==[] and v['quotations']==[] and v['complaints']==[],v
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

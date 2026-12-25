@@ -54,7 +54,8 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  await see('recce.in-progress',['26-27/12','my site','vendor site','under my lead'],['SECRET']);assert.equal(await count('recce.in-progress'),'3');await shot('emp-recce');
  await see('design.in-progress',['26-27/13','my design'],['SECRET']);assert.equal(await count('design.in-progress'),'1');
  await see('quotations.prepare',['26-27/12'],['26-27/13']);assert.equal(await count('quotations.prepare'),'1');await shot('emp-prepare');
- await see('quotations.master',['UM-3'],['UM-2','UM-4','UM-5']);
+ // UM-4 is the quotation of their own project (they are its controller): one file.
+ await see('quotations.master',['UM-3','UM-4'],['UM-2','UM-5','UM-6']);
  await see('projects.master',['26-27/P1'],['26-27/P2','26-27/P3']);await see('projects.in-progress',['26-27/P1'],['26-27/P2']);await see('projects.pending-quotation',[],['26-27/P']);
  await see('projects.jobs-master',['26/27 - 1'],['26/27 - 2','26/27 - 3']);
  {const t=await see('projects.printing-master',['26/27 - 2','26/27 - 1'],['26/27 - 3']);assert.equal((t.match(/26\/27 - 2/g)||[]).length,1,'the other person\'s part of the same job is not listed');}
