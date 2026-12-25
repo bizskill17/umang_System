@@ -117,7 +117,9 @@ function djRatesRight(): bool { return partRight(['invoices.']) || (!partUser() 
 /* Who may give the work of a job to a vendor (owner, 25/12/2026): Admin, the Project Owner and Project Controller of that project, and a person with the tick "Assign Outsource".
    Everyone else gives it in house, or marks it Required Outsource: need_outsource of the job, "<lid>|<step>" => quantity, target, remarks, by, at. */
 const OS_RIGHT = 'right:assign-outsource';
-function osRight(): bool { global $user; $v = $user['allowed_views'] ?? null; return !empty($user['owner']) || !is_array($v) || in_array(OS_RIGHT, $v, true) || canManageUsers(); }
+// The tick is its own field of the user. All screens ticked does not give it (owner, 25/12/2026).
+function osTick(): bool { global $user; return ($user['assign_outsource'] ?? null) === true || in_array(OS_RIGHT, (array)($user['allowed_views'] ?? []), true) && !isset($user['assign_outsource']); }
+function osRight(): bool { global $user; return !empty($user['owner']) || osTick() || canManageUsers(); }
 function osOwn(string $pid): bool { global $user; $p = $pid !== '' ? document('projects', $pid) : null; $me = (string)($user['id'] ?? ''); return $p && $me !== '' && (($p['owner'] ?? '') === $me || ($p['controller'] ?? '') === $me); }
 function osMay(string $pid): bool { return osRight() || osOwn($pid); }
 const OS_NO = 'You may give this work in house only. For a vendor, tick Required Outsource; the Admin, Project Owner or Project Controller then assigns it.';
@@ -153,7 +155,7 @@ if ($action === 'jobtasks') {
         if (!$j || in_array($j['status'] ?? '', ['Canceled', 'Completed'], true)) vfFail('A job in this list is closed. Refresh the page.');
         $osm = osMay($pid); $mine = ($j['designer'] ?? '') === $me;
         $ok = $may === null || in_array('projects.assign-' . $slug($stage), $may, true) || osOwn($pid) || (in_array('design.pending-assign', $may, true) && ($mine || !partUser() || empty((partFind('jobs', $jid) ?? ['_p' => 9])['_p']))) || ($need && $osm && ($back || !empty($t['need'])));
-        if (!$ok) { if (!in_array('design.pending-assign', $may, true) && !in_array(OS_RIGHT, (array)($user['allowed_views'] ?? []), true)) { txRollback(); reject('You do not have permission to assign tasks.', 403); } vfFail('Job ' . ($j['no'] ?? '') . ' is not yours to assign.'); }
+        if (!$ok) { if (!in_array('design.pending-assign', $may, true) && !osTick()) { txRollback(); reject('You do not have permission to assign tasks.', 403); } vfFail('Job ' . ($j['no'] ?? '') . ' is not yours to assign.'); }
         if ($vendor !== '' && !$osm) vfFail(OS_NO);
         if ($back) { if (!$need) vfFail('A task is not waiting for outsource any more. Refresh the page.'); osSet($J[$jid], $k, 0); continue; }
         $u = osUnit($j, $lid); if (!$u || !in_array($stage, (array)($u['steps'] ?? []), true)) vfFail('A task is not there any more. Refresh the page.');

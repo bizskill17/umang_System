@@ -2009,7 +2009,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       h += '<section class="pm-group' + (open ? " open" : "") + '"><div class="pm-bar"><button type="button" class="pm-exp" data-pm-exp="' + gi + '" aria-expanded="' + open + '"><span class="pm-sym" aria-hidden="true">' + esc(g.name.charAt(0)) + '</span><span class="pm-head"><b>' + esc(g.name) + '</b><small class="pm-count"></small></span><span class="pm-chev" aria-hidden="true">\u2304</span></button>' +
         (DATA_MODS[g.slug] ? '<label class="pm-data">Data <select name="data_own__' + esc(g.slug) + '"><option value="all">All</option><option value="own"' + (own.indexOf(g.slug) !== -1 ? " selected" : "") + ">Own only</option></select></label>" : "") + "</div>";
       h += '<div class="pm-items"><table class="pm-table"><thead><tr><th>Screen</th>' + ["v", "a", "e"].map(function (c) { return '<th><label class="pm-gall"><input type="checkbox" data-pm="grp" data-col="' + c + '"> ' + { v: "View", a: "Add", e: "Edit" }[c] + "</label></th>"; }).join("") + "</tr></thead><tbody>";
-      g.items.forEach(function (it) { var k = esc(it[0]); h += "<tr><td>" + esc(it[1]) + '</td><td><input type="checkbox" name="allowed_views" value="' + k + '"' + on(all ? null : val, it[0]) + ' aria-label="' + (it[2] ? "" : "View ") + esc(it[1]) + '"></td>' + (it[2] ? "<td></td><td></td></tr>" : '<td><input type="checkbox" name="perm_add" value="' + k + '"' + on(A, it[0]) + ' aria-label="Add on ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_edit" value="' + k + '"' + on(E, it[0]) + ' aria-label="Edit on ' + esc(it[1]) + '"></td></tr>'); });
+      g.items.forEach(function (it) { var k = esc(it[0]); if (it[2]) { h += "<tr><td>" + esc(it[1]) + '</td><td><input type="checkbox" name="assign_outsource" value="1"' + (vals.assign_outsource === true || vals.assign_outsource == null && !all && val.indexOf(it[0]) !== -1 ? " checked" : "") + ' aria-label="' + esc(it[1]) + '"></td><td></td><td></td></tr>'; return; } h += "<tr><td>" + esc(it[1]) + '</td><td><input type="checkbox" name="allowed_views" value="' + k + '"' + on(all ? null : val, it[0]) + ' aria-label="View ' + esc(it[1]) + '"></td>' + ('<td><input type="checkbox" name="perm_add" value="' + k + '"' + on(A, it[0]) + ' aria-label="Add on ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_edit" value="' + k + '"' + on(E, it[0]) + ' aria-label="Edit on ' + esc(it[1]) + '"></td></tr>'); });
       h += "</tbody></table></div></section>";
     });
     return h + "</div>";
@@ -2028,13 +2028,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   document.addEventListener("change", function (e) {
     var t = e.target, wrap = t.closest && t.closest(".pm-wrap"); if (!wrap) return;
     var k = t.getAttribute("data-pm"), col = t.getAttribute("data-col");
-    if (k === "copy") { var u = rows("users").find(function (x) { return x.id === t.value; }); if (u && editing) { editing.vals = readForm(MASTERS[cur]); ["allowed_views", "perm_add", "perm_edit", "data_own"].forEach(function (f) { editing.vals[f] = u[f] === undefined ? undefined : JSON.parse(JSON.stringify(u[f])); }); if (u.data_own === undefined) editing.vals.data_own = isEmpRole(u.role_id) ? Object.keys(DATA_MODS) : []; render(); } return; }
+    if (k === "copy") { var u = rows("users").find(function (x) { return x.id === t.value; }); if (u && editing) { editing.vals = readForm(MASTERS[cur]); ["allowed_views", "perm_add", "perm_edit", "data_own", "assign_outsource"].forEach(function (f) { editing.vals[f] = u[f] === undefined ? undefined : JSON.parse(JSON.stringify(u[f])); }); if (u.data_own === undefined) editing.vals.data_own = isEmpRole(u.role_id) ? Object.keys(DATA_MODS) : []; render(); } return; }
     var scope = k === "all" ? wrap : k === "grp" ? t.closest(".pm-group") : null;
     if (scope) scope.querySelectorAll('input[name="' + COLN[col] + '"]').forEach(function (c) { c.checked = t.checked; t.indeterminate = false; });
     // Add or Edit needs View; without View there is no Add or Edit.
     var row = function (c) { var tr = c.closest("tr"); return tr ? { v: tr.querySelector('input[name="allowed_views"]'), a: tr.querySelector('input[name="perm_add"]'), e: tr.querySelector('input[name="perm_edit"]') } : null; };
     var boxes = scope ? [].slice.call(scope.querySelectorAll('input[name="' + COLN[col] + '"]')) : t.name ? [t] : [];
-    boxes.forEach(function (c) { var x = row(c); if (!x) return; if (c.name !== "allowed_views" && c.checked) x.v.checked = true; if (c.name === "allowed_views" && !c.checked && x.a) { x.a.checked = false; x.e.checked = false; } });
+    boxes.forEach(function (c) { var x = row(c); if (!x || !x.v) return; if (c.name !== "allowed_views" && c.checked) x.v.checked = true; if (c.name === "allowed_views" && !c.checked && x.a) { x.a.checked = false; x.e.checked = false; } });
     pmSync(wrap.parentNode);
   });
   document.addEventListener("click", function (e) {
@@ -2215,6 +2215,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var pv = pick(f[0]), pa = pick("perm_add"), pe = pick("perm_edit"); if (!pv.n) return;
         var full = pv.on.length === pv.n && pa.on.length === pa.n && pe.on.length === pe.n;
         vals[f[0]] = full ? null : pv.on; vals.perm_add = full ? null : pa.on; vals.perm_edit = full ? null : pe.on;
+        var osb = form.elements.assign_outsource; if (osb) vals.assign_outsource = osb.checked;
         vals.data_own = Array.prototype.filter.call(form.querySelectorAll('select[name^="data_own__"]'), function (x) { return x.value === "own"; }).map(function (x) { return x.name.slice(10); });
         return;
       }
@@ -2282,7 +2283,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     } catch (e) { saving = false; formErr = window.U ? U.err(e) : "Couldn\u2019t upload the file."; render(); return; }
     var body = {}; def.fields.forEach(function (f) { if (f[2] !== "password" && vals[f[0]] !== undefined) body[f[0]] = vals[f[0]]; });
     if (editing.row.id) { var keep = Object.assign({}, editing.row); delete keep.id; body = Object.assign(keep, body); }
-    if (def.coll === "users") ["perm_add", "perm_edit", "data_own"].forEach(function (k) { if (vals[k] !== undefined) body[k] = vals[k]; });
+    if (def.coll === "users") ["perm_add", "perm_edit", "data_own", "assign_outsource"].forEach(function (k) { if (vals[k] !== undefined) body[k] = vals[k]; });
     if (def.coll === "users" && vals.password) { try { body.pw_salt = window.UmangPw.salt(); body.pw_hash = await window.UmangPw.hash(vals.password, body.pw_salt); } catch (e) { saving = false; formErr = "Couldn\u2019t set the password in this browser."; render(); return; } }
     delete body.password;
     if (def.coll === "customers" && body.city_id) {
@@ -6656,13 +6657,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function whoLabel(stage) { return stage === "Assembly" ? "Person" : stage === "Fabrication" ? "In House" : "Machine"; }
   /* Work for a vendor (owner, 25/12/2026): only the Admin, the Project Owner or Controller of that project, or a person with the tick Assign Outsource chooses one.
      Others give the work in house or tick Required Outsource. The server has the same rule (osMay in api/design_jobs.php). */
-  function osRight() { var A = window.UmangAuth || {}, r = A.row; return !r || !!A.full || !!r.owner || !Array.isArray(r.allowed_views) || r.allowed_views.indexOf("right:assign-outsource") !== -1 || !!(U.isAdmin && U.isAdmin()); }
+  function osTick(r) { return r.assign_outsource === true || r.assign_outsource == null && Array.isArray(r.allowed_views) && r.allowed_views.indexOf("right:assign-outsource") !== -1; } // its own tick; all screens ticked does not give it
+  function osRight() { var A = window.UmangAuth || {}, r = A.row; return !r || !!A.full || !!r.owner || osTick(r) || !!(U.isAdmin && U.isAdmin()); }
   function osOwn(p) { var me = String((window.UmangAuth && window.UmangAuth.row || {}).id || "") || U.meId(); return !!(p && me && (p.owner === me || p.controller === me)); }
   U.mayOutsource = function (pid) { return osRight() || osOwn(U.get("projects", pid)); };
   // Tasks Pending Assigning opens by itself for these persons, without a tick on the screen.
   var OSA = {}, osWas = false;
   window.UmangOsAuto = function () {
-    var A = window.UmangAuth, r = A && A.row; if (!r || A.full || !Array.isArray(r.allowed_views)) return false; if (r.allowed_views.indexOf("right:assign-outsource") !== -1) return true;
+    var A = window.UmangAuth, r = A && A.row; if (!r || A.full || !Array.isArray(r.allowed_views)) return false; if (osTick(r)) return true;
     var a = U.data.projects; if (OSA.a !== a || OSA.r !== r) OSA = { a: a, r: r, on: (a || []).some(function (p) { return p.status === "In Progress" && osOwn(p); }) }; return OSA.on;
   };
   function osSync() { var A = window.UmangAuth; if (!U.db || !A || !A.signed || !A.row || A.full || !Array.isArray(A.row.allowed_views)) return; U.watch("projects"); var on = window.UmangOsAuto(); if (on === osWas) return; osWas = on; A.ver++; if (/^(#home|#login|#design.*|)$/.test(location.hash)) window.dispatchEvent(new Event("hashchange")); }
