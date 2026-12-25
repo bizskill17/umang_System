@@ -15,10 +15,15 @@ const PART_LINKS = ['lead_id'=>'leads','project_id'=>'projects','quotation_id'=>
 function partUser(): bool {
     global $user; static $is = null; if ($is !== null) return $is;
     if (!$user || !empty($user['owner'])) return $is = false;
+    if (is_array($user['data_own'] ?? null)) return $is = count($user['data_own']) > 0; // set in the rights table: Data Own only for one or more sections
     $roleId = $user['role_id'] ?? ''; if (!is_string($roleId) || $roleId === '') return $is = false;
     $role = document('masters/user-roles/rows', $roleId);
     return $is = $role && strcasecmp(trim((string)($role['name'] ?? '')), 'Employee') === 0;
 }
+/* Sections where this person sees all records (Data: All in the rights table). Role Employee without the table: none. */
+const PART_MODULES = ['leads' => ['leads'], 'recce' => ['recce','recce_updates'], 'design' => ['designs','design_updates'], 'quotations' => ['quotations','quote_followups'],
+    'projects' => ['projects','jobs','job_assign','qc','dispatches','installations','wastage','sales_returns','material_requisitions'], 'invoices' => PART_MONEY, 'complaints' => ['complaints','complaint_updates'], 'outsource' => PART_VENDOR];
+function partOpen(): array { global $user; $own = $user['data_own'] ?? null; return is_array($own) ? array_values(array_diff(array_keys(PART_MODULES), $own)) : []; }
 /* Has the person the view right for one of these screens? A name ending in "." means any screen of that section. No View Permissions set = all screens. */
 function partRight(array $views): bool {
     global $user; $have = $user['allowed_views'] ?? null; if (!is_array($have)) return true;
@@ -36,6 +41,8 @@ function partScope(): array {
     $own = ['leads'=>['assigned_to','owner_id','entered_by'], 'recce'=>['assigned_to','ppt_by'], 'designs'=>['designer'], 'quotations'=>['assigned_to','made_by','sales_person'], 'projects'=>['owner','controller'], 'job_assign'=>['assignee'], 'installations'=>['assignee'], 'complaints'=>['assigned_to']];
     foreach ($own as $p => $keys) foreach ($D[$p] as $id => $b) foreach ($keys as $k) if (($b[$k] ?? '') === $me) { $set($p, (string)$id, 0); break; }
     foreach ($D['leads'] as $id => $b) if (empty($b['entered_by']) && ($b['rec_by'] ?? '') === $me) $set('leads', (string)$id, 0);
+    // Sections set to Data: All count as their own in full.
+    foreach (partOpen() as $mod) foreach (PART_MODULES[$mod] as $p) foreach ($D[$p] ?? [] as $id => $b) $set($p, (string)$id, 0);
     // 2. What belongs to their own leads and projects
     foreach ($D['projects'] as $id => $b) { if ($at('leads', $b['lead_id'] ?? '', 0)) $set('projects', (string)$id, 1); if ($at('projects', (string)$id, 0) && !empty($b['quotation_id'])) $set('quotations', (string)$b['quotation_id'], 1); }
     // Recce and design of their own lead or project are their own too: they show in the Recce and Design pages (owner's rule, 24/12/2026).

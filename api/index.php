@@ -331,6 +331,30 @@ function designerNewItem(string $id, array $d): bool {
     foreach (query("SELECT body FROM umang_documents WHERE collection_path='masters/part-names/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($key((json_decode($r['body'], true) ?: [])['name'] ?? '') === $name) return false;
     return true;
 }
+function permModules(): array {
+    return [
+        'leads' => ['leads'], 'quotations' => ['leads','quotations','projects'], 'quote_followups' => ['leads','quotations'],
+        'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
+        'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'], 'job_templates' => ['projects'],
+        'job_assign' => ['projects'], 'qc' => ['projects'], 'installations' => ['projects'], 'dispatches' => ['projects'],
+        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'credit_notes' => ['invoices'], 'sales_returns' => ['projects'], 'bill_waivers' => ['invoices'], 'project_rates' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
+    ];
+}
+/* The rights table: Add (new records) and Edit (changes). Masters follow it exactly. In the other sections a new lead or
+   complaint needs Add there; any other save needs Add or Edit on a screen of that section. Before the table: as permittedWrite. */
+function permitsChange(string $path, ?array $old): bool {
+    global $user; if (!empty($user['owner']) || !is_array($user['allowed_views'] ?? null)) return true;
+    $add = $user['perm_add'] ?? null; $edit = $user['perm_edit'] ?? null; if (!is_array($add) && !is_array($edit)) return true;
+    $add = is_array($add) ? $add : []; $edit = is_array($edit) ? $edit : [];
+    if (str_starts_with($path, 'masters/')) { $m = explode('/', $path)[1]; if (in_array($m, ['users', 'user-roles', 'materials', 'stores'], true)) return true; return in_array('master:m-' . $m, $old ? $edit : $add, true); }
+    if ($path === 'counters') return (bool)($add || $edit);
+    $in = function (array $list, array $mods): bool { foreach ($list as $k) foreach ($mods as $mo) if (str_starts_with((string)$k, $mo . '.')) return true; return false; };
+    $root = explode('/', $path)[0]; $mods = permModules()[$root] ?? [];
+    if ($path === 'projects') $mods = array_merge($mods, ['leads', 'quotations']);
+    if ($path === 'jobs') $mods[] = 'design';
+    if (!$old && in_array($root, ['leads', 'complaints'], true)) return $in($add, [$root]);
+    return $in($add, $mods) || $in($edit, $mods);
+}
 function permittedWrite(string $path): bool {
     global $user;
     if (!empty($user['owner'])) return true;
@@ -345,13 +369,7 @@ function permittedWrite(string $path): bool {
     }
     if ($path === 'access_requests') return false;
     if ($allowed === null) return true;
-    $modules = [
-        'leads' => ['leads'], 'quotations' => ['leads','quotations','projects'], 'quote_followups' => ['leads','quotations'],
-        'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
-        'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'], 'job_templates' => ['projects'],
-        'job_assign' => ['projects'], 'qc' => ['projects'], 'installations' => ['projects'], 'dispatches' => ['projects'],
-        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'credit_notes' => ['invoices'], 'sales_returns' => ['projects'], 'bill_waivers' => ['invoices'], 'project_rates' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
-    ];
+    $modules = permModules();
     if ($path === 'projects' && (in_array('leads.pending-create-project', $allowed, true) || in_array('quotations.pending-create', $allowed, true))) return true;
     if ($path === 'counters') return count($allowed) > 0;
     if ($path === 'jobs' && in_array('design.pending-jobs', $allowed, true)) return true; // the designer makes the job of the approved designs; see designJobsOnly
@@ -607,7 +625,9 @@ if (in_array($path, ['message_log','message_queue','message_runs'], true)) rejec
 if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'], true)) reject('Use the transactional vendor finance actions to change these records.', 403);
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
-if (!permittedWrite($path) && !($path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? [])))) reject('You do not have permission to save here. Contact the administrator.', 403);
+$designerItem = $path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? []));
+if (!permittedWrite($path) && !$designerItem) reject('You do not have permission to save here. Contact the administrator.', 403);
+if ($action !== 'acquire' && !$designerItem && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 // An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }
@@ -976,6 +996,8 @@ if ($action === 'delete') {
         unset($body['has_password'], $body['owner'], $body['id']);
         if (empty($body['pw_hash']) && $old) { $body['pw_hash'] = $old['pw_hash'] ?? ''; $body['pw_salt'] = $old['pw_salt'] ?? ''; }
         if (!preg_match('/^[a-f0-9]{64}$/', (string)($body['pw_hash'] ?? '')) || !preg_match('/^[a-f0-9]{32}$/', (string)($body['pw_salt'] ?? ''))) { txRollback(); reject('Set a password for this user.'); }
+        foreach (['perm_add', 'perm_edit'] as $pk) if (array_key_exists($pk, $body) && $body[$pk] !== null && (!is_array($body[$pk]) || count(array_filter($body[$pk], 'is_string')) !== count($body[$pk]))) { txRollback(); reject('Invalid rights.'); }
+        if (array_key_exists('data_own', $body) && (!is_array($body['data_own']) || array_diff($body['data_own'], ['leads','recce','design','quotations','projects','invoices','complaints','outsource']))) { txRollback(); reject('Invalid data choice.'); }
         if (isset($body['allowed_views']) && (!is_array($body['allowed_views']) || count(array_filter($body['allowed_views'], 'is_string')) !== count($body['allowed_views']))) { txRollback(); reject('Invalid view permissions.'); }
         if (empty($body['name']) || empty($body['email'])) { txRollback(); reject('User name and email are required.'); }
         if (strcasecmp((string)$body['name'], (string)$config['admin_username']) === 0 || strcasecmp((string)$body['email'], (string)$config['admin_username']) === 0) { txRollback(); reject('This administrator login is reserved.'); }
