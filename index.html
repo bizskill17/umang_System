@@ -3620,6 +3620,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return { id: r.id, name: file.name, type: r.contentType };
   };
   U.fileLinks = function (arr, label) { if (!arr) return ""; if (!Array.isArray(arr)) arr = [arr]; arr = arr.filter(function (x) { return x && x.id; }); var s = arr.map(function (x, i) { return U.fileLink(x, arr.length > 1 ? (label || "File") + " " + (i + 1) : (label || x.name)); }).join(" "); return arr.length > 1 ? '<span class="fgroup">' + s + "</span>" : s; };
+  // The file that Open shows for a design: its attachment, never the sheet its rows were filled from.
+  U.designFile = function (d) { return d.attach || (d.doc && !(d.lines && /\.(xlsx|csv|xls)$/i.test(d.doc.name || "")) ? d.doc : null); };
   U.fileLink = function (f, label) {
     if (f && !f.id && f.url && /^https:\/\//.test(f.url)) return '<a class="file-link" href="' + U.esc(f.url) + '" target="_blank" rel="noopener">' + U.esc(label || f.name || "File") + "</a>";
     if (f && !f.id && f.legacy_path) return '<span class="file-link old" title="Old AppSheet file, not linked yet">' + U.esc(label || f.name || "File") + " (old file)</span>";
@@ -4547,7 +4549,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     due: ["Due", function (d) { var late = ["Completed", "Canceled"].indexOf(U.designStatus(d)) === -1 && d.due < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(d.due) + "</span>"; }],
     rem: ["Remarks", function (d) { return d.remarks ? '<span class="cell-wrap">' + esc(d.remarks) + "</span>" : ""; }],
     ppt: ["Recce PPT", function (d) { return U.recceLinks(d); }],
-    doc: ["Doc", function (d) { return U.fileLink(d.doc, "Open"); }],
+    doc: ["Doc", function (d) { return U.fileLink(U.designFile(d), "Open"); }],
     status: ["Status", function (d) { var s = U.designStatus(d); return U.pill(s, s === "Completed" ? "on" : "warn"); }]
   };
   function designList(filterFn, cols, actions) {
@@ -4587,7 +4589,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Approved", function (r) { return r.approved; }, "numcell"],
       ["Waiting approval", function (r) { return "<b>" + r.waiting + "</b>"; }, "numcell"],
       ["Remarks", function (r) { return esc(r.u.remarks || ""); }],
-      ["PPT / File", function (r) { return U.fileLink(r.u.doc || r.d.doc, "Open"); }]
+      ["PPT / File", function (r) { return U.fileLink(r.u.doc || U.designFile(r.d), "Open"); }]
     ];
     if (!U.ro()) cols.push(['<span class="sr-only">Actions</span>', function (r) { return U.btn("design-approve", r.d.id + "|" + r.u.id, "Record approval", true); }, "act"]);
     return U.bar(st, [{ k: "who", label: "Designer", first: "All designers", opts: U.mact("users") }], true) + U.table(cols, list, null, "No designs are waiting for client approval.") + U.count(list.length, "update");
@@ -7615,7 +7617,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/receipts.js?v=20261224a"></script>
 <script src="assets/installation.js?v=20261224a"></script>
 <script src="assets/returns.js?v=20261224a"></script>
-<script src="assets/design-lines.js?v=20261225b"></script>
+<script src="assets/design-lines.js?v=20261225c"></script>
 <script src="assets/quote-sheet.js?v=20261225a"></script>
 <script src="assets/view-as.js?v=20261223a"></script>
 

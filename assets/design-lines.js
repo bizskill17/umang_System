@@ -81,7 +81,7 @@ var oldForm=P.pages[FK],oldFields=[
  {k:'cust',label:'Customer',type:'static',value:function(v){return E(U.nm('customers',U.srcCustomer(v.src)))||'<span class="dim">Shown after you choose</span>';}},{k:'due',label:'Due Date',type:'date',req:1},
  {k:'designer',label:'Designer',type:'select',opts:function(v){return U.designers(v&&v.designer);},first:'Choose a designer',live:1,show:function(v){return!v.vendor_id||!!v.designer;}},{k:'vendor_id',label:'Outsourced To',type:'select',live:1,show:function(v){return!v.designer;}, // one or the other: the box not used is hidden
   opts:function(){return U.mact('vendors');},first:'Choose a vendor'},
- {k:'doc',label:'Document (Excel sheet, PDF or photo)',type:'file',accept:'.xlsx,.csv,.xls,.pdf,.jpg,.jpeg,.png,.webp'},{k:'remarks',label:'Remarks',type:'textarea',wide:false}];
+ {k:'doc',label:'Design Sheet (Excel or CSV)',type:'file',accept:'.xlsx,.csv,.xls'},{k:'attach',label:'Attachment',type:'file',accept:'.ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip'},{k:'remarks',label:'Remarks',type:'textarea',wide:false}];
 U.page(FK,function(){
  var s=state();if(s&&s.v._id&&!on(U.get('designs',s.v._id)))return oldForm(); // given before designs were kept in rows
  if(!U.base(['designs',U.m('items'),U.m('part-names'),U.m('designation')]))return U.loading;
@@ -95,7 +95,7 @@ U.page(FK,function(){
    v.rows.forEach(function(r,i){if(blank(r))return;var m=missing(r);if(m.length)bad.push([no[i],m]);});if(!bad.length)return U.designSrcErr(v);
    return bad.length===1?'Design '+bad[0][0]+': '+bad[0][1].map(function(k){return ASK[k];}).join(', ')+'.':pl(bad.length,'design')+' are not complete. The boxes to fill are marked red.';},
   save:async function(v){
-   var d=v._id?U.get('designs',v._id):null,b=Object.assign({date:v.date,due:v.due,designer:v.designer||'',vendor_id:v.vendor_id||'',doc:v.doc||null,remarks:v.remarks||'',source_locked:!!v.source_locked,approval_required:true},U.srcFields(v),body(used(v),d&&d.line_seq,d&&d.status));
+   var d=v._id?U.get('designs',v._id):null,b=Object.assign({date:v.date,due:v.due,designer:v.designer||'',vendor_id:v.vendor_id||'',doc:v.doc||null,attach:v.attach||null,remarks:v.remarks||'',source_locked:!!v.source_locked,approval_required:true},U.srcFields(v),body(used(v),d&&d.line_seq,d&&d.status));
    if(d){if(window.UmangServer)b.line_base=num(v.line_seq);await U.upd('designs',d.id,b); // the last number this form knew, so a design added by someone else meanwhile stays
     return{go:v._back||'design.in-progress',msg:'Design '+d.no+' saved.'};}
    var fy=U.fy(v.date),n=await U.seq('design-'+fy,U.maxSeq('designs','seq',function(r){return r.fy===fy;}));
@@ -203,7 +203,7 @@ async function fill(v,f){
  try{
   var b=new Uint8Array(await f.arrayBuffer()),sheet;if(b[0]===0xD0&&b[1]===0xCF){if(say('This is an old Excel file (.xls), which can’t be read here. In Excel, save it as .xlsx or CSV and choose it again.',1))paint();return;}
   sheet=b[0]===0x50&&b[1]===0x4B?await xlsx(b):csv(decode(b));readForm();var cur=state()&&state().v,x=cur&&toRows(sheet,U.srcCustomer(cur.src));
-  if(!x){if(say('The headings of this sheet are not those of the template, so no designs were filled. The file is only kept as the document.',1))paint();return;}
+  if(!x){if(say('The headings of this sheet are not those of the template, so no designs were filled. Put a file that is not the template in Attachment.',1))paint();return;}
   if(!x.rows.length){if(say('No designs were found in this sheet.',1))paint();return;}
   if(x.rows.length>MAX){if(say('This sheet has '+U.num(x.rows.length)+' designs. One design can have at most '+U.num(MAX)+' rows. Please split the sheet.',1))paint();return;}
   if(!(cur=say('')))return;var have={},same=0,sig=function(r){return[key(r.description),key(r.location),num(r.width),num(r.height),r.uom,num(r.qty)].join('|');};
@@ -244,7 +244,7 @@ function draw(){
  var rows=shown(d),a=acts(d),all=rows.filter(free);
  var tile=function(k,name,c,cls){return'<button type="button" class="dl-tile '+cls+(DV.tab===k?' on':'')+'" data-dv="tab" data-id="'+k+'" aria-pressed="'+(DV.tab===k)+'"><b>'+U.num(c)+'</b><span>'+name+'</span></button>';},fact=function(t,x){return x?t+' <b>'+E(x)+'</b>':'';};
  var h='<div class="dl-card"><div class="dl-vh"><div><h2>Design '+E(d.no)+'</h2><p>'+[fact('Project',U.projNo(d.project_id)),d.project_id?'':fact('Lead',U.leadNo(d.lead_id)),'<b>'+E(U.nm('customers',d.customer_id))+'</b>',fact('Designer',U.user(d.designer)||U.nm('vendors',d.vendor_id)),fact('Due',U.dmy(d.due)),fact('Remarks',d.remarks)].filter(Boolean).join(' · ')+'</p></div>'
- +'<div class="dl-vt">'+(d.doc?U.fileLink(d.doc,'Document'):'')+'<button type="button" class="app-excel" data-dv="excel" title="Download Excel" aria-label="Download Excel">'+U.excelIcon+'</button><button type="button" class="mv-btn ghost sm" data-dv="hist">History</button>'+'<button type="button" class="icon-btn" data-dv="close" aria-label="Close" title="Close">×</button></div></div>'
+ +'<div class="dl-vt">'+U.fileLink(U.designFile(d),'Attachment')+(d.doc&&U.designFile(d)!==d.doc?U.fileLink(d.doc,'Design Sheet'):'')+'<button type="button" class="app-excel" data-dv="excel" title="Download Excel" aria-label="Download Excel">'+U.excelIcon+'</button><button type="button" class="mv-btn ghost sm" data-dv="hist">History</button>'+'<button type="button" class="icon-btn" data-dv="close" aria-label="Close" title="Close">×</button></div></div>'
  +'<div class="dl-tiles">'+tile('*','All Designs',d.lines.length,'all')+ORDER.map(function(s){return tile(s,ST[s][0],n[s],ST[s][1]);}).join('')+'</div><div class="dl-vb">'+barHtml(d)+'</div>'
  +'<div class="dl-vs"><table class="mv-table lead-table" data-ops-export="1"><thead><tr>'+(a.length?'<th class="pick"><input type="checkbox" data-dv-all="1" aria-label="Tick all designs in this list"'+(all.length&&all.every(function(l){return DV.t[l.k];})?' checked':'')+'></th>':'')+COLS.map(function(c){return'<th scope="col" class="'+c[2]+'">'+c[0]+'</th>';}).join('')+(a.length?'<th class="act">Action</th>':'')+'</tr></thead><tbody>'
  +(rows.length?rows.map(function(l){return'<tr class="'+(DV.t[l.k]?'dl-on':st(l)==='canceled'?'dl-xx':'')+'">'+(a.length?'<td class="pick">'+(free(l)?'<input type="checkbox" class="dv-t" data-k="'+E(l.k)+'" aria-label="Tick design '+E(l.k)+'"'+(DV.t[l.k]?' checked':'')+'>':'')+'</td>':'')+COLS.map(function(c){return'<td class="'+c[2]+'">'+(c[1](l)||DASH)+'</td>';}).join('')+(a.length?'<td class="act"><span class="dl-ics">'+a.filter(function(w){return can(l,w);}).map(function(w){return ico(w,l.k);}).join('')+'</span></td>':'')+'</tr>';}).join(''):'<tr><td colspan="'+(COLS.length+(a.length?2:0))+'" class="mv-nomatch">'+(DV.q?'No design matches.':'No designs here.')+'</td></tr>')+'</tbody></table></div></div>';
@@ -277,8 +277,8 @@ U.DL={match:match,sheet:{xlsx:xlsx,csv:csv,decode:decode,number:number,unitOf:un
 
 var css='@media(min-width:1024px){body:has(#dl-wrap) .side,body:has(#dl-wrap) .crumb-row,body:has(#dl-wrap) .content>h1{display:none!important}body:has(#dl-wrap) #mod-view.wrap{max-width:none;padding:10px}body:has(#dl-wrap) #mod-view .shell{grid-template-columns:minmax(0,1fr)!important;gap:0}body:has(#dl-wrap) #mod-view .content{gap:0}'
 +'#u-pform:has(#dl-wrap){height:calc(100vh - 20px);height:calc(100dvh - 20px);min-height:520px;box-sizing:border-box;padding:11px 18px 12px;gap:8px;position:relative}#u-pform:has(#dl-wrap)>.mv-grid{grid-template-columns:repeat(20,minmax(0,1fr));gap:7px 14px}'
-+[3,6,4,3,4,4,7,9].map(function(n,i){return'#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child('+(i+1)+'){grid-column:span '+n+'}';}).join('')
-+'#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child(6):nth-last-child(2){grid-column:span 8}#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child(7):last-child{grid-column:span 12}'
++[3,6,4,3,4,4,5,5,6].map(function(n,i){return'#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child('+(i+1)+'){grid-column:span '+n+'}';}).join('')
++'#u-pform:has(#dl-wrap)>.mv-grid>.field:is(:nth-child(6):nth-last-child(3),:nth-child(7):nth-last-child(2)){grid-column:span 6}#u-pform:has(#dl-wrap)>.mv-grid>.field:nth-child(8):last-child{grid-column:span 8}'
 +'#u-pform:has(#dl-wrap)>.mv-actions{justify-content:flex-end;flex-direction:row-reverse;justify-content:flex-start}.dl-wrap{flex:1;min-height:0}.dl-scroll{flex:1;min-height:0}.dl-foot{position:absolute;left:20px;right:210px;bottom:12px;height:42px;display:flex;flex-direction:column;justify-content:center}#u-pform:has(#dl-wrap) #up_doc~.mf-hint.picked{display:none}}'
 +'#u-pform:has(#dl-wrap) .field{gap:3px}#u-pform:has(#dl-wrap)>.mv-grid :is(input,.ss-btn,.static-val){min-height:38px}#u-pform:has(#dl-wrap)>.mv-grid textarea{min-height:38px;height:38px;padding:8px 11px;resize:vertical}#u-pform:has(#dl-wrap)>.mv-grid input[type=file]{padding:5px 8px}'
 +'.dl-wrap{display:flex;flex-direction:column;gap:7px}.dl-head{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.dl-head h3{margin:0;font-size:15.5px}.dl-head h3 #dl-ct{margin-left:10px;font-size:13px;font-weight:500;color:var(--muted)}.dl-tools{display:flex;gap:8px;flex-wrap:wrap}'
