@@ -98,6 +98,12 @@ def main():
                 bill('c1',[old],p='p3');bill('c2',[new],p='p3')
                 for x in ['c1','c2']:update('proformas',x,{'status':'Pending Tally'})
                 assert post(['c1'],'T2',7080)['bill_type']=='Part' and post(['c2'],'T3',3540)['bill_type']=='Full'
+                # ---- a design without a size: in a job, rate per piece only (a rate per sq. ft. of the quotation is not used)
+                Q('q9','p9',[ql('0','i1',5,100,15000)]);put('projects','p9',{'no':'26-27/p9','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','quotation_id':'q9','owner':'x'})
+                put('designs','d9',{'no':'DSN-d9','project_id':'p9','customer_id':'c1','designer':'u8','approval_required':True,'lines':[row(width='',height='',uom='',qty=3)]});step('w9','d9','completed',['1']);step('a9','d9','approved',['1']);put('jobs','j9',job([it(1,'D:d9:1',3,'Printing')],'p9','q9'));x=get('jobs','j9')['items'][0];assert (x['width'],x['height'],x['uom'],x['qty'])==('','','',3),x
+                put('dispatches','x9',{'no':'9','project_id':'p9','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'j9','lid':'L1','qty':3}]});n9={'src':'D:d9:1','item_id':'i1','base':150,'gst':27,'gst_pct':'18'}
+                assert says(bill('e9',[n9],400,'p9'),'Fill the rate');assert says(put('project_rates','p9',{'rates':{'D:d9:1':{'rate':'50','per':'area','gst':'18'}}},400),'choose Per Piece')
+                put('project_rates','p9',{'rates':{'D:d9:1':{'rate':'50','per':'piece','gst':'18'}}});bill('e9',[n9],p='p9')
                 # ---- Cancel Order knows the designs
                 r=c.call('credit',{'cmd':'cancel_order','project_id':'p2','date':'2026-12-25','by':'u7','reason':'client stopped','lines':{'D:d2:1':{'qty':0,'charge':'0'},'D:d3:1':{'qty':0,'charge':'0'}}});assert r['final'],r
                 assert get('jobs','j3')['status']=='Canceled'

@@ -55,9 +55,11 @@ function djLines(string $pid): array {
         foreach (djSrcs((array)(($j['short_close'] ?? [])['items'] ?? $j['items'] ?? [])) as $src => $it) $o[$src] = ['kind' => '', 'item_id' => $it['item_id'] ?? '', 'description' => $it['description'] ?? '', 'width' => $it['width'] ?? '', 'height' => $it['height'] ?? '', 'uom' => $it['uom'] ?? '', 'qty' => (float)($it['qty'] ?? 0)];
     if (!$o) return $memo[$pid] = $o;
     $saved = (array)((document('project_rates', $pid) ?? [])['rates'] ?? []); $auto = djAuto($pid);
-    foreach ($o as $src => &$it) { $r = $saved[$src] ?? $auto($it['item_id']); $it['rated'] = (bool)$r; $it['rate'] = $r['rate'] ?? ''; $it['per'] = $r['per'] ?? ''; $it['disc_pct'] = $r['disc'] ?? ''; $it['gst_pct'] = $r['gst'] ?? '0'; $it['base'] = $r ? djBase($it, $r) : 0.0; }
+    foreach ($o as $src => &$it) { $r = djFit($saved[$src] ?? null, $it) ?? djFit($auto($it['item_id']), $it); $it['rated'] = (bool)$r; $it['rate'] = $r['rate'] ?? ''; $it['per'] = $r['per'] ?? ''; $it['disc_pct'] = $r['disc'] ?? ''; $it['gst_pct'] = $r['gst'] ?? '0'; $it['base'] = $r ? djBase($it, $r) : 0.0; }
     unset($it); return $memo[$pid] = $o;
 }
+/* A design without a size has a rate per piece only; a rate per sq. ft. does not count for it. */
+function djFit(?array $r, array $it): ?array { return $r && (($r['per'] ?? '') !== 'area' || ((float)($it['width'] ?? 0) > 0 && (float)($it['height'] ?? 0) > 0)) ? $r : null; }
 function djBase(array $it, array $r): float {
     $q = (float)$it['qty']; if (($r['per'] ?? '') === 'area') $q *= (float)$it['width'] * (float)$it['height'] * (DJ_AREA[strtolower(trim((string)$it['uom']))] ?? 0);
     return round($q * (float)$r['rate'] * (1 - min(100, max(0, (float)($r['disc'] ?? 0))) / 100), 2);
@@ -100,7 +102,7 @@ function djCheckRates(string $id, array &$b, ?array $old): void {
         $w = 'Design ' . $k . ' of ' . ($d['no'] ?? '') . ': ';
         if ($r === null) { $n = null; } else {
             foreach (['rate' => 'rate', 'disc' => 'discount', 'gst' => 'GST %'] as $f => $t) { $v = $r[$f] ?? ''; if ($v === '' && $f !== 'rate') $v = 0; if (!is_numeric($v) || !is_finite((float)$v) || (float)$v < 0 || ($f !== 'rate' && (float)$v > 100) || (float)$v > 1e9) businessError($w . 'enter the ' . $t . ' again.'); $r[$f] = (float)$v; }
-            if (!($r['rate'] > 0)) businessError($w . 'enter a rate above 0.'); if (!in_array($r['per'] ?? '', ['area', 'piece'], true)) businessError($w . 'choose Per Sq. Ft or Per Piece.');
+            if (!($r['rate'] > 0)) businessError($w . 'enter a rate above 0.'); if (!in_array($r['per'] ?? '', ['area', 'piece'], true)) businessError($w . 'choose Per Sq. Ft or Per Piece.'); if (!djFit($r, $l)) businessError($w . 'it has no size, so choose Per Piece.');
             $n = ['rate' => round($r['rate'], 4), 'per' => $r['per'], 'disc' => round($r['disc'], 4), 'gst' => (string)$r['gst']];
         }
         $done = pfBilled('D:' . $did . ':')[$src] ?? 0;

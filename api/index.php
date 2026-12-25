@@ -796,8 +796,10 @@ function designLines(array &$b, ?array $old): void {
         $n['item_id'] = $x = trim((string)($l['item_id'] ?? '')); if ($x === '' || (($w['item_id'] ?? '') !== $x && !($items[$x] ??= document('masters/part-names/rows', $x)))) businessError($row . 'choose an item.'); // always a name of our own list: Part Names
         $n['item'] = ($w['item_id'] ?? '') === $x ? (string)($w['item'] ?? '') : (string)($items[$x]['name'] ?? ''); if ($n['item'] === '') unset($n['item']); // the lists show it without loading the whole master
         foreach (['description', 'location'] as $f) $n[$f] = mb_substr(trim((string)($l[$f] ?? '')), 0, 500);
-        foreach (['width' => 'width', 'height' => 'height', 'qty' => 'quantity'] as $f => $t) { $x = $l[$f] ?? ''; if (!is_numeric($x) || !is_finite((float)$x) || (float)$x <= 0) businessError($row . 'enter the ' . $t . '.'); $n[$f] = round((float)$x, 3); }
-        $n['uom'] = (string)($l['uom'] ?? ''); if (!in_array($n['uom'], DESIGN_UNITS, true)) businessError($row . 'choose the unit: Foot, Inch, cm or Metre.');
+        $sized = false; foreach (['width','height'] as $f) if (!in_array($l[$f] ?? '', ['', 0, '0', null], true)) $sized = true; // the size may be left out; with one side the other and the unit are needed
+        if (!$sized) $n['width'] = $n['height'] = '';
+        foreach ($sized ? ['width' => 'width', 'height' => 'height', 'qty' => 'quantity'] : ['qty' => 'quantity'] as $f => $t) { $x = $l[$f] ?? ''; if (!is_numeric($x) || !is_finite((float)$x) || (float)$x <= 0) businessError($row . 'enter the ' . $t . '.'); $n[$f] = round((float)$x, 3); }
+        $n['uom'] = $sized ? (string)($l['uom'] ?? '') : ''; if ($sized && !in_array($n['uom'], DESIGN_UNITS, true)) businessError($row . 'choose the unit: Foot, Inch, cm or Metre.');
         if (!empty($l['sh'])) $n['sh'] = 1; // the description came with a sheet
         if ($w) foreach (['rv', 'note', 'at', 'by'] as $f) if (isset($w[$f])) $n[$f] = $w[$f];
         $out[] = $n;

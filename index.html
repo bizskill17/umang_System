@@ -3282,14 +3282,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var who = (rec || !window.U ? users : window.U.designers()).map(function (u) { return { id: "u:" + u.id, name: u.name }; }).concat((window.U ? (window.U.watch(window.U.m("vendors")), window.U.mact("vendors")) : []).map(function (x) { return { id: "v:" + x.id, name: x.name + " (Vendor)" }; }));
     if (!rec && window.U) { window.U.watch(window.U.m("items")); window.U.watch(window.U.m("part-names")); }
     var units = (window.U && window.U.DL ? window.U.DL.UNITS : []).map(function (x) { return { id: x, name: x }; });
-    var size = function (p, r, k, label) { return fuField(p + k, label + req, '<input type="number" id="fu_' + p + k + '" name="' + p + k + '" min="0" step="any" inputmode="decimal" value="' + esc(r[k] || "") + '">'); };
+    var size = function (p, r, k, label) { return fuField(p + k, label + (k === "jq" ? req : ""), '<input type="number" id="fu_' + p + k + '" name="' + p + k + '" min="0" step="any" inputmode="decimal" value="' + esc(r[k] || "") + '">'); };
     var h = '<div class="fu-work"><h3>' + nm1 + "</h3>";
     rows.forEach(function (r, i) {
       var p = c + i + "_";
       h += '<div class="fu-work-row' + (rec ? "" : " ds") + '" role="group" aria-label="' + nm1 + " " + (i + 1) + '">' +
         (rec ? "" : fuField(p + "item", "Item Name" + req, '<select id="fu_' + p + 'item" name="' + p + 'item" data-lazy="design-items">' + opts(r.item && window.U ? [{ id: r.item, name: window.U.DL.iname(r.item) }] : [], r.item, "Choose an item") + "</select>")) +
         (rec ? fuField(p + "n", "No of Recce" + req, '<input type="number" id="fu_' + p + 'n" name="' + p + 'n" min="1" step="1" inputmode="numeric" value="' + esc(r.n) + '">')
-          : size(p, r, "w", "Width") + size(p, r, "h", "Height") + fuField(p + "uom", "Unit" + req, '<select id="fu_' + p + 'uom" name="' + p + 'uom">' + opts(units, r.uom, "Unit") + "</select>") + size(p, r, "jq", "Quantity")) +
+          : size(p, r, "w", "Width") + size(p, r, "h", "Height") + fuField(p + "uom", "Unit", '<select id="fu_' + p + 'uom" name="' + p + 'uom">' + opts(units, r.uom, "Unit") + "</select>") + size(p, r, "jq", "Quantity")) +
         fuField(p + "due", (rec ? "Target Date" : "Due Date") + req, '<input type="date" id="fu_' + p + 'due" name="' + p + 'due" value="' + esc(r.due) + '">') +
         fuField(p + "who", (rec ? "Recce By" : "Designer") + req, '<select id="fu_' + p + 'who" name="' + p + 'who">' + opts(who, r.who, "Person or vendor") + "</select>") +
         (rec ? fuField(p + "ppt", "Recce Follower &amp; PPT Maker" + req, '<select id="fu_' + p + 'ppt" name="' + p + 'ppt">' + opts(users, r.ppt, "Choose a person") + "</select>") +
@@ -3345,7 +3345,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var p = c + i + "_";
       if (c === "designs" && !r.item) errs[p + "item"] = "Choose an item.";
       if (c === "recce" && (!/^\d+$/.test(r.n) || Number(r.n) < 1)) errs[p + "n"] = "Enter 1 or more.";
-      if (c === "designs") { [["w", "width"], ["h", "height"], ["jq", "quantity"]].forEach(function (x) { if (!(Number(r[x[0]]) > 0)) errs[p + x[0]] = "Enter the " + x[1] + "."; }); if (!r.uom) errs[p + "uom"] = "Choose the unit."; }
+      if (c === "designs") { var sz = Number(r.w) || Number(r.h); (sz ? [["w", "width"], ["h", "height"], ["jq", "quantity"]] : [["jq", "quantity"]]).forEach(function (x) { if (!(Number(r[x[0]]) > 0)) errs[p + x[0]] = "Enter the " + x[1] + "."; }); if (sz && !r.uom) errs[p + "uom"] = "Choose the unit."; }
       if (!r.due) errs[p + "due"] = "Choose the date."; else if (r.due < v.date) errs[p + "due"] = "This is before the follow-up date.";
       if (!r.who) errs[p + "who"] = "Choose who does it.";
       if (c === "recce" && !r.ppt) errs[p + "ppt"] = "Choose who follows the recce and makes the PPT.";
@@ -4655,6 +4655,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return t;
   }
   U.qCalc = calc;
+  U.dsize = function (l) { return l && Number(l.width) > 0 ? '<span class="nowrap">' + U.num(l.width) + " \u00d7 " + U.num(l.height) + " " + esc(l.uom) + "</span>" : ""; }; // the size of a design; empty when it has none
   /* Every quotation line keeps a permanent key (lk), so a job stays linked to its line when other lines are added or removed.
      Lines saved before keys existed use their position, which is what older jobs refer to. */
   U.qKey = function (it, i) { return it && it.lk != null && it.lk !== "" ? String(it.lk) : String(i); };
@@ -6058,7 +6059,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       } });
   });
 
-  function rowCols(of) { var g = function (f) { return function (r) { var x = of(r); return x && x.row ? f(x.row) : ""; }; }; return [["Design Description", g(function (l) { return '<span class="cell-wrap">' + esc(l.description) + "</span>"; })], ["Location", g(function (l) { return esc(l.location); })], ["Size", g(function (l) { return '<span class="nowrap">' + U.num(l.width) + " \u00d7 " + U.num(l.height) + " " + esc(l.uom) + "</span>"; })], ["Quantity", g(function (l) { return "<b>" + U.num(l.qty) + "</b>"; }), "numcell"]]; }
+  function rowCols(of) { var g = function (f) { return function (r) { var x = of(r); return x && x.row ? f(x.row) : ""; }; }; return [["Design Description", g(function (l) { return '<span class="cell-wrap">' + esc(l.description) + "</span>"; })], ["Location", g(function (l) { return esc(l.location); })], ["Size", g(function (l) { return U.dsize(l); })], ["Quantity", g(function (l) { return "<b>" + U.num(l.qty) + "</b>"; }), "numcell"]]; }
   // One table for Pending Job Creation (page and tile). Without approved lines it is the same as before.
   function pendTable(rows) {
     var any = rows.some(function (r) { return r.ln; }), tick = any && !U.ro(), num2 = function (f) { return function (r) { return r.ln ? f(r.ln) : ""; }; };
@@ -6246,13 +6247,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function tplParts(t) { return t.parts.map(function (p) { return { name: p.name || "", per: String(p.per || 1), note: p.note || "", steps: stepMap(p.steps) }; }); }
   function partBlank() { return { name: "", per: "1", note: "", steps: {} }; }
   /* A Production row always has its parts: from the item's template when there is one, else one empty part. */
-  function fillParts(it) { if (it.type !== "Production" || (it.parts && it.parts.length)) return; var t = tplOf(it.item_id); it.parts = t ? tplParts(t) : [partBlank()]; it._tpl = !!t; if (isD(it.src) && it.parts.length === 1) Object.assign(it.parts[0], { width: it.width, height: it.height, unit: it.uom }); }
+  function fillParts(it) { if (it.type !== "Production" || (it.parts && it.parts.length)) return; var t = tplOf(it.item_id); it.parts = t ? tplParts(t) : [partBlank()]; it._tpl = !!t; if (isD(it.src) && it.parts.length === 1) Object.assign(it.parts[0], { width: it.width, height: it.height, unit: it.uom || "Nos" }); }
   // The rows of a job made from designs. What the design says can't be changed here; it is corrected in the design.
   function dRows(v) {
     var ro = function (x, c) { return '<td class="' + (c || "") + '">' + (x || '<span class="dim">\u2014</span>') + "</td>"; };
     return '<div class="qi-wrap" id="ji-wrap"><div class="qi-head"><span class="mf-legend">' + many(v.jitems.length, "design") + ' in this job</span></div><div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table jd-table"><thead><tr><th>No.</th><th>Item Name</th><th>Design Description</th><th>Location</th><th>Size</th><th>Quantity</th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>' +
       v.jitems.map(function (it, i) { fillParts(it); var a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lk = it._lock > 0;
-        return '<tr class="ji-tr" data-i="' + i + '">' + ro(i + 1, "dim") + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + ro(esc(it.width + " \u00d7 " + it.height + " " + it.uom), "nowrap") + ro("<b>" + U.num(it.qty) + "</b>", "numcell") + ro(a === "" ? "" : U.num(a), "numcell") +
+        return '<tr class="ji-tr" data-i="' + i + '">' + ro(i + 1, "dim") + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + ro(U.dsize(it), "nowrap") + ro("<b>" + U.num(it.qty) + "</b>", "numcell") + ro(a === "" ? "" : U.num(a), "numcell") +
           '<td class="qc-act"><button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Leave this design out" aria-label="Leave design ' + (i + 1) + ' out of this job"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + '</button></td></tr><tr class="ji-parts-tr"><td colspan="8">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
   }
   function jiLines(v) { var key = v.project_id + "|" + (v.quotation_id || ""); if (v._jp !== key) { v._lines = v.quotation_id || !projQuotes(v.project_id).length ? quoteLines(v.project_id, v.quotation_id, v._id) : []; v._jp = key; v.jitems = v._lines.filter(function (l) { return l.max > 0; }).map(function (l) { return Object.assign({}, l, { qty: "", type: l.make || (tplOf(l.item_id) ? "Production" : "") }); }); if (!v.jitems.length) v.jitems = [jiBlank()]; } return v._lines; }
@@ -6498,7 +6499,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if (it.src) sum[it.src] = q3((sum[it.src] || 0) + n(it.qty));
           if (!(n(it.qty) > 0)) return nm + ": enter a quantity above 0.";
           if (it._lock > 0 && n(it.qty) < it._lock - 1e-6) return nm + ": quantity can\u2019t be less than the " + U.num(it._lock) + " already assigned or done.";
-          if (!it.uom) return nm + (it.src ? ": this quotation item has no unit. Add one on the quotation first." : ": select a unit.");
+          if (!it.uom && !isD(it.src)) return nm + (it.src ? ": this quotation item has no unit. Add one on the quotation first." : ": select a unit.");
           if (it.type === "Production") { fillParts(it); var pb = ptCheck(it.parts, nm); if (pb) return pb; }
           if (it.src && sum[it.src] > it.max + 1e-6) return nm + ": quantity" + (sum[it.src] > n(it.qty) ? " in all rows together (" + U.num(sum[it.src]) + ")" : "") + " can’t be more than the " + U.num(it.max) + " left on the quotation (Qtn Qty " + U.num(it.qq) + ", already in jobs " + U.num(it.done) + ")."; }
         return null;

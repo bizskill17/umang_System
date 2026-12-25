@@ -33,6 +33,7 @@ def main():
                 assert 'lines' not in get('designs','bad');r=update('designs','bad',{'lines':[row()]},400);assert says(r,'before designs were kept in rows'),r
                 for k,t in [('item_id','choose an item'),('width','enter the width'),('height','enter the height'),('qty','enter the quantity'),('uom','choose the unit')]:
                     for v in ['',None,0] if k!='uom' else ['','mm','Nos']:r=put('designs','x',dict(base,lines=[row(),row(**{k:v})]),400);assert says(r,'Row 2: '+t),(k,v,r)
+                put('designs','ns',dict(base,lines=[row(width='',height=None,uom='Foot'),row(width=0,height='',uom='')]));assert [(l['width'],l['height'],l['uom'],l['qty']) for l in get('designs','ns')['lines']]==[('','','',2)]*2   # no size, and then no unit
                 r=put('designs','x',dict(base,lines=[row(item_id='it')]),400);assert says(r,'choose an item'),r   # an item of the Items master is not taken any more
                 put('designs','x',dict(base,lines=[row(width=-1)]),400);put('designs','x',dict(base,lines=[row(width='1e999')]),400);put('designs','x',dict(base,lines=['a']),400);put('designs','x',dict(base,lines=[row()]*1001),400);assert get('designs','x') is None
                 put('designs','d1',dict(base,status='Completed',count=99,done={'approved':99},job_qty=5000,lines=[row(description=' Main  Board ',st='approved',ok='zz',rv=7,junk='x'),row(item_id='i2',location='',description='',width='12.3456',qty='1'),row(sh=True)]))

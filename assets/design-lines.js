@@ -26,7 +26,7 @@ function numbers(ls,status){var c={completed:0,cancel:0,approved:0},q=0,it={};ls
  var ids=Object.keys(it);return{count:ls.length,done:c,job_qty:q3(q),item_id:ids.length===1?ids[0]:'',uom:'',status:status==='Canceled'?status:ls.length>c.completed+c.cancel?'In Progress':c.completed>c.approved?'Pending Approval':'Completed'};}
 var KEEP=['k','item_id','item','description','location','width','height','qty','uom','sh','st','ok','rv','at','by','note'];
 function body(rows,seq,status){seq=num(seq);rows.forEach(function(r){seq=Math.max(seq,num(r.k));});
- var ls=rows.map(function(r){var o={};KEEP.forEach(function(k){if(r[k]!=null&&r[k]!=='')o[k]=r[k];});['width','height','qty'].forEach(function(k){o[k]=q3(r[k]);});o.description=txt(r.description);o.location=txt(r.location);var nm=look(o.item_id);if(nm)o.item=nm;o.k=String(o.k||++seq);return o;});
+ var ls=rows.map(function(r){var o={};KEEP.forEach(function(k){if(r[k]!=null&&r[k]!=='')o[k]=r[k];});['width','height'].forEach(function(k){o[k]=num(r[k])>0?q3(r[k]):'';});o.qty=q3(r.qty);if(o.width==='')delete o.uom;o.description=txt(r.description);o.location=txt(r.location);var nm=look(o.item_id);if(nm)o.item=nm;o.k=String(o.k||++seq);return o;});
  return Object.assign({lines:ls,line_seq:seq},numbers(ls,status));}
 function step(d,what,ks,v){var b={design_id:d.id,kind:what==='approved'?'approval':what==='revised'?'revise':'work',step:what,lines:ks,by:v.by||'',remarks:txt(v.remarks)};b[what==='canceled'?'cancel':what]=ks.length;
  return U.add('design_updates',b).then(function(r){if(window.UmangServer)return window.UmangServer.fresh?window.UmangServer.fresh():window.UmangServer.pollNow();
@@ -39,7 +39,8 @@ function ofEntry(u,d){d=d||U.get('designs',u.design_id);if(!on(d))return[];retur
 function units(){var h='';UNITS.forEach(function(x){h+='<option>'+x+'</option>';});return h;}
 var UOPT=units();
 function blank(r){return!r.st&&!r.item_id&&!txt(r.description)&&!txt(r.location)&&!txt(r.width)&&!txt(r.height)&&!txt(r.qty);}
-function missing(r){var o=[];if(r.st)return o;if(!r.item_id)o.push('item_id');['width','height'].forEach(function(k){if(!(num(r[k])>0))o.push(k);});if(UNITS.indexOf(r.uom)<0)o.push('uom');if(!(num(r.qty)>0))o.push('qty');return o;}
+// Width and Height may be left empty (owner, 25/12/2026); with one of them the other and the unit are needed
+function missing(r){var o=[];if(r.st)return o;if(!r.item_id)o.push('item_id');var a=num(r.width),b=num(r.height);if(a||b){if(!(a>0))o.push('width');if(!(b>0))o.push('height');if(UNITS.indexOf(r.uom)<0)o.push('uom');}if(!(num(r.qty)>0))o.push('qty');return o;}
 var ASK={item_id:'choose an item',width:'enter the width',height:'enter the height',uom:'choose the unit',qty:'enter the quantity'};
 function used(v){return v.rows.filter(function(r){return!blank(r);});}
 function countText(n,q){return pl(n,'design')+' · '+pl(q3(q),'piece');}
@@ -53,7 +54,7 @@ var PLUS=false;
 function plus(id,what){return'<button type="button" class="sel-plus dl-plus" data-a="dl-new" data-id="'+id+'" title="Add new item" aria-label="Add new item '+E(what)+'"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>';}
 function rowHtml(v,r,i,no){
  var miss=v._chk&&!blank(r)?missing(r):[],bad=function(k){return miss.indexOf(k)>=0?' aria-invalid="true"':'';},w=' for design '+no;
- if(r.st)return'<tr data-i="'+i+'" class="dl-lk"><td></td><td class="dl-n">'+no+'</td><td>'+E(r.description)+'</td><td><b>'+E(rname(r))+'</b> '+tag(r)+'</td><td>'+E(r.location)+'</td><td>'+U.num(r.width)+'</td><td>'+U.num(r.height)+'</td><td>'+E(r.uom)+'</td><td>'+U.num(r.qty)+'</td><td></td></tr>';
+ if(r.st)return'<tr data-i="'+i+'" class="dl-lk"><td></td><td class="dl-n">'+no+'</td><td>'+E(r.description)+'</td><td><b>'+E(rname(r))+'</b> '+tag(r)+'</td><td>'+E(r.location)+'</td><td>'+(num(r.width)?U.num(r.width):'')+'</td><td>'+(num(r.height)?U.num(r.height):'')+'</td><td>'+E(r.uom)+'</td><td>'+U.num(r.qty)+'</td><td></td></tr>';
  return'<tr data-i="'+i+'"'+(r.item_id||blank(r)?'':' class="dl-no"')+'><td><input type="checkbox" class="dl-t" data-f="_t" aria-label="Tick design '+no+'"'+(r._t?' checked':'')+'></td><td class="dl-n">'+no+'</td>'
  +'<td>'+(r.sh?'<div class="dl-d">'+E(r.description)+'</div>':'<input type="text" data-f="description" aria-label="Design Description'+w+'" value="'+E(r.description||'')+'" data-oninput="dl-ct">')+'</td>'
  +'<td>'+(PLUS?'<div class="sel-add">':'')+'<select data-f="item_id" data-lazy="design-items" data-onchange="dl-item" aria-label="Item Name'+w+'"'+bad('item_id')+'><option value="">Choose item</option>'+(r.item_id?'<option value="'+E(r.item_id)+'" selected>'+E(rname(r))+'</option>':'')+'</select>'+(PLUS?plus('r'+i,'for design '+no)+'</div>':'')+'</td>'
@@ -66,7 +67,7 @@ function extra(v){PLUS=!U.ro()&&(allow('projects','m-part-names')||U.isDesigner(
  var no=noOf(v),g=groups(v).length,left=v.rows.filter(function(r){return!blank(r)&&!r.st&&!r.item_id;}).length,rq=' <span class="req" aria-hidden="true">*</span>';
  return'<div class="dl-wrap" id="dl-wrap"><div class="dl-head"><h3>Designs'+rq+'<span id="dl-ct">'+countOf(v.rows)+'</span></h3><div class="dl-tools">'
  +(g?'<button type="button" class="mv-btn ghost sm dl-mi" data-a="dl-match">Match Items <i>'+g+'</i></button>':'')+'<button type="button" class="mv-btn ghost sm" data-a="dl-bulk">Update Ticked Designs</button><button type="button" class="mv-btn ghost sm" data-a="dl-template">Download Template</button><button type="button" class="mv-btn ghost sm" data-a="dl-add">+ Add Row</button></div></div>'
- +'<div class="dl-scroll"><table class="mv-table qi-table dl-table"><thead><tr><th><input type="checkbox" data-onchange="dl-all" aria-label="Tick all designs"></th><th></th><th>Design Description</th><th>Item Name'+rq+'</th><th>Location</th><th>Width'+rq+'</th><th>Height'+rq+'</th><th>Unit'+rq+'</th><th>Quantity'+rq+'</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>'
+ +'<div class="dl-scroll"><table class="mv-table qi-table dl-table"><thead><tr><th><input type="checkbox" data-onchange="dl-all" aria-label="Tick all designs"></th><th></th><th>Design Description</th><th>Item Name'+rq+'</th><th>Location</th><th>Width</th><th>Height</th><th>Unit</th><th>Quantity'+rq+'</th><th><span class="sr-only">Remove</span></th></tr></thead><tbody>'
  +v.rows.map(function(r,i){return rowHtml(v,r,i,no[i]);}).join('')+'</tbody></table></div><div class="dl-foot" role="status">'+(left?'<p class="dl-left">'+pl(left,'design')+(left===1?' has':' have')+' no item yet.</p>':'')+(v._msg?'<p class="dl-msg'+(v._bad?' bad':'')+'">'+E(v._msg)+'</p>':'')+'</div></div>';}
 function readRows(fm,v){
  var w=fm.querySelector('#dl-wrap');if(w&&v.rows)w.querySelectorAll('tbody tr[data-i]').forEach(function(tr){var r=v.rows[+tr.getAttribute('data-i')];if(!r||r.st)return;tr.querySelectorAll('[data-f]').forEach(function(e){var k=e.getAttribute('data-f');r[k]=k==='_t'?e.checked:txt(e.value);});});
@@ -178,20 +179,20 @@ async function xlsx(b){
  return tag(sheet,'row').map(function(row){var o=[],c=-1;tag(row,'c').forEach(function(x){var m=/^([A-Z]+)/.exec(x.getAttribute('r')||'');if(m){c=0;for(var i=0;i<m[1].length;i++)c=c*26+m[1].charCodeAt(i)-64;c--;}else c++;var t=x.getAttribute('t'),w=tag(x,'v')[0],s=w?w.textContent:'';
   o[c]=t==='s'?shared[+s]||'':t==='inlineStr'?text(x):t==='str'||t==='b'||t==='e'?(t==='e'?'':s):s===''?'':String(+(+s).toPrecision(12));});for(var i=0;i<o.length;i++)if(o[i]==null)o[i]='';return o;});}
 // The row with the headings can stand below a title. Without the headings of the template the sheet is only kept as the document.
-function columns(rows){for(var r=0;r<Math.min(rows.length,15);r++){var at={},n=0;rows[r].forEach(function(c,i){var k=String(c).toLowerCase().replace(/[^a-z]/g,'');Object.keys(NAMES).forEach(function(f){if(at[f]==null&&NAMES[f].indexOf(k)>=0){at[f]=i;n++;}});});if(at.width!=null&&at.height!=null&&at.qty!=null&&(at.description!=null||at.item!=null))return{at:at,from:r+1};}return null;}
+function columns(rows){for(var r=0;r<Math.min(rows.length,15);r++){var at={},n=0,sz=0;rows[r].forEach(function(c,i){var k=String(c).toLowerCase().replace(/[^a-z]/g,'');if(/^(size|dimension)/.test(k)&&k!=='sizeunit')sz=1;Object.keys(NAMES).forEach(function(f){if(at[f]==null&&NAMES[f].indexOf(k)>=0){at[f]=i;n++;}});});if((at.width!=null)===(at.height!=null)&&(at.width!=null||!sz)&&at.qty!=null&&(at.description!=null||at.item!=null))return{at:at,from:r+1};}return null;}
 // "10", "1,200", and also "10 ft" or 10' : the number, and the unit if it is written with it
 function unitOf(x){return UNIT[txt(x).toLowerCase().replace(/[.\s]/g,'').replace(/[’′]/g,"'").replace(/[”″]|''/g,'"')]||'';}
 function number(x){var m=/^(\d[\d,]*\.?\d*|\.\d+)\s*(.*)$/.exec(txt(x));if(!m||(m[2]&&!unitOf(m[2])))return['',''];return[String(q3(m[1].replace(/,/g,''))),m[2]?unitOf(m[2]):''];}
 // what this client's descriptions were matched with in earlier designs
 function past(cust){var m={},ok={};partItems().forEach(function(x){ok[x.id]=1;});if(cust)U.by('designs','customer_id',cust).filter(function(d){return d.customer_id===cust&&on(d);}).sort(function(a,b){return String(a.createdAt).localeCompare(String(b.createdAt));}).forEach(function(d){d.lines.forEach(function(l){var k=key(l.description);if(k&&ok[l.item_id])m[k]=l.item_id;});});return m;}
 function toRows(sheet,cust){
- var c=columns(sheet);if(!c)return null;var ours={},old=past(cust),odd={},n=0,out=[],skip=SAMPLE.map(function(r){return r.join('|').toLowerCase();});partItems().forEach(function(x){ours[key(x.name)]=x.id;});
+ var c=columns(sheet);if(!c)return null;var ours={},old=past(cust),odd={},n=0,lost=0,out=[],skip=SAMPLE.map(function(r){return r.join('|').toLowerCase();});partItems().forEach(function(x){ours[key(x.name)]=x.id;});
  sheet.slice(c.from).forEach(function(r){var g=function(f){return c.at[f]==null?'':txt(r[c.at[f]]);};if(!r.some(function(x){return txt(x);}))return;
   if(skip.indexOf([g('description'),g('item'),g('location'),g('width'),g('height'),g('uom'),g('qty')].join('|').toLowerCase())>=0)return; // the example rows of the template
   var ds=g('description'),it=g('item'),id=ours[key(it)]||'';if(!ds)ds=it;else if(it&&!id&&key(it)!==key(ds))ds+=' ('+it+')';if(!id)id=ours[key(ds)]||'';if(!id)id=old[key(ds)]||'';
   var raw=g('uom'),w=number(g('width')),h=number(g('height')),u=unitOf(raw)||(raw?'':w[1]||h[1]);if(raw&&!u){odd[raw]=1;n++;}[w,h].forEach(function(z){if(z[1]&&z[1]!==u)z[0]='';}); // a side in another unit is left to be filled by hand
-  var x={sh:1,_new:1,description:ds,item_id:id,location:g('location'),width:w[0],height:h[0],uom:u,qty:number(g('qty'))[0]};if(/^(grand |sub ?-?)?total\b/i.test(ds)&&!x.width&&!x.height)return;if(ds||x.width||x.height||x.qty)out.push(x);});
- return{rows:out,odd:Object.keys(odd),n:n};}
+  var x={sh:1,_new:1,description:ds,item_id:id,location:g('location'),width:w[0],height:h[0],uom:u,qty:number(g('qty'))[0]};if(/^(grand |sub ?-?)?total\b/i.test(ds)&&!x.width&&!x.height)return;if(!ds&&!x.width&&!x.height&&!x.qty)return;if(!x.width&&!x.height&&/[1-9]/.test(g('width')+g('height')))lost++;out.push(x);});
+ return{rows:out,odd:Object.keys(odd),n:n,lost:lost};}
 async function fill(v,f){
  var say=function(m,bad){var s=state();if(!s||s.v._seen!==f)return false;s.v._busy=0;s.v._msg=m;s.v._bad=bad?1:0;return s.v;};v._busy=1;v._msg='Reading '+f.name+' …';v._bad=0;
  try{
@@ -203,7 +204,7 @@ async function fill(v,f){
   if(!(cur=say('')))return;var have={},same=0,sig=function(r){return[key(r.description),key(r.location),num(r.width),num(r.height),r.uom,num(r.qty)].join('|');};
   cur.rows=cur.rows.filter(function(r){return!r._new&&!blank(r);});cur.rows.forEach(function(r){if(r.sh)have[sig(r)]=(have[sig(r)]||0)+1;});x.rows=x.rows.filter(function(r){var k=sig(r);if(!have[k])return true;have[k]--;same++;return false;}); // the same list given again adds only what is new
   cur.rows=cur.rows.concat(x.rows);cur._chk=0;
-  cur._msg=(x.rows.length||!same?pl(x.rows.length,'design')+' filled from '+f.name+'.':'')+(same?' '+pl(same,'design')+' of this sheet '+(same===1?'is':'are')+' already here and '+(same===1?'was':'were')+' not added again.':'')+(x.odd.length?' '+pl(x.n,'design')+(x.n===1?' has':' have')+' the unit '+x.odd.slice(0,4).join(', ')+', which is not used here. Choose Foot, Inch, cm or Metre.':'');cur._bad=x.odd.length?1:0;paint();
+  cur._msg=(x.rows.length||!same?pl(x.rows.length,'design')+' filled from '+f.name+'.':'')+(same?' '+pl(same,'design')+' of this sheet '+(same===1?'is':'are')+' already here and '+(same===1?'was':'were')+' not added again.':'')+(x.odd.length?' '+pl(x.n,'design')+(x.n===1?' has':' have')+' the unit '+x.odd.slice(0,4).join(', ')+', which is not used here. Choose Foot, Inch, cm or Metre.':'');if(x.lost)cur._msg+=' The size of '+pl(x.lost,'design')+' can’t be read. Please fill it by hand.';cur._bad=x.odd.length||x.lost?1:0;paint();
  }catch(e){if(say(e&&e.old?'This browser can’t read Excel files. Save the sheet as CSV and choose it again.':'This sheet can’t be read. Save it again as .xlsx or CSV.',1))paint();}}
 
 /* ================= one design opened: all its designs with their status ================= */
@@ -226,7 +227,7 @@ function free(l){return st(l)!=='canceled'&&!jobOf(l);}
 var DASH='<span class="dim">—</span>';
 // name, what stands in it, class of the cell, text for Excel
 var COLS=[['No.',function(l){return E(l.k);},'dl-n',function(l){return Number(l.k)||l.k;}],['Status',function(l){var j=jobOf(l);return'<span class="nowrap">'+tag(l)+'</span>'+(j?'<span class="dl-job">Job '+E(j.no)+'</span>':'');},'',function(l){return ST[st(l)][0]+(num(l.rv)?' R'+num(l.rv):'');}],['Design Description',function(l){return E(l.description);},'',function(l){return l.description||'';}],['Item Name',function(l){return E(rname(l));},'strong',function(l){return rname(l);}],['Location',function(l){return E(l.location);},'',function(l){return l.location||'';}],
- ['Size',function(l){return'<span class="nowrap">'+U.num(l.width)+' × '+U.num(l.height)+' '+E(l.uom)+'</span>';},'',function(l){return l.width+' x '+l.height+' '+l.uom;}],['Quantity',function(l){return U.num(l.qty);},'numcell',function(l){return num(l.qty);}],['Remarks',function(l){return l.note?'<span class="cell-wrap">'+E(l.note)+'</span>':'';},'',function(l){return l.note||'';}],
+ ['Size',function(l){return U.dsize(l);},'',function(l){return num(l.width)?l.width+' x '+l.height+' '+l.uom:'';}],['Quantity',function(l){return U.num(l.qty);},'numcell',function(l){return num(l.qty);}],['Remarks',function(l){return l.note?'<span class="cell-wrap">'+E(l.note)+'</span>':'';},'',function(l){return l.note||'';}],
  ['Last Update',function(l){return l.at?'<span class="nowrap">'+U.dmyt(l.at)+'</span><span class="dl-by">'+E(U.user(l.by))+'</span>':'';},'',function(l){return l.at?U.dmyt(l.at)+' '+U.user(l.by):'';}]];
 function barHtml(d){
  var a=acts(d),tick=d.lines.filter(function(l){return DV.t[l.k];});
