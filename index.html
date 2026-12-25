@@ -2560,6 +2560,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function ready() { return dbState === "ready" && leads !== null && quotes !== null; }
   window.UmangLeadEdit = function () { return !!ui.editId; };
   function ro() { return canWrite === false || dbState !== "ready" || !!(page && window.UmangCan && !(page === "add" ? (ui.editId ? window.UmangCan("edit", "leads.~") : window.UmangCan("add", "leads.add")) : window.UmangCan("write", "leads." + page))); }
+  // A customer in the Customer dropdown of a form: the name with the phone number, "ABC(9865326598)". The search finds both.
+  function withPhone(list) { return list.map(function (c) { return { id: c.id, name: window.UmangCustName(c) }; }); }
+  window.UmangCustName = function (c) { var m = String(c.mobile || "").trim(); return m ? c.name + "(" + m + ")" : c.name; };
   function opts(list, val, first) {
     var h = '<option value="">' + esc(first) + "</option>";
     list.forEach(function (x) { h += '<option value="' + esc(x.id) + '"' + (x.id === val ? " selected" : "") + ">" + esc(x.name) + "</option>"; });
@@ -2978,7 +2981,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += f("date", "Lead Date", 1, '<input type="date" id="lf_date" name="date" value="' + esc(v.date) + '">');
     h += f("entered_by", "Lead Entered By", 1, s("entered_by", act("users"), "Select person"));
     h += f("firm_id", "Firm", 1, s("firm_id", act("firm"), "Select firm"));
-    h += f("customer_id", "Customer", 1, (act("customers").length > 200 ? s("customer_id", act("customers").filter(function (c) { return c.id === v.customer_id; }), "Select customer").replace("<select ", '<select data-lazy="lead-customers" ') : s("customer_id", act("customers"), "Select customer")) + '<a class="mf-link" href="#leads.m-customers" data-act="new-customer">New customer? Add it here</a>');
+    h += f("customer_id", "Customer", 1, (act("customers").length > 200 ? s("customer_id", withPhone(act("customers").filter(function (c) { return c.id === v.customer_id; })), "Select customer").replace("<select ", '<select data-lazy="lead-customers" ') : s("customer_id", withPhone(act("customers")), "Select customer")) + '<a class="mf-link" href="#leads.m-customers" data-act="new-customer">New customer? Add it here</a>');
     var plus = function (field, label) { return ro() || !window.UmangCan("add", "master:m-" + (field === "lead_subcategory_id" ? "lead-subcategory" : "lead-category")) ? "" : '<button type="button" class="sel-plus" data-act="quick-add" data-id="' + field + '" title="Add new ' + label + '" aria-label="Add new ' + label + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'; };
     h += f("lead_category_id", "Lead Category", 1, '<div class="sel-add">' + s("lead_category_id", act("lead-category"), "Select category") + plus("lead_category_id", "lead category") + "</div>");
     var subs2 = act("lead-subcategory").filter(function (x) { return v.lead_category_id && x.lead_category_id === v.lead_category_id; });
@@ -3002,7 +3005,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   // The long customer list is put in when its dropdown is opened, so the lead form opens at once.
   window.UmangLazy = Object.assign(window.UmangLazy || {}, { "lead-clients": function (sel) { var cur = sel.value, on = {}; (leads || []).forEach(function (l) { on[l.customer_id] = 1; }); sel.innerHTML = opts(window.UmangSorted(rowsOf("customers")).filter(function (c) { return on[c.id]; }), cur, "All clients"); sel.value = cur; } });
-  window.UmangLazy = Object.assign(window.UmangLazy || {}, { "lead-customers": function (sel) { var cur = sel.value, own = cur ? sel.options[sel.selectedIndex].cloneNode(true) : null; sel.innerHTML = opts(act("customers"), cur, "Select customer"); sel.value = cur; if (own && sel.value !== cur) { sel.add(own); sel.value = cur; } } });
+  window.UmangLazy = Object.assign(window.UmangLazy || {}, { "lead-customers": function (sel) { var cur = sel.value, own = cur ? sel.options[sel.selectedIndex].cloneNode(true) : null; sel.innerHTML = opts(withPhone(act("customers")), cur, "Select customer"); sel.value = cur; if (own && sel.value !== cur) { sel.add(own); sel.value = cur; } } });
   /* Quick add from the lead form: a small dialog that saves a new master entry and selects it. */
   function openQuickAdd(field, opener) {
     var isSub = field === "lead_subcategory_id", coll = isSub ? "lead-subcategory" : "lead-category", label = isSub ? "Lead Sub-Category" : "Lead Category";
@@ -5501,7 +5504,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "lead_category_id", label: "Category", type: "select", req: 1, live: 1, opts: function () { return U.mact("lead-category"); }, first: "Select Category" },
       { k: "lead_subcategory_ids", label: "Sub Category", type: "multi", drop: 1, opts: function (v) { var on = v.lead_subcategory_ids || [], l = U.mact("lead-subcategory").filter(function (s) { return s.lead_category_id === v.lead_category_id; }); on.forEach(function (id) { var s = U.get(U.m("lead-subcategory"), id); if (s && !l.some(function (x) { return x.id === id; })) l.push(s); }); return l; }, first: v.lead_category_id ? "Select one or more" : "Select a category first" },
       { k: "lead_source_id", label: "Source", type: "select", req: 1, opts: function () { return U.mact("lead-sources"); }, first: "Select Source" },
-      { k: "customer_id", label: "Customer", type: "select", req: 1, opts: function () { return U.mact("customers"); }, first: "Select Customer" },
+      { k: "customer_id", label: "Customer", type: "select", req: 1, opts: function () { return U.mact("customers").map(function (c) { return { id: c.id, name: window.UmangCustName(c) }; }); }, first: "Select Customer" },
       { k: "owner", label: "Project Owner", type: "select", req: 1, opts: USERS, first: "Select Project Owner" },
       { k: "controller", label: "Project Controller", type: "select", req: 1, opts: USERS, first: "Select Project Controller" },
       { k: "cert_applicable", label: "Completion Certification Applicable", type: "yesno", req: 1, first: "Select" },
@@ -7589,7 +7592,7 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/operations.css?v=20261110wrap">
 <link rel="stylesheet" href="assets/lead-dashboard.css?v=20261113b1">
-<script src="assets/operations.js?v=20261225a"></script>
+<script src="assets/operations.js?v=20261225b"></script>
 <script src="assets/lead-dashboard.js?v=20261117ld9"></script>
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261117dk5"></script>

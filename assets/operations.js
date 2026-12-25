@@ -96,7 +96,7 @@
       // Update local lookup immediately; the server snapshot subsequently replaces it.
       U.data[U.m('customers')] = U.mrows('customers').concat([Object.assign({id:added.id},v)]);
       var target = document.getElementById(select.id);
-      if (target) { var option = new Option(v.name,added.id,true,true); target.add(option); target.value = added.id; target.dispatchEvent(new Event('change',{bubbles:true})); }
+      if (target) { var option = new Option(/^(lf_customer_id|up_customer_id)$/.test(target.id)&&window.UmangCustName?window.UmangCustName(v):v.name,added.id,true,true); target.add(option); target.value = added.id; target.dispatchEvent(new Event('change',{bubbles:true})); }
       return 'Customer created and selected.';
     }});
   }
