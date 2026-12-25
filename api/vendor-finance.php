@@ -42,7 +42,7 @@ function vfSource(array $ref): array {
     if(!is_numeric($qty)||!is_finite((float)$qty)||(float)$qty<=0||(float)$qty>1000000000)vfFail('The task quantity is invalid. Correct the assignment first.');
     $source=['kind'=>$kind,'source_id'=>$id,'vendor_id'=>$vendor,'assignment_key'=>$kind.':'.$id.':'.$vendor,'department'=>['recce'=>'Recce','designs'=>'Design','job_assign'=>$r['stage']??'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind],
       'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)(?:\.(\d+))?$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')'.(isset($ln[2])?'-'.$ln[2]:''):''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
-      'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>$item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job')),
+      'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>str_starts_with((string)($item['src']??''),'D:')?'Nos':($item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job'))),
       'description'=>$description?:['recce'=>'Recce','designs'=>'Design','job_assign'=>'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind].' task','assigned_date'=>$r['date']??'','target'=>$r['target']??$r['due']??$job['target']??'','status'=>$r['status']??(!empty($r['closed'])?'Completed':'In Progress'),'photo'=>$item['photo']??$itemMaster['photo']??$r['doc']??null];
     $signature=$source;unset($signature['status']);$source['fingerprint']=hash('sha256',json_encode($signature));return $source;
 }
@@ -137,6 +137,8 @@ if($action==='workorder'){
         $lump=($line['basis']??'')==='lump';$base=$rate===null?null:($lump?$rate:(int)round($task['quantity']*$rate,0,PHP_ROUND_HALF_UP));$tax=$base===null?null:(int)round($base*$bp/10000,0,PHP_ROUND_HALF_UP);
         if($base===null)$pending=true;else{$subtotal+=$base;$gst+=$tax;}$task['basis']=$lump?'lump':'unit';$task['rate_cents']=$rate;$task['gst_bp']=$bp;$task['base_cents']=$base;$task['gst_cents']=$tax;$task['amount_cents']=$base===null?null:$base+$tax;$task['instructions']=trim((string)($line['instructions']??''));$tasks[]=$task;
       }
+      // One Work Order is for one project (owner, 25/12/2026). An order that was made earlier with more keeps them.
+      $pids=fn($l)=>array_unique(array_filter(array_column((array)$l,'project_id')));if(count($pids($tasks))>1&&array_diff($pids($tasks),$old?$pids($old['lines']??[]):[]))vfFail('One Work Order is for one project. Select tasks of one project only.');
       $round=vfMoney($input['round_off']??'0',true);$total=$subtotal+$gst+$round;if($total<0)vfFail('Work Order total cannot be negative.');
       if($old&&$old['status']==='Issued'){$settled=vfSettled($id);$surplus=$pending?0:max(0,$settled-$total);if($surplus&&!($input['release_surplus']??false))vfFail('This revision releases settled amounts to advance. Confirm the adjustment before saving.');if($surplus)vfRelease($id,'Work Order revision released surplus',$surplus);}
       if(!$id)$id=bin2hex(random_bytes(16));$number=$old['no']??'';$seq=$old['seq']??0;

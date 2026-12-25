@@ -350,7 +350,7 @@ function permittedWrite(string $path): bool {
         'projects' => ['projects'], 'recce' => ['recce','projects'], 'recce_updates' => ['recce'],
         'designs' => ['design','projects'], 'design_updates' => ['design'], 'jobs' => ['projects'], 'job_templates' => ['projects'],
         'job_assign' => ['projects'], 'qc' => ['projects'], 'installations' => ['projects'], 'dispatches' => ['projects'],
-        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'credit_notes' => ['invoices'], 'sales_returns' => ['projects'], 'bill_waivers' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
+        'wastage' => ['projects'], 'invoices' => ['invoices'], 'payments' => ['invoices'], 'proformas' => ['invoices','projects'], 'receipts' => ['invoices'], 'receipt_allocations' => ['invoices'], 'client_openings' => ['invoices'], 'credit_notes' => ['invoices'], 'sales_returns' => ['projects'], 'bill_waivers' => ['invoices'], 'project_rates' => ['invoices'], 'complaints' => ['complaints'], 'complaint_updates' => ['complaints'], 'material_requisitions' => ['requisition'], 'app_settings' => ['leads','recce','design','quotations','projects','invoices','complaints','outsource','requisition','masters']
     ];
     if ($path === 'projects' && (in_array('leads.pending-create-project', $allowed, true) || in_array('quotations.pending-create', $allowed, true))) return true;
     if ($path === 'counters') return count($allowed) > 0;
@@ -414,7 +414,7 @@ if ($action === 'blob') {
     header("Content-Security-Policy: sandbox"); header("X-Content-Type-Options: nosniff"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','part-names','materials','stores','delivery-modes','transporters','vehicles'];
-$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials'];
+$collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials','project_rates'];
 function validPath(string $p): bool {
     global $collections, $masters;
     return in_array($p, $collections, true) || (preg_match('#^masters/([a-z-]+)/rows$#', $p, $m) && in_array($m[1], $masters, true)) || (bool)preg_match('#^leads/[a-zA-Z0-9_-]{1,96}/followups$#', $p);
@@ -475,10 +475,11 @@ if ($user && !document('_migrations', 'part-names-v1')) {
 require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
+require __DIR__ . '/part.php'; // User Role Employee: only their own part
+require __DIR__ . '/design_jobs.php'; // jobs from approved designs, their rates, assigning many tasks
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';
 require __DIR__ . '/credits.php';
-require __DIR__ . '/part.php'; // User Role Employee: only their own part
 function seedLostReasons(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='lost-reasons-v1'")->fetchColumn()) return;
     $have = [];
@@ -543,9 +544,10 @@ if ($action === 'batch') {
     $back = lite() ? 0 : 25;
     // An Employee's lists of records come from part.php; masters and settings follow the usual way below.
     $partLists = $partVers = [];
+    if (in_array('project_rates', $paths, true) && !djRatesRight()) { $partLists['project_rates'] = []; $partVers['project_rates'] = ''; $paths = array_values(array_diff($paths, ['project_rates'])); } // rates are not for designers
     if (partUser()) {
         $tokens = []; foreach ($origPaths as $i => $p) $tokens[$p] ??= $known[$i] ?? '';
-        $limited = array_values(array_intersect($paths, PART_PATHS)); if ($limited) [$partLists, $partVers] = partBatch($limited, $tokens, $cur);
+        $limited = array_values(array_intersect($paths, PART_PATHS)); if ($limited) { [$pl, $pv] = partBatch($limited, $tokens, $cur); $partLists += $pl; $partVers += $pv; }
         foreach ($paths as $p) if (($lead = partLeadOf($p)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) { $partLists[$p] = []; $partVers[$p] = ''; }
         $paths = array_values(array_diff($paths, array_keys($partVers)));
     }
@@ -586,6 +588,7 @@ $path = (string)($input['path'] ?? $_GET['path'] ?? '');
 if (!validPath($path)) reject('Unknown collection.');
 $id = (string)($input['id'] ?? $_GET['id'] ?? '');
 if ($action !== 'list' && !preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id)) reject('Invalid record ID.');
+if ($path === 'project_rates' && in_array($action, ['list', 'get'], true) && !djRatesRight()) reply($action === 'list' ? ['docs' => []] : ['id' => $id, 'exists' => false, 'data' => null]);
 if ($action === 'list') {
     if (partUser() && in_array($path, PART_PATHS, true)) reply(['docs' => partRows(partScope()[$path])]);
     if (partUser() && ($lead = partLeadOf($path)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) reply(['docs' => []]);
@@ -672,6 +675,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         }
     }
     if ($path === 'designs') designLines($body, $old);
+    if ($path === 'designs' && $old && !empty($body['lines']) && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') foreach (djJobsWith(array_map(fn($l) => 'D:' . $id . ':' . $l['k'], $body['lines'])) as $j) businessError('Designs of this are in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be canceled.');
     if ($path === 'quotations' && $old && ($old['status'] ?? '') === 'Pending Checking' && ($body['status'] ?? '') === 'Pending Sending' && !empty($old['checker']) && $old['checker'] !== ($user['id'] ?? '') && !canManageUsers()) businessError('Only ' . (mNameOf((string)$old['checker']) ?: 'the checker') . ' or an Admin can mark this quotation as checked.');
     if ($path === 'quotations' && $old) {
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
@@ -694,8 +698,10 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
+    $fromDesign = $path === 'jobs' && djCheckJob($id, $body, $old);
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
-    if ($path === 'jobs') checkDesignLines($id, $body, $old);
+    if ($path === 'jobs' && !$fromDesign) checkDesignLines($id, $body, $old);
+    if ($path === 'project_rates') djCheckRates($id, $body, $old);
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !(document('masters/part-names/rows', $id) || ($old && document('masters/items/rows', $id)))) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'jobs' && !$old && empty($body['rework']) && empty($body['quotation_id']) && ($body['status'] ?? '') !== 'Canceled') businessError('This project has no approved quotation yet. A job can be made after its quotation is approved.');
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
@@ -793,6 +799,7 @@ function designStep(string $id, array &$b, ?array $old): void {
     }
     unset($l);
     if ($n !== count($ks)) businessError('Some of these designs are not there any more. Look at the list again.');
+    if ($ok) foreach (djJobsWith(array_map(fn($k) => 'D:' . $did . ':' . $k, $ks)) as $j) businessError('These designs are in Job ' . ($j['no'] ?? '') . ' already, so they can\'t be changed here.');
     if ($ok) foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs' AND (" . implode(' OR ', array_fill(0, count($ok), 'body LIKE ?')) . ')', array_map(fn($x) => '%"' . $x . '"%', array_map('strval', array_keys($ok))))->fetchAll(PDO::FETCH_COLUMN) as $raw) {
         $j = json_decode($raw, true); if (($j['status'] ?? '') !== 'Canceled' && array_intersect(array_map('strval', array_keys($ok)), (array)($j['design_lines'] ?? []))) businessError('These designs are in Job ' . ($j['no'] ?? '') . ' already, so they can\'t be changed here.');
     }
@@ -809,6 +816,8 @@ function checkDesignLines(string $id, array &$body, ?array $old): void {
     if (($body['status'] ?? '') === 'Canceled') return;
     if (!empty($body['rework'])) businessError('A free rework job is not made from approved designs.');
     $new = array_values(array_diff($l, $was)); $pid = (string)($body['project_id'] ?? ''); $lead = (string)((document('projects', $pid) ?? [])['lead_id'] ?? '');
+    if ($rows = array_values(array_filter($new, 'djParse'))) djTake($rows, $pid, $id);
+    $new = array_values(array_diff($new, $rows));
     foreach ($new as $x) {
         $u = document('design_updates', $x, true); $d = $u ? document('designs', (string)($u['design_id'] ?? ''), !empty($u['lines'])) : null; // locked, so two people can't take the same line
         if (!$d || ($u['kind'] ?? '') !== 'approval' || !((float)($u['approved'] ?? 0) > 0)) businessError('Only designs approved by the client can be put in a job.');
@@ -818,7 +827,7 @@ function checkDesignLines(string $id, array &$body, ?array $old): void {
     if ($new) foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='jobs' AND id<>? AND (" . implode(' OR ', array_fill(0, count($new), 'body LIKE ?')) . ')', array_merge([$id], array_map(fn($x) => '%"' . $x . '"%', $new)))->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $j = json_decode($r['body'], true); if (($j['status'] ?? '') !== 'Canceled' && array_intersect($new, (array)($j['design_lines'] ?? []))) businessError('These approved designs are already in Job ' . ($j['no'] ?? '') . '. Refresh the page.');
     }
-    $first = document('design_updates', $l[0]); $d = $first ? document('designs', (string)($first['design_id'] ?? '')) : null; if ($d) $body['designer'] = (string)($d['designer'] ?? '');
+    $first = djParse($l[0]) ? ['design_id' => djParse($l[0])[0]] : document('design_updates', $l[0]); $d = $first ? document('designs', (string)($first['design_id'] ?? '')) : null; if ($d) $body['designer'] = (string)($d['designer'] ?? '');
 }
 function stepSlug(string $s): string { return trim(preg_replace('/[^a-z0-9]+/', '-', strtolower(trim($s))), '-'); }
 // The parts of a job item: own numbers, quantity = quantity in one piece x job quantity, and at least one step each.

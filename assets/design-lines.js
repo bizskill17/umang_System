@@ -209,7 +209,7 @@ async function fill(v,f){
 /* ================= one design opened: all its designs with their status ================= */
 var DV=null;
 function tag(l){var s=ST[st(l)];return'<span class="dl-tag '+s[1]+'">'+s[0]+'</span>'+(num(l.rv)?'<span class="dl-rv">R'+num(l.rv)+'</span>':'');}
-function jobOf(l){return l.st==='approved'&&l.ok&&U.PJ&&U.PJ.lineJob?U.PJ.lineJob(l.ok):null;}
+function jobOf(l){return l.st==='approved'&&l.ok&&U.PJ&&U.PJ.lineJob?U.PJ.lineJob(l.ok)||(DV?U.PJ.lineJob('D:'+DV.id+':'+l.k):null):null;}
 function mayDo(what){return!U.ro()&&allow('design',what==='approved'||what==='revised'?'client-approval':'in-progress');}
 function can(l,what){return FROM[what].indexOf(st(l))>=0&&!jobOf(l);}
 var ICON={completed:'<path d="m5 12 5 5L20 7"/>',approved:'<path d="M7 11v9H4v-9zM7 11l4-8a2.500 2.500 0 0 1 2.500 2.500V9H19a2 2 0 0 1 2 2.300l-1.200 7A2 2 0 0 1 17.800 20H7"/>',revised:'<path d="M4 4v6h6M4.500 10A8 8 0 1 1 4 14"/>',canceled:'<path d="M6 6l12 12M18 6 6 18"/>'};

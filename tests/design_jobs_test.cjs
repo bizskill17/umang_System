@@ -55,11 +55,11 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  assert.deepEqual(r.map(x=>x.btn.map(b=>b.split('>')[0]).join(',')),['Add Job','Add to Job','Add Job','Add Job','Add Job','Add Job','Add Job','Add Job'],'Add to Job only where a job is there already');
  // ticks: one project and one designer
  const tick=async i=>{await page.locator('#mod-live tbody .dj-t').nth(i).click();await wait(80);};
- assert((await bar()).startsWith('Tick approved lines of one project and one designer'));assert.equal(await page.locator('.dj-all').count(),0,'no tick for all in a mixed list');
+ assert((await bar()).startsWith('Tick approved designs of one project and one designer'));assert.equal(await page.locator('.dj-all').count(),0,'no tick for all in a mixed list');
  await tick(2);await tick(3);await tick(5);await shot('ticked');r=await rows();assert.deepEqual(r.map(x=>x.tick),['off','off','on','on','free','on','off','off']);assert.equal(await bar(),'3 lines ticked · Project 26-27/3, ABC Bank · 28 designs Add Job');
  await tick(3);assert((await bar()).startsWith('2 lines ticked · Project 26-27/3, ABC Bank · 20 designs'));await page.evaluate(()=>U.render());assert.deepEqual((await rows()).map(x=>x.tick),['off','off','on','free','free','on','off','off'],'the ticks stay when the list is drawn again');
  // one tick for all when the list holds one project and one designer
- await page.evaluate(()=>{U.P.st['design.pending-jobs']={xp:'bank'};U.paint();});assert.equal((await rows()).length,4);await page.click('.dj-all');await wait(80);assert((await bar()).startsWith('4 lines ticked · Project 26-27/3, ABC Bank · 31 designs'));await page.click('.dj-all');await wait(80);assert((await bar()).startsWith('Tick approved lines'));await page.evaluate(()=>{U.P.st['design.pending-jobs']={};U.paint();});
+ await page.evaluate(()=>{U.P.st['design.pending-jobs']={xp:'bank'};U.paint();});assert.equal((await rows()).length,4);await page.click('.dj-all');await wait(80);assert((await bar()).startsWith('4 lines ticked · Project 26-27/3, ABC Bank · 31 designs'));await page.click('.dj-all');await wait(80);assert((await bar()).startsWith('Tick approved designs'));await page.evaluate(()=>{U.P.st['design.pending-jobs']={};U.paint();});
  // Excel holds the list without the tick column
  const xls=await page.evaluate(async()=>{let got;const was=U.saveBlob;U.saveBlob=async b=>{got=new TextDecoder().decode(new Uint8Array(await b.arrayBuffer()));};document.querySelector('#mod-live [data-ops="excel"]').click();await new Promise(r=>setTimeout(r,300));U.saveBlob=was;return got;});assert(xls.includes('Designs Approved')&&xls.includes('Batch w3')&&!xls.includes('Select'),'Excel');
 
@@ -103,12 +103,12 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  // ---- A project is not completed while an approved design has no job
  await page.evaluate(()=>U.P.acts['p-complete']('hotel'));await wait();assert((await page.innerText('#u-modal')).includes('5 approved designs have no job yet'));await page.evaluate(()=>U.closeModal());
 
- // ---- Designs kept in rows (their form and view: design_lines_test): one approval is one line, with the items and the quantity of its rows; a row sent back for revision leaves it
+ // ---- Designs kept in rows (their form and view: design_lines_test): every approved row is a line of its own; a row sent back for revision leaves it
  await page.evaluate(async()=>{await U.db.collection(U.m('part-names')).doc('i1').set({name:'Glow Sign Board',status:'Active'});});await go('design.add');assert.equal(await page.locator('#up_approval_required').count(),0);assert.deepEqual(await page.evaluate(()=>{const s=document.createElement('select');UmangLazy['design-items'](s);return[...s.options].map(o=>o.textContent);}),['Choose item','Glow Sign Board'],'only names of the Part Names master');
- const lined=()=>page.evaluate(()=>U.PJ.waitLines().filter(x=>x.d.no==='DSN-R').map(x=>[x.n,U.DL.entryItem(x.u,x.d),U.DL.entryQty(x.u,x.d)])),step=(w,ks)=>page.evaluate(([w,ks])=>U.DL.step(U.rows('designs').find(d=>d.no==='DSN-R'),w,ks,{by:'u2',remarks:'x'}),[w,ks]);
+ const lined=()=>page.evaluate(()=>U.PJ.waitLines().filter(x=>x.d.no==='DSN-R').map(x=>[x.id.split(':')[2],U.nm('items',x.row.item_id),x.row.qty])),step=(w,ks)=>page.evaluate(([w,ks])=>U.DL.step(U.rows('designs').find(d=>d.no==='DSN-R'),w,ks,{by:'u2',remarks:'x'}),[w,ks]);
  await page.evaluate(async()=>{for(const [k,n] of [['i7','Flex Banner'],['i1','Glow Sign Board']])await U.db.collection(U.m('part-names')).doc(k).set({name:n,status:'Active'});const r=(i,q)=>({item_id:i,width:10,height:3,uom:'Foot',qty:q});await U.add('designs',Object.assign({no:'DSN-R',date:'2026-12-24',due:'2027-01-20',project_id:'mall',customer_id:U.get('projects','mall').customer_id,designer:'u2',approval_required:true},U.DL.body([r('i1',2),r('i7',5),r('i1',1)])));});await wait();
- await step('completed',['1','2','3']);await wait();assert.deepEqual(await lined(),[]);await step('approved',['1','2']);await wait();await step('approved',['3']);await wait();assert.deepEqual((await lined()).sort(),[[1,'Glow Sign Board',1],[2,'Glow Sign Board, Flex Banner',7]]);
- await go('design.pending-jobs');r=await rows();assert.deepEqual(r.filter(x=>x['Item Name'].includes('Flex')).map(x=>x['Job Quantity']),['7']);await shot('rows');
- await step('revised',['3']);await wait();await step('revised',['1']);await wait();assert.deepEqual(await lined(),[[1,'Flex Banner',5]]);await step('canceled',['2']);await wait();assert.deepEqual(await lined(),[]);
+ await step('completed',['1','2','3']);await wait();assert.deepEqual(await lined(),[]);await step('approved',['1','2']);await wait();await step('approved',['3']);await wait();assert.deepEqual(await lined(),[['1','Glow Sign Board',2],['2','Flex Banner',5],['3','Glow Sign Board',1]]);
+ await go('design.pending-jobs');r=await rows();assert.deepEqual(r.filter(x=>x['Item Name'].includes('Flex')).map(x=>x['Quantity']),['5']);await shot('rows');
+ await step('revised',['3']);await wait();await step('revised',['1']);await wait();assert.deepEqual(await lined(),[['2','Flex Banner',5]]);await step('canceled',['2']);await wait();assert.deepEqual(await lined(),[]);
  assert.deepEqual(errors,[]);console.log('PASS design jobs');
 }finally{await browser.close();}})().catch(e=>{console.error(e);process.exit(1);});

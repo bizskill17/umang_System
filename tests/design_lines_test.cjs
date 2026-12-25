@@ -78,7 +78,7 @@ await page.click('#dl-view [data-dv="hist"]');await wait();t=await text('#u-moda
 await page.fill('#dv-q','tezpur');await wait();assert.equal(await page.locator('#dl-view tbody tr').count(),1);await page.keyboard.press('Escape');await wait();assert.equal(await page.locator('#dl-view').count(),0);
 console.log('steps ok');
 // ---- the approved ones go in a job as today; then they can not be changed any more
-await go('design.pending-jobs');t=await text('#mod-live');assert(t.includes('Front Sign Board')&&t.includes('1 approved line, 2 designs'),t.slice(0,700));
+await go('design.pending-jobs');t=await text('#mod-live');assert(t.includes('Front Sign Board')&&t.includes('2 approved designs'),t.slice(0,700));
 await page.evaluate(async()=>{const u=U.rows('design_updates').find(x=>x.step==='approved');await U.db.collection('jobs').doc('j1').set({no:'26/27 - 1',seq:1,fy:'26-27',date:'2026-12-24',project_id:'p1',quotation_id:'q1',customer_id:'c1',status:'Pending',designer:'u1',design_lines:[u.id],items:[]});});await wait(300);
 await page.evaluate(id=>U.P.acts['design-history'](id),A);await wait(300);await shot('job');assert((await stat())[0].includes('Job 26/27 - 1'));assert.equal(await page.locator('#dl-view tbody tr').first().locator('.dl-ic').count(),0);await page.click('#dl-view [data-dv="close"]');await wait();await page.evaluate(id=>U.P.acts['design-edit'](id),A);await wait(400);
 // ---- more designs later: finished rows stay as they are

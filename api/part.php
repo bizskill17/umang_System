@@ -73,6 +73,8 @@ function partScope(): array {
         foreach ($D['quotations'] as $id => $b) if (isset($mk[$b['project_id'] ?? ''])) $bare['quotations'][$id] = 1;
         foreach ($D['jobs'] as $id => $b) if (isset($mk[$b['project_id'] ?? ''])) $set('jobs', (string)$id, 2);
     }
+    // Tasks Pending Assigning: a designer gives the steps of the jobs made from their own designs to a machine or a vendor (owner, 25/12/2026).
+    if (partRight(['design.pending-assign'])) foreach ($D['jobs'] as $id => $b) if (($b['designer'] ?? '') === $me && !in_array($b['status'] ?? '', ['Canceled'], true)) { $set('jobs', (string)$id, 1); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
     // 5. Updates and follow-ups go with their record
     foreach (['quote_followups'=>['quotation_id','quotations'],'recce_updates'=>['recce_id','recce'],'design_updates'=>['design_id','designs'],'complaint_updates'=>['complaint_id','complaints']] as $p => [$k, $parent]) foreach ($D[$p] as $id => $b) if (isset($L[$parent][$b[$k] ?? ''])) $set($p, (string)$id, $L[$parent][$b[$k]]);
     // 6. Names only: what the records above point to
