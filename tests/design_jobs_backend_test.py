@@ -149,6 +149,10 @@ def main():
                 ask([T('j8','L3.1')],200,Z);assert need()['L3.1|Printing']['qty']==1;ZZ.call('update',{'path':'job_assign','id':'b1','data':{'vendor_id':'v1','machine_id':''}});assert need()['L3.1|Printing']['qty']==1
                 Z.call('update',{'path':'job_assign','id':'b1','data':{'completed':1}});asg('b2',ZZ,200,vendor_id='v1');assert need()=={}   # given from the older screen: the mark goes
                 update('projects','p1',{'controller':'','owner':''})
+                # all screens without the tick gives no vendor; the tick of its own does
+                put('designs','dw',{'no':'DSN-dw','project_id':'p1','customer_id':'c1','designer':'u7','approval_required':True,'lines':[row(description='W')]});step('ww','dw','completed',['1']);step('aw','dw','approved',['1']);put('jobs','j9',job([it(1,'D:dw:1',2,'Printing')]))
+                for tick,st in [(None,400),(False,400),(True,200)]:
+                    update('masters/users/rows','z1',dict({'allowed_views':None,'perm_add':None,'perm_edit':None},**({} if tick is None else {'assign_outsource':tick})));Z=Client(c.base);Z.login('Zed',pw);r=give([T('j9','L1.1')],st,Z,vendor_id='v1');assert st==200 or says(r,'Required Outsource'),r
                 raw=json.dumps(A.call('batch&paths=projects,quotations,jobs,designs,proformas&vers=,,,,')['lists']);assert '"rate"' not in raw and '"base"' not in raw
                 print('Jobs from designs passed: approved once, own project, assigning, Work Order of one project, rates, billing from the delivery challan, Cancel Order, rights.')
             finally:
