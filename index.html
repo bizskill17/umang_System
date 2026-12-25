@@ -4436,7 +4436,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   // The + that adds a name to a master shows only to a person whose name the server will save (permittedWrite and designerNewItem in api/index.php).
   U.mayAdd = function (coll) {
     var A = window.UmangAuth || {}, k = "master:m-" + coll, sees = function (x) { return !A.allow || A.allow("projects", x); };
-    return sees("m-" + coll) && (!window.UmangCan || window.UmangCan("add", k)) || coll === "part-names" && (A.full || Array.isArray(A.allowed) && A.allowed.indexOf("master:m-items") !== -1 || U.isDesigner(U.get(U.m("users"), U.meId())));
+    return sees("m-" + coll) && (!window.UmangCan || window.UmangCan("add", k)) || coll === "part-names" && (Array.isArray(A.allowed) && A.allowed.indexOf("master:m-items") !== -1 || U.isDesigner(U.get(U.m("users"), U.meId())));
   };
   U.isDesigner = function (u) { return !!u && /\bdesigner\b/i.test(U.nm("designation", u.designation_id)); };
   U.designers = function (cur) {
