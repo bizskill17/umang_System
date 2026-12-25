@@ -492,6 +492,18 @@ if ($user && !document('_migrations', 'recce-purge-v1')) {
         query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','recce-purge-v1','{}')"); txCommit(); purgeFilesNow();
     } catch (Throwable $e) { txRollback(); error_log('Umang recce purge: ' . get_class($e)); }
 }
+// Once only: one serial of quotation numbers for all firms (see quote_numbers.php).
+require_once __DIR__ . '/quote_numbers.php';
+if ($user && !document('_migrations', 'quote-serial-v1')) {
+    txBegin();
+    try {
+        if (!document('_migrations', 'quote-serial-v1')) {
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','quote-serial-v1','{}')"); $done = quoteSerialOnce(dirname(__DIR__, 2) . '/config');
+            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', 'quote-serial-v1']);
+        }
+        txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang quotation numbers: ' . get_class($e) . ' ' . $e->getMessage()); }
+}
 // Once only: Part Names becomes the one item list (see part_names.php).
 if ($user && !document('_migrations', 'part-names-v1')) {
     require_once __DIR__ . '/part_names.php'; txBegin();
@@ -702,6 +714,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
             if ($path === 'quotations') { $body['firm_id'] = $lead['firm_id'] ?? ''; if (!empty($lead['owner_id'])) $body['sales_person'] = $lead['owner_id']; }
         }
     }
+    if ($path === 'quotations') quoteNumber($body, $old);
     if ($path === 'designs') designLines($body, $old);
     if ($path === 'designs' && $old && !empty($body['lines']) && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') foreach (djJobsWith(array_map(fn($l) => 'D:' . $id . ':' . $l['k'], $body['lines'])) as $j) businessError('Designs of this are in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be canceled.');
     if ($path === 'quotations' && $old && ($old['status'] ?? '') === 'Pending Checking' && ($body['status'] ?? '') === 'Pending Sending' && !empty($old['checker']) && $old['checker'] !== ($user['id'] ?? '') && !canManageUsers()) businessError('Only ' . (mNameOf((string)$old['checker']) ?: 'the checker') . ' or an Admin can mark this quotation as checked.');
@@ -946,16 +959,16 @@ function purgeFilesNow(): void { global $PURGE_FILES, $privateStorage; foreach (
 function mNameOf(string $id): string { $u = $id === '' ? null : document('masters/users/rows', $id); return (string)($u['name'] ?? ''); }
 /* A new job gets its number here, in the same save: the highest number of its financial year + 1, while no other job can take one.
    A save that fails takes no number, so none goes missing. A number sent with the job (older entries) is kept only if no other job has it. */
-function yearNumber(array &$b, string $path, string $key, string $label): void {
+function yearNumber(array &$b, string $path, string $key, string $label, ?callable $write = null, ?callable $mine = null): void {
     $d = preg_match('/^\d{4}-\d{2}-\d{2}$/', (string)($b['date'] ?? '')) ? $b['date'] : (new DateTime('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');
     $y = (int)substr($d, 0, 4); $st = (int)substr($d, 5, 2) >= 4 ? $y : $y - 1; $fy = sprintf('%02d-%02d', $st % 100, ($st + 1) % 100);
     query('INSERT IGNORE INTO umang_leases(lease_key,holder,expires_at) VALUES(?,?,0)', [$key . 'no/' . $fy, '']);
     query('SELECT holder FROM umang_leases WHERE lease_key=? FOR UPDATE', [$key . 'no/' . $fy]);
     $top = 0; $used = [];
-    foreach (query("SELECT body FROM umang_documents WHERE collection_path=?", [$path])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $x = json_decode($raw, true); $used[(string)($x['no'] ?? '')] = 1; if (($x['fy'] ?? '') === $fy) $top = max($top, (int)($x['seq'] ?? 0)); }
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path=?", [$path])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $x = json_decode($raw, true); $used[(string)($x['no'] ?? '')] = 1; if (($x['fy'] ?? '') === $fy && (!$mine || $mine($x))) $top = max($top, (int)($x['seq'] ?? 0)); }
     if (trim((string)($b['no'] ?? '')) !== '') { if (isset($used[(string)$b['no']])) businessError($label . ' ' . $b['no'] . ' is already used. Save again to get the next number.'); return; }
     $start = (int)((document('counters', $key . '-' . $fy) ?? [])['next'] ?? 0); if ($start > $top + 1) $top = $start - 1; // a starting number set for the year is kept
-    $b['fy'] = $fy; $b['seq'] = $top + 1; $b['no'] = str_replace('-', '/', $fy) . ' - ' . ($top + 1);
+    $b['fy'] = $fy; $b['seq'] = $top + 1; $b['no'] = $write ? $write(str_replace('-', '/', $fy), $top + 1) : str_replace('-', '/', $fy) . ' - ' . ($top + 1);
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['counters', $key . '-' . $fy, json_encode(['next' => $top + 2])]);
 }
 function requireScreenshot(mixed $file): void {
