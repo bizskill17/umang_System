@@ -38,7 +38,7 @@ U.act('ta-go',function(id){
    if(window.UmangServer&&window.UmangServer.jobTasks)ids=(await window.UmangServer.jobTasks(b)).ids;
    else for(var i=0;i<b.tasks.length;i++){var x=b.tasks[i],ref=await U.add('job_assign',{job_id:x.job_id,lid:x.lid,stage:s,qty:x.qty,date:b.date,assignedAt:U.now(),target:b.target,remarks:b.remarks,completed:0,closed:false,log:[],machine_id:b.machine_id,assignee:'',vendor_id:b.vendor_id});ids.push(ref.id);if((U.get('jobs',x.job_id)||{}).status==='Pending')await U.upd('jobs',x.job_id,{status:'In Progress'});}
    T.ids={};var say=J.many(l.length,s+' task')+' given to '+J.whoName(w)+'.';
-   if(w.vendor_id&&J.may('outsource','create-work-order')){if(ids.length<=100){var keys=ids.map(function(i){return'job_assign:'+i+':'+w.vendor_id;}).join(',');setTimeout(function(){makeOrder(keys);},60);}else say+=' One Work Order takes 100 tasks, so make them from Outsource.';}
+   if(w.vendor_id&&J.may('outsource','create-work-order')){if(ids.length<=500){var keys=ids.map(function(i){return'job_assign:'+i+':'+w.vendor_id;}).join(',');setTimeout(function(){makeOrder(keys);},60);}else say+=' One Work Order takes 500 tasks, so make them from Outsource.';}
    else if(w.vendor_id)say+=' The Work Order is made from Outsource.';return say;}});});
 // The Work Order form opens with these tasks as soon as its lists are here.
 function makeOrder(keys){var need=['recce','designs','jobs','job_assign','projects','dispatches','installations','leads','work_orders'],n=0;need.forEach(U.watch);(function go(){if(need.every(function(p){return U.has(p);})&&keys.split(',').every(function(k){return U.get('job_assign',k.split(':')[1]);}))P.acts['wo-from-tasks'](keys);else if(n++<80)setTimeout(go,100);})();}

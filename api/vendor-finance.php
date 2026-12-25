@@ -26,6 +26,34 @@ function vfVendor(string $value): string {
     if(document('masters/vendors/rows',$value))return $value;
     $matches=array_values(array_filter(vfRows('masters/vendors/rows'),fn($v)=>strcasecmp(trim($v['name']??''),trim($value))===0));return count($matches)===1?$matches[0]['id']:'';
 }
+const VF_AREA=['foot'=>1,'inch'=>1/144,'cm'=>1/900,'metre'=>10.7639]; // the same factors as in quotations: a side in this unit, the area in sq. ft.
+/* Rounds a half up after leaving out the noise of floating point (13 digits). The form does exactly the same (rnd in work-orders.js), so both always show one total. */
+function vfRound(float $x): float { return round((float)sprintf('%.12e',$x),0,PHP_ROUND_HALF_UP); }
+/* Size of the thing a task is for: a part has its own size; the only part of an item, or the whole item, has the size of the item. */
+function vfSize(array $item,?array $part): array {
+    $w=$part?(float)($part['width']??0):0;$h=$part?(float)($part['height']??0):0;$u=trim((string)($part['unit']??''))?:'Inch';
+    if(!($w>0&&$h>0)){if($part&&count((array)($item['parts']??[]))>1)return [];$w=(float)($item['width']??0);$h=(float)($item['height']??0);$u=trim((string)($item['uom']??''));}
+    return $w>0&&$h>0&&isset(VF_AREA[strtolower($u)])?['width'=>round($w,3),'height'=>round($h,3),'size_unit'=>$u]:[];
+}
+/* Amounts of one line for its net quantity (ordered less cancelled). Basis: unit (per piece, site, design), sqft (area) or lump. */
+function vfLine(array $l): array {
+    $q=(float)$l['quantity'];$has=!empty($l['width'])&&!empty($l['height'])&&isset(VF_AREA[strtolower((string)($l['size_unit']??''))]);
+    $l['area']=$has?vfRound($q*$l['width']*$l['height']*VF_AREA[strtolower($l['size_unit'])]*100)/100:null;$rate=$l['rate_cents']??null;$basis=$l['basis']??'unit';
+    if($rate===null)$base=$q>0?null:0;else{$mult=$basis==='lump'?($q>0?1:0):($basis==='sqft'?(float)$l['area']:$q);if($mult*$rate>9999999999999)vfFail('The calculated task amount is too large.');$base=(int)vfRound($mult*$rate);}
+    $tax=$base===null?null:(int)vfRound($base*(int)($l['gst_bp']??0)/10000);
+    $l['base_cents']=$base;$l['gst_cents']=$tax;$l['amount_cents']=$base===null?null:$base+$tax;return $l;
+}
+/* Totals of a Work Order: its lines, the other charges (transport, freight …) and the round off. Value pending while a line that is still ordered has no rate. */
+function vfOrderSum(array $w): array {
+    $s=0;$g=0;$pending=false;foreach($w['lines'] as $l){if($l['base_cents']===null){$pending=true;continue;}$s+=(int)$l['base_cents'];$g+=(int)$l['gst_cents'];}
+    foreach((array)($w['charges']??[]) as $c){$s+=(int)$c['base_cents'];$g+=(int)$c['gst_cents'];}
+    $w['subtotal_cents']=$s;$w['gst_cents']=$g;$w['total_cents']=$s+$g+(int)($w['round_cents']??0);$w['value_pending']=$pending;if($w['total_cents']<0)vfFail('Work Order total cannot be negative.');return $w;
+}
+function vfCancelled(array $l,float $q,string $reason,string $now,string $by): array {
+    $l['ordered']=(float)($l['ordered']??((float)$l['quantity']+(float)($l['cancelled']??0)));$l['cancelled']=round((float)($l['cancelled']??0)+$q,3);$l['quantity']=max(0,round((float)$l['quantity']-$q,3));
+    $l['cancel_log'][]=['qty'=>$q,'at'=>$now,'by'=>$by,'reason'=>$reason];return vfLine($l);
+}
+function vfNotBilled(array $w): void { if(trim((string)($w['bill_reference']??''))!=='')vfFail('The vendor\'s invoice '.$w['bill_reference'].' is recorded on '.($w['no']??'this Work Order').', so it is locked. An admin can remove the invoice first.'); }
 function vfSource(array $ref): array {
     $kind=(string)($ref['kind']??'');$id=(string)($ref['source_id']??'');
     if(!in_array($kind,['recce','designs','job_assign','projects','dispatches','installations'],true))vfFail('Invalid outsourced task.');
@@ -35,7 +63,7 @@ function vfSource(array $ref): array {
     $leadId=$r['lead_id']??$p['lead_id']??'';$lead=$leadId?(document('leads',(string)$leadId)??[]):[];
     $vendor=vfVendor((string)($kind==='projects'?(($r['outsource_to']??'')?:(($r['vendor_id']??'')?:(is_array($r['vendor_ids']??null)?(string)($r['vendor_ids'][0]??''):''))):($kind==='dispatches'?($r['party']??''):($r['vendor_id']??''))));
     if(!$vendor||($kind==='dispatches'&&($r['mode_type']??'')!=='Outsource'))vfFail('Select a valid vendor on each outsourced task before preparing its Work Order.');
-    $item=[];$part='';foreach($job['items']??[] as $it){if(($it['lid']??'')===($r['lid']??''))$item=$it;foreach((array)($it['parts']??[]) as $pt)if(($pt['lid']??'')===($r['lid']??'')){$item=$it;$part=trim((string)($pt['name']??''));}}
+    $item=[];$part='';$pt0=null;foreach($job['items']??[] as $it){if(($it['lid']??'')===($r['lid']??''))$item=$it;foreach((array)($it['parts']??[]) as $pt)if(($pt['lid']??'')===($r['lid']??'')){$item=$it;$pt0=$pt;$part=trim((string)($pt['name']??''));}}
     $itemMaster=!empty($item['item_id'])?(document('masters/part-names/rows',(string)$item['item_id'])??document('masters/items/rows',(string)$item['item_id'])??[]):[];
     $description=$kind==='installations'?trim('Installation - '.($itemMaster['name']??'').' '.($item['description']??'')):($kind==='job_assign'?trim(($r['stage']??'').' - '.($part!==''?$part.', ':'').($itemMaster['name']??'').' '.($item['description']??'')):((is_array($r['outsource_job']??null)?implode(', ',array_map('strval',$r['outsource_job'])):($r['outsource_job']??''))?:($r['remarks']??'')));
     $qty=$kind==='recce'?($r['units']??1):($kind==='designs'?($r['count']??1):(in_array($kind,['job_assign','installations'],true)?($r['qty']??1):1));
@@ -44,6 +72,10 @@ function vfSource(array $ref): array {
       'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)(?:\.(\d+))?$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')'.(isset($ln[2])?'-'.$ln[2]:''):''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
       'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>str_starts_with((string)($item['src']??''),'D:')?'Nos':($item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job'))),
       'description'=>$description?:['recce'=>'Recce','designs'=>'Design','job_assign'=>'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind].' task','assigned_date'=>$r['date']??'','target'=>$r['target']??$r['due']??$job['target']??'','status'=>$r['status']??(!empty($r['closed'])?'Completed':'In Progress'),'photo'=>$item['photo']??$itemMaster['photo']??$r['attach']??$r['doc']??null];
+    // What the Work Order PDF is grouped by, and what the size list shows for each row.
+    $iname=trim((string)($itemMaster['name']??''));$size=$item?vfSize($item,$pt0):[];if($size&&isset(VF_AREA[strtolower((string)$source['uom'])]))$source['uom']='Nos';
+    $source['item_name']=$item?($part!==''&&strcasecmp($part,$iname)!==0?$part.($iname!==''?' ('.$iname.')':''):$iname):'';$source['detail']=trim((string)($item['description']??''));$source['location']=trim((string)($item['location']??$r['site_address']??''));$source['contact']=trim((string)($r['site_contact']??''));$source+=$size;
+    if($kind==='designs')$source['list']=array_values(array_map(fn($l)=>['k'=>(string)$l['k'],'item'=>(string)($l['item']??(document('masters/part-names/rows',(string)($l['item_id']??''))['name']??'')),'detail'=>(string)($l['description']??''),'location'=>(string)($l['location']??''),'width'=>$l['width']??'','height'=>$l['height']??'','unit'=>(string)($l['uom']??''),'qty'=>(float)($l['qty']??0)],array_filter((array)($r['lines']??[]),fn($l)=>($l['st']??'')!=='canceled')));
     $signature=$source;unset($signature['status']);$source['fingerprint']=hash('sha256',json_encode($signature));return $source;
 }
 function vfUsed(string $payment): int {
@@ -62,7 +94,7 @@ function vfDone(array $l,array $w): float {
 }
 function vfAccepted(array $w): int {
     if(!empty($w['opening']))return (int)$w['total_cents'];$sum=0;$all=true;
-    foreach((array)($w['lines']??[]) as $l){$q=(float)($l['quantity']??0);$f=$q>0?min(1,max(0,vfDone($l,$w)/$q)):0;if($f<1)$all=false;$sum+=(int)round((int)($l['amount_cents']??0)*$f);}
+    foreach((array)($w['lines']??[]) as $l){$q=(float)($l['quantity']??0);if($q<=0&&!empty($l['cancelled']))continue;$f=$q>0?min(1,max(0,vfDone($l,$w)/$q)):0;if($f<1)$all=false;$sum+=(int)round((int)($l['amount_cents']??0)*$f);}
     return $all&&empty($w['value_pending'])?(int)$w['total_cents']:$sum;
 }
 function vfNumber(string $prefix,string $firm,string $date): array {
@@ -115,7 +147,7 @@ if($action==='workorder'&&in_array((string)($input['command']??''),['material_se
 if($action==='workorder'){
     $command=(string)($input['command']??'');$vendor=(string)($input['vendor_id']??'');$firm=(string)($input['firm_id']??'');$request=(string)($input['request_id']??'');
     if(!preg_match('/^[a-zA-Z0-9_-]{16,96}$/',$request))reject('A unique request reference is required.');
-    $allowed=$command==='download'?($user['allowed_views']??null):writeRights();$isOrder=in_array($command,['save_order','cancel_order','mark_shared','download','record_bill','accept'],true);
+    $allowed=$command==='download'?($user['allowed_views']??null):writeRights();$isOrder=in_array($command,['save_order','cancel_order','cancel_qty','mark_shared','download','record_bill','remove_bill','accept'],true);
     $views=$isOrder?['outsource.pending-work-orders','outsource.work-orders','outsource.create-work-order','outsource.make-department','outsource.make-vendor','outsource.track-department','outsource.track-vendor','outsource.invoice-department','outsource.invoice-vendor','outsource.fill-rate']:['outsource.vendor-payments','outsource.advances','outsource.pending-payments','outsource.vendor-ledger','outsource.pay-vendors','outsource.material-issue','outsource.issue-material','outsource.material-with-vendors'];
     if(in_array($command,['opening','opening_cancel'],true))$views=['outsource.opening-balances'];if(in_array($command,['post_material','unlock_material'],true))$views=['invoices.pending-tally','invoices.add'];
     if(empty($user['owner'])&&is_array($allowed)&&!array_intersect($views,$allowed)&&!($command!=='download'&&seesAndWrites($views,['outsource','invoices'])))reject('You do not have permission for this Work Order or payment action.',403);
@@ -126,32 +158,64 @@ if($action==='workorder'){
     $requestHash=hash('sha256',json_encode($input));$prior=document('finance_events',$request,true);if($prior){if(!vfScope($prior,$vendor,$firm)||$prior['command']!==$command||($prior['actor']??'')!==$user['id']||($prior['payload_hash']??'')!==$requestHash)vfFail('Request reference already used.');txCommit();reply($prior['result']);}
     $now=(new DateTimeImmutable('now',new DateTimeZone('UTC')))->format('Y-m-d\TH:i:s.u\Z');$actor=(string)$user['id'];$date=vfDate($input['date']??date('Y-m-d'));$id=(string)($input['id']??'');$result=['ok'=>true];$eventAmount=0;
     if($command==='save_order'){
-      $old=$id?document('work_orders',$id,true):null;if($id&&!$old)vfFail('Work Order no longer exists.');if($old&&!vfScope($old,$vendor,$firm))vfFail('Vendor and firm cannot be changed on an existing Work Order.');if(!empty($old['opening']))vfFail('An opening balance cannot be edited as a Work Order.');if(($old['status']??'')==='Cancelled')vfFail('A cancelled Work Order cannot be edited.');
-      $lines=$input['lines']??[];if(!is_array($lines)||!count($lines)||count($lines)>100)vfFail('Select between 1 and 100 tasks.');
+      $old=$id?document('work_orders',$id,true):null;if($id&&!$old)vfFail('Work Order no longer exists.');if($old&&!vfScope($old,$vendor,$firm))vfFail('Vendor and firm cannot be changed on an existing Work Order.');if(!empty($old['opening']))vfFail('An opening balance cannot be edited as a Work Order.');if(($old['status']??'')==='Cancelled')vfFail('A cancelled Work Order cannot be edited.');if($old)vfNotBilled($old);
+      $lines=$input['lines']??[];if(!is_array($lines)||!count($lines)||count($lines)>500)vfFail('Select between 1 and 500 tasks.');
       if(($input['status']??'')!=='Issued')vfFail('Work Orders are no longer saved as drafts. Refresh the page and save again.');$issued=true;
-      $seen=[];$tasks=[];$subtotal=0;$gst=0;$pending=false;$taxMode=(string)($input['tax_mode']??'None');if(!in_array($taxMode,['None','CGST/SGST','IGST'],true))vfFail('Choose a valid GST treatment.');
+      $seen=[];$tasks=[];$taken=[];foreach(vfRows('work_orders') as $other)if($other['id']!==$id&&$other['status']==='Issued')foreach($other['lines']??[] as $x)if((float)($x['quantity']??0)>0)$taken[$x['assignment_key']]=1;$oldBy=[];foreach((array)($old['lines']??[]) as $x)if((float)($x['quantity']??0)>0)$oldBy[$x['assignment_key']]=$x;$taxMode=(string)($input['tax_mode']??'None');if(!in_array($taxMode,['None','CGST/SGST','IGST'],true))vfFail('Choose a valid GST treatment.');
       foreach($lines as $line){if(!is_array($line))vfFail('Invalid task line.');$task=vfSource($line);if($task['vendor_id']!==$vendor)vfFail('All tasks must be assigned to the selected vendor.');if($task['firm_id']&&$task['firm_id']!==$firm)vfFail('Select tasks belonging to the same issuing firm.');if(isset($seen[$task['assignment_key']]))vfFail('A task is selected more than once.');$seen[$task['assignment_key']]=true;
-        if($issued){if(($task['status']??'')==='Canceled')vfFail('Cancelled tasks cannot be newly issued.');foreach(vfRows('work_orders') as $other)if($other['id']!==$id&&$other['status']==='Issued')foreach($other['lines'] as $existing)if($existing['assignment_key']===$task['assignment_key'])vfFail('A selected task already belongs to an issued Work Order.');}
+        if($issued){if(($task['status']??'')==='Canceled')vfFail('Cancelled tasks cannot be newly issued.');if(isset($taken[$task['assignment_key']]))vfFail('A selected task already belongs to an issued Work Order.');}
         $rate=($line['rate']??'')===''?null:vfMoney($line['rate']);$pct=(string)($line['gst_pct']??'0');if(!is_numeric($pct)||(float)$pct<0||(float)$pct>100||round((float)$pct,2)!=(float)$pct)vfFail('GST percentage must be between 0 and 100, with at most two decimals.');$bp=(int)round((float)$pct*100);if($bp&&$taxMode==='None')vfFail('Choose CGST/SGST or IGST when GST is entered.');
-        if($rate!==null&&$task['quantity']*$rate>9999999999999)vfFail('The calculated task amount is too large.');
-        $lump=($line['basis']??'')==='lump';$base=$rate===null?null:($lump?$rate:(int)round($task['quantity']*$rate,0,PHP_ROUND_HALF_UP));$tax=$base===null?null:(int)round($base*$bp/10000,0,PHP_ROUND_HALF_UP);
-        if($base===null)$pending=true;else{$subtotal+=$base;$gst+=$tax;}$task['basis']=$lump?'lump':'unit';$task['rate_cents']=$rate;$task['gst_bp']=$bp;$task['base_cents']=$base;$task['gst_cents']=$tax;$task['amount_cents']=$base===null?null:$base+$tax;$task['instructions']=trim((string)($line['instructions']??''));$tasks[]=$task;
+        $basis=(string)($line['basis']??'unit');$task['basis']=in_array($basis,['lump','sqft'],true)?$basis:'unit';if($task['basis']==='sqft'&&empty($task['width']))vfFail('The rate of '.$task['reference'].' can\'t be per sq. ft., because it has no size.');
+        $task['rate_cents']=$rate;$task['gst_bp']=$bp;$task['instructions']=trim((string)($line['instructions']??''));$task['ordered']=$task['quantity'];$was=$oldBy[$task['assignment_key']]??null;
+        if($was){$gone=(float)($was['cancelled']??0);if($gone>0)$task['cancel_log']=$was['cancel_log']??[];$less=round((float)$was['quantity']-$task['quantity'],3);if($less>0){$gone+=$less;$task['cancel_log'][]=['qty'=>$less,'at'=>$now,'by'=>$actor,'reason'=>'The task was made smaller'];}if($gone>0){$task['cancelled']=round($gone,3);$task['ordered']=round($task['quantity']+$gone,3);}}
+        $tasks[$task['assignment_key']]=vfLine($task);
       }
+      // A line of the issued order never vanishes: what is taken out, or was cancelled before, stays as cancelled, so it can be seen later.
+      $all=[];foreach((array)($old['lines']??[]) as $x){$k=$x['assignment_key'];if((float)($x['quantity']??0)<=0){$all[]=$x;continue;}if(isset($tasks[$k])){$all[]=$tasks[$k];unset($tasks[$k]);continue;}
+        if(vfDone($x,$old)>0)vfFail('Work is already done on '.$x['reference'].', so it can\'t be taken out. Cancel only the quantity that is left.');$all[]=vfCancelled($x,(float)$x['quantity'],'Taken out in a revision',$now,$actor);}
+      $tasks=array_merge($all,array_values($tasks));
+      $charges=[];$given=array_key_exists('charges',$input);foreach($given?(array)$input['charges']:(array)($old['charges']??[]) as $c){if(!is_array($c))vfFail('Invalid charge.');if(!$given){$charges[]=$c;continue;}$cn=trim((string)($c['name']??''));$ca=trim((string)($c['amount']??''));if($cn===''&&$ca==='')continue;if($cn===''||mb_strlen($cn)>60)vfFail('Enter the name of each charge, for example Transportation.');$cb=vfMoney($ca);if($cb<=0)vfFail('Enter the amount of '.$cn.'.');
+        $cp=$taxMode==='None'?'0':(string)($c['gst_pct']??'0');if($cp==='')$cp='0';if(!is_numeric($cp)||(float)$cp<0||(float)$cp>100)vfFail('Enter the GST % of '.$cn.' from 0 to 100.');$cg=(int)round((float)$cp*100);$charges[]=['name'=>$cn,'base_cents'=>$cb,'gst_bp'=>$cg,'gst_cents'=>(int)vfRound($cb*$cg/10000)];}
+      if(count($charges)>20)vfFail('At most 20 charges.');
       // One Work Order is for one project (owner, 25/12/2026). An order that was made earlier with more keeps them.
       $pids=fn($l)=>array_unique(array_filter(array_column((array)$l,'project_id')));if(count($pids($tasks))>1&&array_diff($pids($tasks),$old?$pids($old['lines']??[]):[]))vfFail('One Work Order is for one project. Select tasks of one project only.');
-      $round=vfMoney($input['round_off']??'0',true);$total=$subtotal+$gst+$round;if($total<0)vfFail('Work Order total cannot be negative.');
+      $round=vfMoney($input['round_off']??'0',true);$sum=vfOrderSum(['lines'=>$tasks,'charges'=>$charges,'round_cents'=>$round]);$subtotal=$sum['subtotal_cents'];$gst=$sum['gst_cents'];$total=$sum['total_cents'];$pending=$sum['value_pending'];
       if($old&&$old['status']==='Issued'){$settled=vfSettled($id);$surplus=$pending?0:max(0,$settled-$total);if($surplus&&!($input['release_surplus']??false))vfFail('This revision releases settled amounts to advance. Confirm the adjustment before saving.');if($surplus)vfRelease($id,'Work Order revision released surplus',$surplus);}
       if(!$id)$id=bin2hex(random_bytes(16));$number=$old['no']??'';$seq=$old['seq']??0;
       if($issued&&!$number){$year=(int)substr($date,0,4);if((int)substr($date,5,2)<4)$year--;$fy=substr((string)$year,-2).'/'.substr((string)($year+1),-2);$key='work-order-'.$year;query('INSERT IGNORE INTO umang_leases(lease_key,holder,expires_at) VALUES(?,?,0)',[$key,'']);query('SELECT holder FROM umang_leases WHERE lease_key=? FOR UPDATE',[$key])->fetchColumn();$counter=document('counters',$key,true)??['next'=>1];$seq=(int)$counter['next'];vfPut('counters',$key,['next'=>$seq+1]);$number='WO-'.$fy.'-'.str_pad((string)$seq,5,'0',STR_PAD_LEFT);}
       $revision=($old&&$old['status']==='Issued')?(int)$old['revision']+1:(int)($old['revision']??0);
-      $w=['vendor_id'=>$vendor,'firm_id'=>$firm,'no'=>$number,'seq'=>$seq,'date'=>$date,'due_date'=>empty($input['due_date'])?'':vfDate($input['due_date']),'status'=>$issued?'Issued':'Draft','revision'=>$revision,'lines'=>$tasks,'tax_mode'=>$taxMode,'subtotal_cents'=>$subtotal,'gst_cents'=>$gst,'round_cents'=>$round,'total_cents'=>$total,'value_pending'=>$pending,'terms'=>trim((string)($input['terms']??'')),'delivery_address'=>trim((string)($input['delivery_address']??'')),'bill_reference'=>trim((string)($input['bill_reference']??'')),'bill_document'=>vfAttachment($input['bill_document']??null),'authorised_signatory'=>trim((string)($input['authorised_signatory']??'')),'firm_snapshot'=>document('masters/firm/rows',$firm),'vendor_snapshot'=>document('masters/vendors/rows',$vendor),'prepared_by'=>$user['name']??$actor,'createdAt'=>$old['createdAt']??$now,'updatedAt'=>$now,'created_by'=>$old['created_by']??$actor];
-      foreach(['accepted','bill_date','bill_amount_cents','bill_remarks','bill_recorded_at','bill_recorded_by','shared_at','shared_by','last_downloaded_at','download_count'] as $k)if(isset($old[$k]))$w[$k]=$old[$k];if($w['bill_reference']==='')$w['bill_reference']=$old['bill_reference']??'';if(!$w['bill_document'])$w['bill_document']=$old['bill_document']??null;
+      $w=['vendor_id'=>$vendor,'firm_id'=>$firm,'no'=>$number,'seq'=>$seq,'date'=>$date,'due_date'=>empty($input['due_date'])?'':vfDate($input['due_date']),'status'=>$issued?'Issued':'Draft','revision'=>$revision,'lines'=>$tasks,'charges'=>$charges,'tax_mode'=>$taxMode,'subtotal_cents'=>$subtotal,'gst_cents'=>$gst,'round_cents'=>$round,'total_cents'=>$total,'value_pending'=>$pending,'terms'=>trim((string)($input['terms']??'')),'delivery_address'=>trim((string)($input['delivery_address']??'')),'bill_reference'=>trim((string)($input['bill_reference']??'')),'bill_document'=>vfAttachment($input['bill_document']??null),'authorised_signatory'=>trim((string)($input['authorised_signatory']??'')),'firm_snapshot'=>document('masters/firm/rows',$firm),'vendor_snapshot'=>document('masters/vendors/rows',$vendor),'prepared_by'=>$user['name']??$actor,'createdAt'=>$old['createdAt']??$now,'updatedAt'=>$now,'created_by'=>$old['created_by']??$actor];
+      foreach(['accepted','bill_log','bill_date','bill_amount_cents','bill_remarks','bill_recorded_at','bill_recorded_by','shared_at','shared_by','last_downloaded_at','download_count'] as $k)if(isset($old[$k]))$w[$k]=$old[$k];if($w['bill_reference']==='')$w['bill_reference']=$old['bill_reference']??'';if(!$w['bill_document'])$w['bill_document']=$old['bill_document']??null;
       vfPut('work_orders',$id,$w);if($issued)vfPut('work_order_versions',$id.'-r'.$revision,array_merge($w,['work_order_id'=>$id]));$result['id']=$id;$result['no']=$number;
     }elseif(in_array($command,['cancel_order','mark_shared','download'],true)){
       $w=document('work_orders',$id,true);if(!$w||!vfScope($w,$vendor,$firm))vfFail('Work Order not found for this vendor and firm.');
-      if(!empty($w['opening']))vfFail('An opening balance is changed from Opening Balances.');if($command==='cancel_order'){if(!trim((string)($input['reason']??'')))vfFail('Enter the cancellation reason.');vfRelease($id,'Work Order cancelled');$w['status']='Cancelled';$w['cancel_reason']=$input['reason'];$w['cancelled_at']=$now;}
+      if(!empty($w['opening']))vfFail('An opening balance is changed from Opening Balances.');if($command==='cancel_order'){vfNotBilled($w);if(!trim((string)($input['reason']??'')))vfFail('Enter the cancellation reason.');vfRelease($id,'Work Order cancelled');$w['status']='Cancelled';$w['cancel_reason']=$input['reason'];$w['cancelled_at']=$now;}
       elseif($command==='mark_shared'){if($w['status']!=='Issued')vfFail('Issue the Work Order before marking it shared.');$w['shared_at']=$now;$w['shared_by']=$actor;}else{$w['last_downloaded_at']=$now;$w['download_count']=(int)($w['download_count']??0)+1;}
       vfPut('work_orders',$id,$w);$result['id']=$id;
+    }elseif($command==='cancel_qty'){
+      /* Part of an issued order is cancelled. The line stays with its ordered, cancelled and net quantity; the cancelled work waits for a Work Order again.
+         A production or installation task is split: what stays with this order, and a task of its own for the cancelled quantity. */
+      $w=document('work_orders',$id,true);if(!$w||!vfScope($w,$vendor,$firm)||$w['status']!=='Issued'||!empty($w['opening']))vfFail('Issued Work Order not found.');vfNotBilled($w);
+      $reason=trim((string)($input['reason']??''));if($reason==='')vfFail('Enter the cancellation reason.');$want=[];foreach((array)($input['lines']??[]) as $x){$q=$x['qty']??'';if($q===''||!is_numeric($q)||!is_finite((float)$q)||(float)$q<=0)vfFail('Enter the quantity to cancel.');$want[(string)($x['key']??'')]=round((float)$q,3);}
+      if(!$want)vfFail('Enter the quantity to cancel on at least one row.');
+      foreach($w['lines'] as &$l){$k=$l['assignment_key'];if(!isset($want[$k])||(float)$l['quantity']<=0)continue;$q=$want[$k];unset($want[$k]);$kind=$l['kind'];$have=(float)$l['quantity'];$done=vfDone($l,$w);$name=$l['reference'].' '.$l['description'];
+        if($q>$have+1e-6)vfFail($name.': only '.$have.' is ordered.');if($q>$have-$done+1e-6)vfFail($name.': '.$done.' is already done, so at most '.max(0,round($have-$done,3)).' can be cancelled.');
+        if($q<$have-1e-6){
+          if(!in_array($kind,['job_assign','installations'],true))vfFail($name.' can only be cancelled completely.');
+          $r=document($kind,(string)$l['source_id'],true);$dk=$kind==='job_assign'?'completed':'done';
+          if($r&&vfVendor((string)($r['vendor_id']??''))===$w['vendor_id']){if(!empty($r['closed'])||(float)$r['qty']-(float)($r[$dk]??0)<$q-1e-6)vfFail($name.' has changed since. Refresh the page.');
+            $n=$r;$r['qty']=round((float)$r['qty']-$q,3);$r['closed']=(float)($r[$dk]??0)>=$r['qty']-1e-6;$r['updatedAt']=$now;vfPut($kind,(string)$l['source_id'],$r);
+            $n['qty']=$q;$n[$dk]=0;$n['closed']=false;$n['log']=[];$n['from']=(string)$l['source_id'];$n['createdAt']=$n['updatedAt']=$now;unset($n['id'],$n['photos'],$n['reassigned'],$n['changed']);vfPut($kind,bin2hex(random_bytes(16)),$n);}
+        }
+        $l=vfCancelled($l,$q,$reason,$now,$actor);
+      }unset($l);
+      if($want)vfFail('A chosen task is not on this Work Order any more. Refresh the page.');if(!array_filter($w['lines'],fn($l)=>(float)$l['quantity']>0))vfFail('Nothing would be left. Use Cancel Work Order to cancel all of it.');
+      $w=vfOrderSum($w);$settled=vfSettled($id);if(!$w['value_pending']&&$settled>$w['total_cents'])vfRelease($id,'Quantity cancelled on the Work Order',$settled-$w['total_cents']);
+      $w['revision']=(int)$w['revision']+1;$w['updatedAt']=$now;vfPut('work_orders',$id,$w);vfPut('work_order_versions',$id.'-r'.$w['revision'],array_merge($w,['work_order_id'=>$id]));$result['id']=$id;$result['no']=$w['no'];
+    }elseif($command==='remove_bill'){
+      if(!canManageUsers())vfFail('Only an admin can remove a vendor invoice.');$w=document('work_orders',$id,true);if(!$w||!vfScope($w,$vendor,$firm)||trim((string)($w['bill_reference']??''))==='')vfFail('No vendor invoice is recorded on this Work Order.');
+      $reason=trim((string)($input['reason']??''));if($reason==='')vfFail('Enter the reason.');$was=['removed_at'=>$now,'removed_by'=>$actor,'reason'=>$reason];foreach(['bill_reference','bill_date','bill_amount_cents','bill_document','bill_remarks','bill_recorded_at','bill_recorded_by'] as $k){$was[$k]=$w[$k]??null;unset($w[$k]);}
+      $w['bill_reference']='';$w['bill_document']=null;$w['bill_log'][]=$was;vfPut('work_orders',$id,$w);$result['id']=$id;
     }elseif($command==='accept'){
       // Project work has no quantity of its own, so the accepted share is entered by hand.
       $w=document('work_orders',$id,true);if(!$w||!vfScope($w,$vendor,$firm)||$w['status']!=='Issued')vfFail('Issued Work Order not found.');$acc=(array)($w['accepted']??[]);

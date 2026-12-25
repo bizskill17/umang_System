@@ -62,3 +62,15 @@
 .mv-table tr.g-head td{background:#c9f2e9;border-top:2px solid #0f766e;padding:8px 14px;text-align:left}
 .g-line{display:inline-flex;flex-wrap:wrap;gap:4px 10px;align-items:baseline;position:sticky;left:14px}
 .g-line strong{font-size:14px;color:#0f172a}.g-line span{font-size:12px;color:#475467}
+
+/* Work Order by item: heading row of an item, other charges, cancelled quantity */
+.wo-lines tr.wo-gh td{background:#eef2ff;border-top:2px solid #c7d2fe}.wo-lines tr.wo-gh .dim{color:#5b6475;font-weight:500}.wo-lines tr.wo-gh .wo-g-q,.wo-lines tr.wo-gh .wo-g-ar,.wo-lines tr.wo-gh .wo-g-amt{font-weight:700;white-space:nowrap}
+.wo-lines tr.wo-sub td:first-child{padding-left:22px}.wo-lines td:nth-child(3){min-width:180px}.wo-lines select{min-width:108px}
+.wo-side{display:grid;gap:10px;justify-items:end;width:min(520px,100%)}.wo-side .wo-totals{width:100%;box-sizing:border-box}
+.wo-charges{width:100%;border-collapse:collapse}.wo-charges th{text-align:left;font-size:12.5px;padding:2px 4px}.wo-charges td{padding:3px 4px}.wo-charges input{width:100%;min-height:38px;box-sizing:border-box}.wo-charges .wo-ch-a{min-width:100px}.wo-charges .wo-gstcol{width:84px}.wo-charges.no-gst .wo-gstcol,.wo-charges tbody:empty{display:none}.wo-charges td:last-child{width:40px}.wo-charges:has(tbody:empty) thead{display:none}
+.wo-gone{display:inline-block;margin-left:4px;padding:1px 7px;border-radius:999px;background:#fee2e2;color:#991b1b;font-size:12px;font-weight:600;white-space:nowrap}
+.wo-cq input[type=number]{width:120px;min-height:38px}.wo-cq .dim{display:block;color:#5b6475;font-size:12.5px}
+.wo-lines select[data-ss]{min-height:40px;border:1px solid #c9d2e0;border-radius:8px;background:#fff;padding:0 6px;font:inherit}
+@media(min-width:1024px){body:has(#u-pform .wo-lines) .side{display:none!important}body:has(#u-pform .wo-lines) #mod-view.wrap{max-width:none}body:has(#u-pform .wo-lines) #mod-view .shell{grid-template-columns:minmax(0,1fr)!important}}
+.wo-lines th,.wo-lines td{padding:6px 8px!important}.wo-lines th{font-size:11px}.wo-lines input[type=number]{min-width:84px;max-width:110px}.wo-lines .wo-gstcol input{min-width:66px;max-width:76px}.wo-lines td:last-child input{min-width:130px}
+.wo-lines tr.wo-gh td:nth-child(3),.wo-lines tr.wo-gh td:last-child{min-width:0}

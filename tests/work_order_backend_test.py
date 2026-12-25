@@ -89,6 +89,49 @@ def main():
     with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:results=list(pool.map(race,clients))
     assert sum(results)==1,results
     assert sum(a['amount_cents'] for a in rows('vendor_allocations') if a['payment_id']==race_payment and a['status']=='Active')==2000
+    # Sizes, area rate, other charges, part of a quantity cancelled, and the lock after the vendor's invoice.
+    put('masters/part-names/rows','i1',{'name':'Glow Sign Board','status':'Active'});put('masters/part-names/rows','i2',{'name':'Flex Banner','status':'Active'})
+    put('quotations','qz',{'no':'UC-9','customer_id':'c1','firm_id':'f1','project_id':'p1','status':'Approved','items':[{'lk':'0','item_id':'i1','qty':'100','uom':'Foot'}]})
+    it=lambda n,i,w,h,u,q,**k:dict(dict(lid='L%d'%n,type='Production',src='',item_id=i,description='Row %d'%n,location='Site %d'%n,width=w,height=h,uom=u,qty=q,steps=['Printing'],parts=[{'lid':'L%d.1'%n,'name':'','per':1,'qty':q,'steps':['Printing']}]),**k)
+    put('jobs','jz',{'project_id':'p1','quotation_id':'qz','customer_id':'c1','status':'Pending','lid_seq':4,'items':[it(1,'i1','10','3','Foot',2),it(2,'i1','24','36','Inch',5),it(3,'i2','','','Nos',4)]})
+    ja=lambda i,l,q,**k:put('job_assign',i,dict(dict(job_id='jz',lid=l+'.1',stage='Printing',qty=q,vendor_id='v1',machine_id='',assignee='',date='2026-10-28',target='2026-11-05',completed=0,closed=False,log=[]),**k))
+    ja('a1','L1',2);ja('a2','L2',5);ja('a3','L3',4)
+    wo=lambda i:next(w for w in rows('work_orders') if w['id']==i);ln=lambda i,r,b='unit',g='18':dict(kind='job_assign',source_id=i,rate=r,basis=b,gst_pct=g);key=lambda i,v='v1':'job_assign:%s:%s'%(i,v)
+    base=dict(status='Issued',tax_mode='CGST/SGST',round_off='0')
+    command('save_order',dict(base,lines=[ln('a3','10','sqft')]),400)   # no size, so no rate per sq. ft.
+    for bad in ([{'name':'','amount':'5'}],[{'name':'Freight','amount':'0'}],[{'name':'Freight','amount':'5','gst_pct':'101'}]):command('save_order',dict(base,lines=[ln('a1','10')],charges=bad),400)
+    z=command('save_order',dict(base,lines=[ln('a1','20','sqft'),ln('a2','20','sqft'),ln('a3','50')],charges=[{'name':'Transportation','amount':'500','gst_pct':'18','base_cents':1},{'name':'Freight','amount':'100','gst_pct':'0'}]))['id'];w=wo(z);L=w['lines']
+    assert [l['area'] for l in L]==[60,30,None] and [l['uom'] for l in L]==['Nos','Nos','Nos'] and [l['item_name'] for l in L]==['Glow Sign Board']*2+['Flex Banner'],L
+    assert [l['base_cents'] for l in L]==[120000,60000,20000] and w['subtotal_cents']==260000 and w['gst_cents']==36000+9000 and w['total_cents']==305000 and not w['value_pending'],w
+    assert L[0]['location']=='Site 1' and L[0]['detail']=='Row 1' and w['charges'][0]=={'name':'Transportation','base_cents':50000,'gst_bp':1800,'gst_cents':9000}
+    cut=lambda ls,st=200,cl=None,**k:command('cancel_qty',dict(dict(id=z,reason='Vendor can not do it',lines=[{'key':key(a),'qty':q} for a,q in ls]),**k),st,client=cl)
+    adv=command('payment',dict(amount='3000',mode='UPI',account='Bank',allocations=[dict(work_order_id=z,amount='3000')]))['id']
+    c.call('update',{'path':'job_assign','id':'a2','data':{'completed':2}})
+    cut([('a2','4')],400);cut([('a2','0')],400);cut([('a1','3')],400);cut([('zz','1')],400);cut([('a2','1')],400,reason=' ');cut([('a1','2'),('a2','3'),('a3','4'),('zz','1')],400);assert wo(z)['revision']==0
+    cut([('a2','3'),('a1','2')]);w=wo(z);L=w['lines']
+    assert [(l['ordered'],l['cancelled'],l['quantity'],l['area'],l['base_cents']) for l in L[:2]]==[(2,2,0,0,0),(5,3,2,12,24000)] and w['revision']==1,L
+    assert w['subtotal_cents']==24000+20000+60000 and w['gst_cents']==4320+3600+9000 and w['total_cents']==120920
+    assert sum(a['amount_cents'] for a in rows('vendor_allocations') if a['work_order_id']==z and a['status']=='Active')==120920   # what was paid above the new value is advance again
+    js={r['id']:r for r in rows('job_assign')};assert js['a2']['qty']==2 and js['a2']['closed'] is True and js['a1']['qty']==2;new=[r for r in js.values() if r.get('from')=='a2'];assert len(new)==1 and (new[0]['qty'],new[0]['completed'],new[0]['vendor_id'],new[0]['closed'])==(3,0,'v1',False)
+    assert next(v for v in rows('work_order_versions') if v['work_order_id']==z and v['revision']==0)['lines'][0]['quantity']==2
+    # The cancelled work goes to another vendor on a Work Order of its own; a revision keeps the cancelled line.
+    c.call('update',{'path':'job_assign','id':'a1','data':{'vendor_id':'v2'}});command('save_order',dict(base,vendor_id='v2',lines=[ln('a1','30','sqft')]))
+    command('save_order',dict(base,lines=[ln(new[0]['id'],'20','sqft')]))
+    command('save_order',dict(base,id=z,release_surplus=True,lines=[ln('a2','25','sqft'),ln('a3','50')]));w=wo(z);assert [(l.get('ordered'),l.get('cancelled',0),l['quantity'],l['base_cents']) for l in w['lines']]==[(2,2,0,0),(5,3,2,30000),(4,0,4,20000)],w['lines'];assert len(w['charges'])==2 and w['revision']==2
+    command('save_order',dict(base,id=z,release_surplus=True,lines=[ln('a3','50')]),400)   # done work can't be taken out
+    command('save_order',dict(base,id=z,release_surplus=True,charges=[],lines=[ln('a2','25','sqft')]));w=wo(z);assert (w['lines'][2]['cancelled'],w['lines'][2]['quantity'])==(4,0) and w['charges']==[] and w['total_cents']==35400
+    command('save_order',dict(base,lines=[ln('a3','50')]))   # free again
+    assert len(rows('finance_events'))
+    # Accepted work counts only what is still ordered: 2 of 2 are done, so all of it may be paid without a warning.
+    command('unallocate',dict(id=next(a['id'] for a in rows('vendor_allocations') if a['work_order_id']==z and a['status']=='Active'),reason='x'))
+    command('allocate',{'allocations':[dict(payment_id=adv,work_order_id=z,amount='354')],'advance_ok':False})
+    command('record_bill',dict(id=z,bill_reference='INV-7',bill_date='2026-10-28',bill_amount='354'))
+    command('save_order',dict(base,id=z,lines=[ln('a2','26','sqft')]),400);cut([('a2','1')],400);command('cancel_order',dict(id=z,reason='x'),400);command('remove_bill',dict(id=z,reason='Wrong invoice'),400,client=employee);command('remove_bill',dict(id=z,reason=''),400);command('remove_bill',dict(id=z,reason='Wrong invoice'))
+    w=wo(z);assert w['bill_reference']=='' and w['bill_log'][0]['bill_reference']=='INV-7';command('save_order',dict(base,id=z,release_surplus=True,lines=[ln('a2','20','sqft')]))
+    # A design has its own rows, so it is cancelled only completely; its rows go to the list.
+    put('masters/part-names/rows','i3',{'name':'Pylon','status':'Active'});put('designs','dz',{'no':'D-Z','project_id':'p1','vendor_id':'v1','date':'2026-10-28','due':'2026-11-01','status':'In Progress','lines':[{'item_id':'i3','description':'Gate %d'%n,'location':'','width':'','height':'','uom':'','qty':1} for n in (1,2)]})
+    y=command('save_order',dict(base,lines=[dict(kind='designs',source_id='dz',rate='10',gst_pct='0'),dict(kind='designs',source_id='d6',rate='10',gst_pct='0')]))['id'];assert [x['detail'] for x in wo(y)['lines'][0]['list']]==['Gate 1','Gate 2'] and wo(y)['lines'][0]['quantity']==2
+    command('cancel_qty',dict(id=y,reason='x',lines=[{'key':'designs:dz:v1','qty':1}]),400);command('cancel_qty',dict(id=y,reason='x',lines=[{'key':'designs:dz:v1','qty':2},{'key':'designs:d6:v1','qty':1}]),400);command('cancel_qty',dict(id=y,reason='x',lines=[{'key':'designs:dz:v1','qty':2}]));assert wo(y)['total_cents']==1000
     print('Work Order backend passed: combined tasks, GST, unpriced orders, duplicate prevention, idempotency, part/excess payments, advances, refunds, revisions, cancellations, scope validation and concurrent allocations.')
    finally:
     import signal
