@@ -53,6 +53,20 @@ function vfCancelled(array $l,float $q,string $reason,string $now,string $by): a
     $l['ordered']=(float)($l['ordered']??((float)$l['quantity']+(float)($l['cancelled']??0)));$l['cancelled']=round((float)($l['cancelled']??0)+$q,3);$l['quantity']=max(0,round((float)$l['quantity']-$q,3));
     $l['cancel_log'][]=['qty'=>$q,'at'=>$now,'by'=>$by,'reason'=>$reason];return vfLine($l);
 }
+/* Part of a recce or a design goes to someone else: the sites, or the design rows, that are not worked yet get a record of their own with the next number,
+   for the same lead or project. What is worked, or stays, remains in the old record under its own number. */
+function vfSplit(string $kind,string $id,array $r,float $q,array $rows,string $now,string $name): void {
+    $n=$r;if($kind==='recce'){
+      $d=(array)($r['done']??[]);$used=(float)($d['completed']??0)+(float)($d['denied']??0)+(float)($d['cancel']??0);if(abs($q-round($q))>1e-6)vfFail($name.': enter a whole number of sites.');if((float)$r['units']-$used<$q-1e-6)vfFail($name.': only '.max(0,(float)$r['units']-$used).' sites are not worked yet.');
+      $r['units']=(int)round((float)$r['units']-$q);$r['status']=$r['units']-$used>0?'In Progress':'Completed';$n['units']=(int)round($q);$n['done']=['completed'=>0,'denied'=>0,'cancel'=>0];unset($n['ppt']);
+    }else{
+      $go=[];$stay=[];foreach((array)($r['lines']??[]) as $l)if(in_array((string)$l['k'],$rows,true)){if(($l['st']??'')!=='')vfFail($name.': design '.$l['k'].' is already worked. Refresh the page.');$go[]=$l;}else $stay[]=$l;
+      if(!$stay||count($go)!==count($rows))vfFail($name.' has changed since. Refresh the page.');$r['lines']=$stay;$n['lines']=$go;designNumbers($r);$n['status']='In Progress';designNumbers($n);
+    }
+    foreach(['id','no','seq','fy','createdAt','rec_by','rec_at','upd_by','upd_at','delete_reason'] as $k)unset($n[$k]);$n['date']=(new DateTimeImmutable('now',new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');$n['status']='In Progress';$n['from']=$id;$n['createdAt']=$n['updatedAt']=$n['assignedAt']=$now;
+    $pre=$kind==='recce'?'REC-':'DSN-';yearNumber($n,$kind,$kind==='recce'?'recce':'design',$kind==='recce'?'Recce No.':'Design No.',fn($fy,$x)=>$pre.str_replace('/','-',$fy).'/'.$x);
+    $r['updatedAt']=$now;vfPut($kind,$id,$r);vfPut($kind,bin2hex(random_bytes(16)),$n);
+}
 function vfNotBilled(array $w): void { if(trim((string)($w['bill_reference']??''))!=='')vfFail('The vendor\'s invoice '.$w['bill_reference'].' is recorded on '.($w['no']??'this Work Order').', so it is locked. An admin can remove the invoice first.'); }
 function vfSource(array $ref): array {
     $kind=(string)($ref['kind']??'');$id=(string)($ref['source_id']??'');
@@ -167,7 +181,7 @@ if($action==='workorder'){
         $rate=($line['rate']??'')===''?null:vfMoney($line['rate']);$pct=(string)($line['gst_pct']??'0');if(!is_numeric($pct)||(float)$pct<0||(float)$pct>100||round((float)$pct,2)!=(float)$pct)vfFail('GST percentage must be between 0 and 100, with at most two decimals.');$bp=(int)round((float)$pct*100);if($bp&&$taxMode==='None')vfFail('Choose CGST/SGST or IGST when GST is entered.');
         $basis=(string)($line['basis']??'unit');$task['basis']=in_array($basis,['lump','sqft'],true)?$basis:'unit';if($task['basis']==='sqft'&&empty($task['width']))vfFail('The rate of '.$task['reference'].' can\'t be per sq. ft., because it has no size.');
         $task['rate_cents']=$rate;$task['gst_bp']=$bp;$task['instructions']=trim((string)($line['instructions']??''));$task['ordered']=$task['quantity'];$was=$oldBy[$task['assignment_key']]??null;
-        if($was){$gone=(float)($was['cancelled']??0);if($gone>0)$task['cancel_log']=$was['cancel_log']??[];$less=round((float)$was['quantity']-$task['quantity'],3);if($less>0){$gone+=$less;$task['cancel_log'][]=['qty'=>$less,'at'=>$now,'by'=>$actor,'reason'=>'The task was made smaller'];}if($gone>0){$task['cancelled']=round($gone,3);$task['ordered']=round($task['quantity']+$gone,3);}}
+        if($was){$gone=(float)($was['cancelled']??0);if($gone>0)$task['cancel_log']=$was['cancel_log']??[];$less=round((float)$was['quantity']-$task['quantity'],3);if($less>0){$gone+=$less;$task['cancel_log'][]=['qty'=>$less,'at'=>$now,'by'=>$actor,'reason'=>'The task was made smaller'];}if($gone>0){foreach((array)($was['list']??[]) as $one)if(!empty($one['gone']))$task['list'][]=$one;$task['cancelled']=round($gone,3);$task['ordered']=round($task['quantity']+$gone,3);}}
         $tasks[$task['assignment_key']]=vfLine($task);
       }
       // A line of the issued order never vanishes: what is taken out, or was cancelled before, stays as cancelled, so it can be seen later.
@@ -194,13 +208,17 @@ if($action==='workorder'){
       vfPut('work_orders',$id,$w);$result['id']=$id;
     }elseif($command==='cancel_qty'){
       /* Part of an issued order is cancelled. The line stays with its ordered, cancelled and net quantity; the cancelled work waits for a Work Order again.
-         A production or installation task is split: what stays with this order, and a task of its own for the cancelled quantity. */
+         The task is split: what stays with this order, and a task of its own for the cancelled quantity. Of a design the rows are chosen. */
       $w=document('work_orders',$id,true);if(!$w||!vfScope($w,$vendor,$firm)||$w['status']!=='Issued'||!empty($w['opening']))vfFail('Issued Work Order not found.');vfNotBilled($w);
-      $reason=trim((string)($input['reason']??''));if($reason==='')vfFail('Enter the cancellation reason.');$want=[];foreach((array)($input['lines']??[]) as $x){$q=$x['qty']??'';if($q===''||!is_numeric($q)||!is_finite((float)$q)||(float)$q<=0)vfFail('Enter the quantity to cancel.');$want[(string)($x['key']??'')]=round((float)$q,3);}
+      $reason=trim((string)($input['reason']??''));if($reason==='')vfFail('Enter the cancellation reason.');$want=[];$pick=[];foreach((array)($input['lines']??[]) as $x){if(is_array($x['rows']??null)){$pick[(string)($x['key']??'')]=$ks=array_values(array_unique(array_map('strval',array_filter($x['rows'],'is_scalar'))));$x['qty']=count($ks);}$q=$x['qty']??'';if($q===''||!is_numeric($q)||!is_finite((float)$q)||(float)$q<=0)vfFail('Enter the quantity to cancel.');$want[(string)($x['key']??'')]=round((float)$q,3);}
       if(!$want)vfFail('Enter the quantity to cancel on at least one row.');
       foreach($w['lines'] as &$l){$k=$l['assignment_key'];if(!isset($want[$k])||(float)$l['quantity']<=0)continue;$q=$want[$k];unset($want[$k]);$kind=$l['kind'];$have=(float)$l['quantity'];$done=vfDone($l,$w);$name=$l['reference'].' '.$l['description'];
         if($q>$have+1e-6)vfFail($name.': only '.$have.' is ordered.');if($q>$have-$done+1e-6)vfFail($name.': '.$done.' is already done, so at most '.max(0,round($have-$done,3)).' can be cancelled.');
-        if($q<$have-1e-6){
+        $rows=$pick[$k]??[];if($kind==='designs'&&$rows){foreach($l['list']??[] as $z=>$one)if(in_array((string)$one['k'],$rows,true)&&empty($one['gone']))$l['list'][$z]['gone']=1;elseif(in_array((string)$one['k'],$rows,true))vfFail($name.' has changed since. Refresh the page.');}
+        if($q<$have-1e-6&&in_array($kind,['recce','designs'],true)){
+          if($kind==='designs'&&!$rows)vfFail($name.': choose the designs to cancel.');
+          $r=document($kind,(string)$l['source_id'],true);if($r&&vfVendor((string)($r['vendor_id']??''))===$w['vendor_id'])vfSplit($kind,(string)$l['source_id'],$r,$q,$rows,$now,$name);
+        }elseif($q<$have-1e-6){
           if(!in_array($kind,['job_assign','installations'],true))vfFail($name.' can only be cancelled completely.');
           $r=document($kind,(string)$l['source_id'],true);$dk=$kind==='job_assign'?'completed':'done';
           if($r&&vfVendor((string)($r['vendor_id']??''))===$w['vendor_id']){if(!empty($r['closed'])||(float)$r['qty']-(float)($r[$dk]??0)<$q-1e-6)vfFail($name.' has changed since. Refresh the page.');

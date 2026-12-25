@@ -74,3 +74,4 @@
 @media(min-width:1024px){body:has(#u-pform .wo-lines) .side{display:none!important}body:has(#u-pform .wo-lines) #mod-view.wrap{max-width:none}body:has(#u-pform .wo-lines) #mod-view .shell{grid-template-columns:minmax(0,1fr)!important}}
 .wo-lines th,.wo-lines td{padding:6px 8px!important}.wo-lines th{font-size:11px}.wo-lines input[type=number]{min-width:84px;max-width:110px}.wo-lines .wo-gstcol input{min-width:66px;max-width:76px}.wo-lines td:last-child input{min-width:130px}
 .wo-lines tr.wo-gh td:nth-child(3),.wo-lines tr.wo-gh td:last-child{min-width:0}
+.wo-cq tr.wo-cr td{padding-top:0;border-top:0}.wo-cq tr.wo-cr td>div{display:grid;gap:4px;max-height:260px;overflow:auto;padding:4px 0 6px}.wo-cq tr.wo-cr .dim{display:inline}
