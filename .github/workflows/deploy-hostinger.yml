@@ -89,6 +89,7 @@ jobs:
           coverage: none
       - name: Check PHP and JavaScript
         run: |
+          trap 'echo "::error title=Check failed::$BASH_COMMAND"' ERR
           php -l api/index.php
           php -l api/vendor-finance.php
           php -l api/messaging.php
