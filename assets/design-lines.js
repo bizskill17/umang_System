@@ -115,7 +115,8 @@ function finder(){var items=U.designItems().map(function(x){return{id:x.id,name:
  return function(text){var q=words(text),qj=q.join(''),qs=sum(q);if(!q.length)return[];
   return items.map(function(x){var hit=0,back=0;x.w.forEach(function(w){var b=0;q.forEach(function(t){b=Math.max(b,same(w,t));});hit+=b*wt(w);});q.forEach(function(t){var b=0,k=t;x.w.forEach(function(w){var z=same(w,t);if(z>b){b=z;k=w;}});back+=b*wt(k);});
    var s=.65*hit/sum(x.w)+.35*Math.min(1,back/qs);if(same(qj,x.w.join(''))>=.85)s=Math.max(s,.95);return{id:x.id,name:x.name,s:s};}).sort(function(a,b){return b.s-a.s;});};}
-function guess(l){return l[0]&&l[0].s>=.6&&(!l[1]||l[0].s-l[1].s>=.04)?l[0].id:'';} // two that fit equally well: no suggestion
+// One telling word in common is enough if no other item comes near ("Offer Banner": Flex Banner). Two that fit equally well: no suggestion.
+function guess(l){var a=l[0]?l[0].s:0,d=a-(l[1]?l[1].s:0);return(a>=.6&&d>=.04)||(a>=.42&&d>=.1)?l[0].id:'';}
 
 /* ---- "+": a new item for our master, over the form or over Match Items ---- */
 function newItem(text,done){
