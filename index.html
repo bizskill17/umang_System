@@ -1061,6 +1061,12 @@ html:has(body.in-module), html:has(body.on-home) { background: linear-gradient(1
 .bv-slide { flex: 0 0 100%; scroll-snap-align: center; display: grid; place-items: center; min-width: 0; padding: 0 4px; }
 .bv-slide img { max-width: 100%; max-height: 100%; object-fit: contain; border-radius: 8px; background: #fff; }
 .bv-slide iframe { width: 100%; height: 100%; border: 0; border-radius: 8px; background: #fff; }
+.bv-pdf { width: 100%; height: 100%; overflow: auto; box-sizing: border-box; padding: 14px; border-radius: 8px; background: #525659; -webkit-overflow-scrolling: touch; }
+.bv-pdf:focus-visible { outline: 3px solid #fff; }
+.bv-page { width: min(100%, 860px); margin: 0 auto 14px; background: #fff; box-shadow: 0 2px 10px rgba(0,0,0,.4); }
+.bv-page.wide { width: min(100%, 1250px); }
+.bv-page canvas { display: block; width: 100%; height: 100%; }
+@media (max-width: 639px) { .bv-pdf { padding: 0; background: none; } }
 .bv-nav { all: unset; cursor: pointer; position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 48px; height: 48px; border-radius: 50%; display: grid; place-items: center; font-size: 34px; line-height: 1; color: #14213d; background: rgba(255,255,255,.9); box-shadow: 0 6px 16px rgba(0,0,0,.35); }
 .bv-nav.prev { left: 8px; } .bv-nav.next { right: 8px; }
 .bv-nav[disabled] { opacity: .3; cursor: default; }
@@ -3644,7 +3650,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* open uploaded files inside the app (a new tab can't reach them) */
   var BV = null;
-  function closeBV() { if (!BV) return; BV.urls.forEach(function (u) { if (u) URL.revokeObjectURL(u); }); BV.el.remove(); var r = BV.ret; BV = null; if (r && r.focus && document.contains(r)) r.focus(); }
+  function closeBV() { if (!BV) return; BV.urls.forEach(function (u) { if (u) URL.revokeObjectURL(u); }); BV.off.forEach(function (f) { f(); }); BV.el.remove(); var r = BV.ret; BV = null; if (r && r.focus && document.contains(r)) r.focus(); }
   function bvGo(i) { if (!BV) return; i = Math.max(0, Math.min(BV.items.length - 1, i)); var t = BV.el.querySelector(".bv-track"); t.scrollTo({ left: i * t.clientWidth, behavior: "smooth" }); }
   function bvSync() {
     if (!BV) return; var t = BV.el.querySelector(".bv-track"), i = Math.round(t.scrollLeft / Math.max(1, t.clientWidth)); BV.cur = i;
@@ -3656,14 +3662,43 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   async function bvLoad(k) {
     var it = BV.items[k], slot = BV.el.querySelectorAll(".bv-slide")[k], tb = BV.el.querySelectorAll(".bv-thumb")[k];
     try {
-      var r = await fetch(window.UmangBlobURL(it.id)); if (!r.ok) throw new Error(r.status);
-      var blob = await r.blob(); if (!BV) return;
+      var me = BV, blob = it.blob; if (!blob) { var r = await fetch(window.UmangBlobURL(it.id)); if (!r.ok) throw new Error(r.status); blob = await r.blob(); }
+      if (BV !== me) return;
       var ct = (blob.type || it.type || "").toLowerCase(), url = URL.createObjectURL(blob); BV.urls[k] = url; BV.blobs[k] = blob;
       if (ct.indexOf("image/") === 0) { slot.innerHTML = '<img src="' + url + '" alt="' + U.esc(it.name || "Photo") + '">'; if (tb) tb.innerHTML = '<img src="' + url + '" alt="">'; }
-      else if (ct.indexOf("pdf") !== -1) { slot.innerHTML = '<iframe src="' + url + '" title="' + U.esc(it.name || "Document") + '"></iframe>'; if (tb) tb.textContent = "PDF"; }
+      else if (ct.indexOf("pdf") !== -1) { if (!(await bvPdf(me, slot, blob)) && BV === me) slot.innerHTML = '<iframe src="' + url + '" title="' + U.esc(it.name || "Document") + '"></iframe>'; if (tb) tb.textContent = "PDF"; }
       else slot.innerHTML = '<p class="bv-msg">This file can’t be previewed. Use Download.</p>';
     } catch (e) { if (BV) slot.innerHTML = '<p class="bv-msg">This file couldn’t be opened. It may have been uploaded by someone without access, or removed.</p>'; }
   }
+  /* A PDF is shown page by page, on a laptop and on a phone (many phones can't show a PDF inside a page). Only the pages near the screen are drawn.
+     isEvalSupported must stay false: an uploaded PDF is not trusted. Gives false when the pages can't be drawn; then the browser's own viewer is used. */
+  var pdfjsP = null;
+  function loadPdfjs() {
+    if (!pdfjsP) pdfjsP = new Promise(function (res, rej) { var at = "https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/", s = document.createElement("script"); s.src = at + "pdf.min.js"; s.onload = function () { window.pdfjsLib.GlobalWorkerOptions.workerSrc = at + "pdf.worker.min.js"; res(window.pdfjsLib); }; s.onerror = function () { pdfjsP = null; rej(new Error("pdfjs")); }; document.head.appendChild(s); });
+    return pdfjsP;
+  }
+  async function bvPdf(me, slot, blob) {
+    try {
+      var L = await loadPdfjs(), data = new Uint8Array(await blob.arrayBuffer()); if (BV !== me) return true;
+      var task = L.getDocument({ data: data, isEvalSupported: false }); me.off.push(function () { task.destroy(); });
+      var doc = await task.promise, first = (await doc.getPage(1)).getViewport({ scale: 1 }); if (BV !== me) return true;
+      var box = document.createElement("div"), h = ""; box.className = "bv-pdf"; box.tabIndex = 0; box.setAttribute("aria-label", "PDF, " + doc.numPages + (doc.numPages === 1 ? " page" : " pages"));
+      for (var i = 1; i <= doc.numPages; i++) h += '<div class="bv-page' + (first.width > first.height ? " wide" : "") + '" data-p="' + i + '" style="aspect-ratio:' + first.width + "/" + first.height + '"></div>';
+      box.innerHTML = h; slot.innerHTML = ""; slot.appendChild(box);
+      var draw = async function (el) {
+        try {
+          var page = await doc.getPage(+el.dataset.p), v = page.getViewport({ scale: 1 }); if (BV !== me || !el._on || el.firstChild) return;
+          el.style.aspectRatio = v.width + "/" + v.height; el.classList.toggle("wide", v.width > v.height);
+          var c = document.createElement("canvas"), vp = page.getViewport({ scale: Math.min(2400, el.clientWidth * Math.max(2, window.devicePixelRatio || 1)) / v.width }); c.width = vp.width; c.height = vp.height; c.setAttribute("role", "img"); c.setAttribute("aria-label", "Page " + el.dataset.p); el.appendChild(c);
+          await page.render({ canvasContext: c.getContext("2d"), viewport: vp }).promise;
+        } catch (e) { if (BV === me) console.error(e); }
+      };
+      var near = new IntersectionObserver(function (l) { l.forEach(function (x) { var el = x.target; el._on = x.isIntersecting; if (el._on) draw(el); else el.innerHTML = ""; }); }, { root: box, rootMargin: "900px 0px" });
+      me.off.push(function () { near.disconnect(); }); box.querySelectorAll(".bv-page").forEach(function (p) { near.observe(p); });
+      return true;
+    } catch (e) { if (BV === me) console.error(e); return BV !== me; }
+  }
+  function bvIsPdf(a) { return /pdf/i.test(a.getAttribute("data-type") || "") || /\.pdf$/i.test(a.getAttribute("data-name") || ""); }
   function bvIsImg(a) { var t = (a.getAttribute("data-type") || "").toLowerCase(); if (t) return t.indexOf("image/") === 0; return /\.(jpe?g|png|gif|webp|bmp|heic|svg)$/i.test(a.getAttribute("data-name") || ""); }
   async function bvDirect(a) {
     var id = a.getAttribute("data-blob"), nm = a.getAttribute("data-name") || a.textContent || "file", old = a.textContent;
@@ -3682,16 +3717,18 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += '<div class="bv-stage">' + (multi ? '<button type="button" class="bv-nav prev" data-bv="prev" aria-label="Previous">‹</button>' : "") + '<div class="bv-track">' + items.map(function () { return '<div class="bv-slide"><p class="bv-msg">Opening…</p></div>'; }).join("") + "</div>" + (multi ? '<button type="button" class="bv-nav next" data-bv="next" aria-label="Next">›</button>' : "") + "</div>";
     if (multi) h += '<div class="bv-thumbs">' + items.map(function (it, k) { return '<button type="button" class="bv-thumb" data-bv="go" data-k="' + k + '" aria-label="' + U.esc((it.name || "File") + " " + (k + 1)) + '">' + (k + 1) + "</button>"; }).join("") + "</div>";
     el.innerHTML = h; document.body.appendChild(el);
-    BV = { el: el, ret: ret, items: items, urls: [], blobs: [], cur: start };
+    BV = { el: el, ret: ret, items: items, urls: [], blobs: [], off: [], cur: start };
     var t = el.querySelector(".bv-track"); t.addEventListener("scroll", function () { clearTimeout(BV && BV.st); if (BV) BV.st = setTimeout(bvSync, 60); });
     t.scrollLeft = start * t.clientWidth; bvSync();
     el.querySelector('[data-bv="close"]').focus();
     items.forEach(function (_, k) { bvLoad(k); });
   }
+  U.previewPdf = function (bytes, name) { openBV([{ blob: new Blob([bytes], { type: "application/pdf" }), type: "application/pdf", name: name }], 0, document.activeElement); };
   document.addEventListener("click", function (e) {
     var a = e.target.closest("a[data-blob]");
     if (a) {
       e.preventDefault(); e.stopPropagation();
+      if (bvIsPdf(a)) { openBV([{ id: a.getAttribute("data-blob"), type: "application/pdf", name: a.getAttribute("data-name") || a.textContent }], 0, a); return; }
       if (!bvIsImg(a)) { bvDirect(a); return; }
       var g = a.closest(".fgroup"), links = g ? Array.prototype.slice.call(g.querySelectorAll("a[data-blob]")).filter(bvIsImg) : [a];
       openBV(links.map(function (x) { return { id: x.getAttribute("data-blob"), type: x.getAttribute("data-type"), name: x.getAttribute("data-name") || x.textContent }; }), Math.max(0, links.indexOf(a)), a); return;
@@ -5072,10 +5109,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return await doc.save();
   };
   U.savePdf = async function (bytes, name) {
-    if (!U.downloads) throw { msg: "Downloads aren’t available in this view." };
-    try { await U.downloads.save({ filename: name, data: bytes }); }
-    catch (e) { if (e && e.code === "declined") return false; throw { msg: e && e.code === "rate_limited" ? "A download is already waiting for your OK." : "Couldn’t save the PDF." }; }
-    return true;
+    // Every PDF the app makes is shown first; it is saved only with Download there (owner, 25/12/2026).
+    U.previewPdf(bytes, name); return true;
   };
   async function pdf(id, btn) {
     var q = U.get("quotations", id); if (!q) return;

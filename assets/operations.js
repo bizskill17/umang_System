@@ -15,7 +15,7 @@
   }
   U.busy = busy;
   async function working(fn, label) { busy(true, label); try { return await fn(); } finally { busy(false); } }
-  ['add', 'upd', 'del', 'savePdf'].forEach(function (key) { var original = U[key]; U[key] = function () { var args = arguments; return working(function () { return original.apply(U, args); }, key === 'savePdf' ? 'Generating download…' : 'Saving…'); }; });
+  ['add', 'upd', 'del', 'savePdf'].forEach(function (key) { var original = U[key]; U[key] = function () { var args = arguments; return working(function () { return original.apply(U, args); }, key === 'savePdf' ? 'Opening PDF…' : 'Saving…'); }; });
 
   // All application uploads use this path, including master logos and screenshots. A box takes the kinds of its own accept list; without one: PDF and photos.
   U.optimiseFile = async function (file, accept) {
@@ -186,7 +186,7 @@
       var c=rows.length.toLocaleString('en-IN')+(rows.length===1?' record':' records');y-=14;if(y<M)add();page.drawText(c,{x:M,y:Math.max(y,M-6),size:8,font:F,color:soft});y-=10;
     }
     var pages=doc.getPages();pages.forEach(function(p,i){var t='Page '+(i+1)+' of '+pages.length;p.drawText(t,{x:W-M-F.widthOfTextAtSize(t,7.5),y:14,size:7.5,font:F,color:soft});});
-    await U.saveBlob(new Blob([await doc.save()],{type:'application/pdf'}),(location.hash.slice(1)||'report').replace(/[^\w.-]/g,'-')+'.pdf');
+    await U.savePdf(await doc.save(),(location.hash.slice(1)||'report').replace(/[^\w.-]/g,'-')+'.pdf');
   }
 
   // Read-only detail and sheet PDFs use the existing PDF layout helper.

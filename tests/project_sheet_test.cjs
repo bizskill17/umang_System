@@ -65,7 +65,7 @@ const SHOTS=process.env.SHEET_SHOTS||'';
  assert.deepEqual(await page.evaluate(()=>U.noteList('printing')),['Use eco-solvent ink, matte finish']);
  // PDF
  await page.evaluate(()=>{U.P.slug='projects';});
- await page.evaluate(async()=>{const b=document.createElement('button');b.setAttribute('data-ops','project-sheet');b.setAttribute('data-id','p1');document.body.appendChild(b);b.click();});await page.waitForTimeout(1500);
+ await page.evaluate(async()=>{const b=document.createElement('button');b.setAttribute('data-ops','project-sheet');b.setAttribute('data-id','p1');document.body.appendChild(b);b.click();});await page.waitForTimeout(1500);await page.click('.bv [data-bv="dl"]');
  const saved=await page.evaluate(async()=>window.__saved?{name:window.__saved.filename,data:Array.from(new Uint8Array(await (window.__saved.data.arrayBuffer?window.__saved.data.arrayBuffer():window.__saved.data)))}:null);
  assert(saved&&saved.name.startsWith('Project-Sheet-'),'sheet PDF saved');
  const out=SHOTS?SHOTS+'/sheet.pdf':'/tmp/project-sheet.pdf';fs.writeFileSync(out,Buffer.from(saved.data));
