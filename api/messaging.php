@@ -53,7 +53,7 @@ $MSG_NAMES = [];
 function mName(string $coll, ?string $id): string {
     global $MSG_NAMES; $id = (string)$id; if ($id === '') return '';
     if ($id === 'server-owner' && $coll === 'users') return 'Administrator';
-    $k = $coll . '/' . $id; if (!array_key_exists($k, $MSG_NAMES)) { $d = document('masters/' . $coll . '/rows', $id); $MSG_NAMES[$k] = (string)($d['name'] ?? ''); }
+    $k = $coll . '/' . $id; if (!array_key_exists($k, $MSG_NAMES)) { $d = ($coll === 'items' ? document('masters/part-names/rows', $id) : null) ?? document('masters/' . $coll . '/rows', $id); $MSG_NAMES[$k] = (string)($d['name'] ?? ''); }
     return $MSG_NAMES[$k];
 }
 function mMobile(?string $userId): string { if (!$userId) return ''; $u = document('masters/users/rows', (string)$userId); return preg_replace('/\D/', '', (string)($u['mobile'] ?? '')); }

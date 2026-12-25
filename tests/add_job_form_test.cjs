@@ -13,7 +13,7 @@ const SHOTS=process.env.JOB_SHOTS||'';
  await page.evaluate(async()=>{const a=(p,id,data)=>U.db.collection(p).doc(id).set(data);
   await a(U.m('customers'),'c1',{name:'4 Line Constructions',status:'Active'});await a(U.m('users'),'u1',{name:'Pankaj Jain',status:'Active'});await a(U.m('users'),'u2',{name:'Anindita Thakuria',status:'Active'});
   await a(U.m('firm'),'f1',{name:'Umang',short_name:'UMANG',status:'Active'});
-  await a(U.m('items'),'i1',{name:'3MM Clear Acrylic',status:'Active'});await a(U.m('items'),'i2',{name:'Flex Banner',status:'Active'});await a(U.m('items'),'i3',{name:'Standee',status:'Active'});
+  await a(U.m('part-names'),'i1',{name:'3MM Clear Acrylic',status:'Active'});await a(U.m('part-names'),'i2',{name:'Flex Banner',status:'Active'});await a(U.m('part-names'),'i3',{name:'Standee',status:'Active'});
   for(const u of ['cm','Foot','Nos'])await a(U.m('uom'),'u_'+u,{name:u,status:'Active'});
   await a('quotations','q1',{no:'UC-26/27-0002',date:'2026-12-22',status:'Approved',customer_id:'c1',firm_id:'f1',total:5000,project_id:'p1',items:[{item_id:'i1',description:'23cmx2cm',width:'23',height:'2',qty:'5',uom:'cm',make:'Readymade',lk:'0'},{item_id:'i2',description:'Shop front',width:'10',height:'3',qty:'2',uom:'Foot',make:'Production',lk:'1'}]});
   await a('quotations','q2',{no:'UC-26/27-0003',date:'2026-12-22',status:'Approved',customer_id:'c1',firm_id:'f1',total:900,project_id:'p1',items:[{item_id:'i3',description:'Roll-up',qty:'3',uom:'Nos',make:'Readymade',lk:'0'}]});
@@ -63,7 +63,7 @@ const SHOTS=process.env.JOB_SHOTS||'';
  assert.equal(q2.status,'Approved');assert(!q2.revision);assert.equal(q2.items[0].make,'Production');assert.equal(q2.items[0].description,'Roll-up, 3x6 ft');assert.equal(q2.items[0].location,'Reception');assert.equal(q2.items[0].qty,'3');assert.equal(q2.type_edits.length,1);
  assert.equal(await page.inputValue('[name="ji_type_0"]'),'Production');assert.equal(await page.inputValue('[name="ji_loc_0"]'),'Reception');assert(await page.locator('.pt-wrap').count()>0,'Production row shows parts and steps');
  // Part name comes from the Part Names master; "+" adds a new name to it.
- assert.equal(await page.locator('select[name="ji_pn_0_0"] option').count(),3);
+ assert.equal(await page.locator('select[name="ji_pn_0_0"] option').count(),6);
  await page.locator('[data-a="pn-add"][data-id="0_0"]').click();await page.waitForTimeout(200);await page.fill('#um_name','Base Plate');await page.locator('#u-mform button[type=submit]').click();await page.waitForTimeout(450);
  assert.equal(await page.inputValue('select[name="ji_pn_0_0"]'),'Base Plate');assert(await page.evaluate(()=>U.mact('part-names').some(x=>x.name==='Base Plate')));
  await page.selectOption('select[name="ji_pn_0_0"]','Frame');assert.equal(await page.inputValue('select[name="ji_pn_0_0"]'),'Frame');

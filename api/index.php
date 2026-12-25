@@ -322,11 +322,12 @@ function canManageUsers(): bool {
         && strcasecmp(trim((string)($role['name'] ?? '')), 'Admin') === 0;
 }
 // A designer (designation Designer) may add a new item by its name, with the + beside Item Name (owner, 25/12/2026). It goes to the Part Names master. Nothing else there: no change, no name that is there already.
+// A person who may change the Items master may add a name here with the + of quotations and jobs, with a photo and as a charge: that is where these names went before.
 function designerNewItem(string $id, array $d): bool {
-    global $user;
-    if (!preg_match('/\bdesigner\b/i', (string)((document('masters/designation/rows', (string)($user['designation_id'] ?? '')) ?? [])['name'] ?? ''))) return false;
+    global $user; $full = in_array('master:m-items', (array)($user['allowed_views'] ?? []), true);
+    if (!$full && !preg_match('/\bdesigner\b/i', (string)((document('masters/designation/rows', (string)($user['designation_id'] ?? '')) ?? [])['name'] ?? ''))) return false;
     $key = fn($n) => strtolower(preg_replace('/\s+/', ' ', trim((string)$n))); $name = $key($d['name'] ?? '');
-    if ($name === '' || strlen($name) > 200 || array_diff(array_keys($d), ['name','status','createdAt','updatedAt']) || ($d['status'] ?? '') !== 'Active' || document('masters/part-names/rows', $id) !== null) return false;
+    if ($name === '' || strlen($name) > 200 || array_diff(array_keys($d), $full ? ['name','status','createdAt','updatedAt','photo','category'] : ['name','status','createdAt','updatedAt']) || ($d['status'] ?? '') !== 'Active' || document('masters/part-names/rows', $id) !== null) return false;
     foreach (query("SELECT body FROM umang_documents WHERE collection_path='masters/part-names/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($key((json_decode($r['body'], true) ?: [])['name'] ?? '') === $name) return false;
     return true;
 }
@@ -464,6 +465,12 @@ if ($user && !document('_migrations', 'recce-purge-v1')) {
         }
         query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','recce-purge-v1','{}')"); txCommit(); purgeFilesNow();
     } catch (Throwable $e) { txRollback(); error_log('Umang recce purge: ' . get_class($e)); }
+}
+// Once only: Part Names becomes the one item list (see part_names.php).
+if ($user && !document('_migrations', 'part-names-v1')) {
+    require_once __DIR__ . '/part_names.php'; txBegin();
+    try { if (!document('_migrations', 'part-names-v1')) { query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','part-names-v1','{}')"); partNamesOnce(); } txCommit(); }
+    catch (Throwable $e) { txRollback(); error_log('Umang part names: ' . get_class($e)); }
 }
 require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
@@ -689,7 +696,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'jobs') checkDesignLines($id, $body, $old);
-    if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !document('masters/items/rows', $id)) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
+    if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !(document('masters/part-names/rows', $id) || ($old && document('masters/items/rows', $id)))) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'jobs' && !$old && empty($body['rework']) && empty($body['quotation_id']) && ($body['status'] ?? '') !== 'Canceled') businessError('This project has no approved quotation yet. A job can be made after its quotation is approved.');
     if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
         $q = document('quotations', (string)$body['quotation_id'], true);

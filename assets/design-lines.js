@@ -14,10 +14,10 @@ function st(l){return l.st||'';}
 function allow(s,k){return!window.UmangAuth||!window.UmangAuth.allow||window.UmangAuth.allow(s,k);}
 /* Item Name of a design comes from the Part Names master only (owner, 25/12/2026). A row also keeps the name itself (item), so the lists do not have to load thousands of names.
    Rows saved before that have an item of the Items master and keep it. */
-function look(id){return id?U.nm('part-names',id)||U.nm('items',id):'';}
+function look(id){return U.nm('items',id);}
 function iname(id){return look(id)||'Item';}
 function rname(l){return look(l.item_id)||l.item||'Item';}
-function partItems(cur){var a=U.mact('part-names').map(function(x){return{id:x.id,name:x.name};});if(cur&&!a.some(function(x){return x.id===cur;}))a.unshift({id:cur,name:iname(cur)});return a;}
+function partItems(cur){return U.goods(cur).map(function(x){return{id:x.id,name:x.name};});}
 function names(ls){var o=[];ls.forEach(function(l){var n=rname(l);if(o.indexOf(n)<0)o.push(n);});return o;}
 function short(ls){var n=names(ls);return n.length>2?n[0]+' + '+(n.length-1)+' more':n.join(', ');}
 function live(d){return d.lines.filter(function(l){return l.st!=='canceled';});}
@@ -126,13 +126,13 @@ function guess(l){var a=l[0]?l[0].s:0,d=a-(l[1]?l[1].s:0);return(a>=.6&&d>=.04)|
 /* ---- "+": a new item for our master, over the form or over Match Items ---- */
 function newItem(text,done){
  var el=document.createElement('div'),ret=document.activeElement,busy=false;el.className='qa-ov dl-newit';
- el.innerHTML='<form class="qa-card" role="dialog" aria-modal="true" aria-labelledby="dl-nt" novalidate><h2 id="dl-nt">Add New Item</h2><div class="field"><label for="dl-nn">Item Name <span class="req" aria-hidden="true">*</span></label><input type="text" id="dl-nn" autocomplete="off" value="'+E(text)+'"></div><p class="dl-near" hidden></p><p class="mv-form-err" role="alert" hidden></p><div class="mv-actions"><button type="submit" class="mv-btn primary">Save</button><button type="button" class="mv-btn ghost" data-x="1">Cancel</button></div></form>';
+ el.innerHTML='<form class="qa-card" role="dialog" aria-modal="true" aria-labelledby="dl-nt" novalidate><h2 id="dl-nt">Add New Item</h2><div class="field"><label for="dl-nn">Item Name <span class="req" aria-hidden="true">*</span></label><input type="text" id="dl-nn" data-spell="1" autocomplete="off" value="'+E(text)+'"></div><p class="dl-near" hidden></p><p class="mv-form-err" role="alert" hidden></p><div class="mv-actions"><button type="submit" class="mv-btn primary">Save</button><button type="button" class="mv-btn ghost" data-x="1">Cancel</button></div></form>';
  document.body.appendChild(el);var box=el.querySelector('input'),find=finder(),near=el.querySelector('.dl-near'),err=el.querySelector('.mv-form-err');
  var hint=function(){var l=find(box.value).filter(function(x){return x.s>=.5;}).slice(0,3).map(function(x){return x.name;});near.hidden=!l.length;near.textContent=l.length?'You already have: '+l.join(', '):'';},close=function(){document.removeEventListener('keydown',keys,true);el.remove();if(ret&&document.contains(ret))ret.focus();},say=function(m){err.hidden=!m;err.textContent=m;};
  var keys=function(e){if(e.key==='Escape'){e.preventDefault();e.stopImmediatePropagation();if(!busy)close();}else if(e.key==='Tab'){var f=[].slice.call(el.querySelectorAll('input,button')),i=f.indexOf(document.activeElement);e.preventDefault();e.stopImmediatePropagation();f[(i+(e.shiftKey?-1:1)+f.length)%f.length].focus();}};document.addEventListener('keydown',keys,true);
- box.addEventListener('input',hint);hint();box.focus();box.select();el.addEventListener('click',function(e){if(!busy&&e.target.closest('[data-x]'))close();});
+ box.addEventListener('input',hint);hint();box.dispatchEvent(new Event('input',{bubbles:true}));box.focus();box.select();el.addEventListener('click',function(e){if(!busy&&e.target.closest('[data-x]'))close();});
  el.firstChild.addEventListener('submit',async function(e){e.preventDefault();e.stopPropagation();if(busy)return;var name=txt(box.value).replace(/\s+/g,' ');if(!name){say('Enter the item name.');return;}
-  var hit=U.rows(U.m('part-names')).filter(function(x){return key(x.name)===key(name);})[0];if(hit&&hit.status==='Inactive'){say('“'+hit.name+'” is inactive in the Part Names master. Make it active there.');return;}
+  var hit=U.rows(U.m('part-names')).filter(function(x){return key(x.name)===key(name);})[0];if(hit&&hit.category==='Charge'){say('“'+hit.name+'” is a charge in the Part Names master. Use another name.');return;}if(hit&&hit.status==='Inactive'){say('“'+hit.name+'” is inactive in the Part Names master. Make it active there.');return;}
   busy=true;say('');var b=el.querySelector('[type=submit]');b.disabled=true;b.textContent='Saving…';
   try{var id=hit?hit.id:(await U.add(U.m('part-names'),{name:name,status:'Active'})).id;for(var i=0;i<60&&!U.get(U.m('part-names'),id);i++)await new Promise(function(r){setTimeout(r,100);});close();done(id,hit?hit.name:name);}
   catch(x){busy=false;b.disabled=false;b.textContent='Save';say(U.err(x));}});}

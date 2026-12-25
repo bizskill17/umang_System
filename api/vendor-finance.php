@@ -36,7 +36,7 @@ function vfSource(array $ref): array {
     $vendor=vfVendor((string)($kind==='projects'?(($r['outsource_to']??'')?:(($r['vendor_id']??'')?:(is_array($r['vendor_ids']??null)?(string)($r['vendor_ids'][0]??''):''))):($kind==='dispatches'?($r['party']??''):($r['vendor_id']??''))));
     if(!$vendor||($kind==='dispatches'&&($r['mode_type']??'')!=='Outsource'))vfFail('Select a valid vendor on each outsourced task before preparing its Work Order.');
     $item=[];$part='';foreach($job['items']??[] as $it){if(($it['lid']??'')===($r['lid']??''))$item=$it;foreach((array)($it['parts']??[]) as $pt)if(($pt['lid']??'')===($r['lid']??'')){$item=$it;$part=trim((string)($pt['name']??''));}}
-    $itemMaster=!empty($item['item_id'])?(document('masters/items/rows',(string)$item['item_id'])??[]):[];
+    $itemMaster=!empty($item['item_id'])?(document('masters/part-names/rows',(string)$item['item_id'])??document('masters/items/rows',(string)$item['item_id'])??[]):[];
     $description=$kind==='installations'?trim('Installation - '.($itemMaster['name']??'').' '.($item['description']??'')):($kind==='job_assign'?trim(($r['stage']??'').' - '.($part!==''?$part.', ':'').($itemMaster['name']??'').' '.($item['description']??'')):((is_array($r['outsource_job']??null)?implode(', ',array_map('strval',$r['outsource_job'])):($r['outsource_job']??''))?:($r['remarks']??'')));
     $qty=$kind==='recce'?($r['units']??1):($kind==='designs'?($r['count']??1):(in_array($kind,['job_assign','installations'],true)?($r['qty']??1):1));
     if(!is_numeric($qty)||!is_finite((float)$qty)||(float)$qty<=0||(float)$qty>1000000000)vfFail('The task quantity is invalid. Correct the assignment first.');
