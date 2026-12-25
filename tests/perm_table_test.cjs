@@ -24,6 +24,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const st=()=>page.evaluate(()=>{const g=n=>[...document.querySelectorAll('input[name="'+n+'"]:checked')].map(c=>c.value).sort();return{v:g('allowed_views'),a:g('perm_add'),e:g('perm_edit'),d:[...document.querySelectorAll('select[name^="data_own__"]')].filter(s=>s.value==='own').map(s=>s.name.slice(10))};});
  let s=await st();assert.deepEqual(s.v,['leads.in-progress','master:m-customers']);assert.deepEqual(s.a,['master:m-customers']);assert.deepEqual(s.e,[]);assert.deepEqual(s.d,['leads']);
  // Edit needs View: ticking Edit ticks View; unticking View clears Add and Edit.
+ assert.equal(await page.locator('input[value="right:assign-outsource"]').count(),1,'one tick only');await page.evaluate(()=>{const c=document.querySelector('input[value="right:assign-outsource"]');c.click();c.click();});
  await page.check('input[name="perm_edit"][value="leads.add"]');s=await st();assert(s.v.includes('leads.add'));await page.uncheck('input[name="allowed_views"][value="leads.add"]');s=await st();assert(!s.e.includes('leads.add')&&!s.v.includes('leads.add'));
  await page.evaluate(()=>{const g=document.querySelector('.pm-group');g.classList.add('open');g.scrollIntoView();});await shot(page,'perm-table');
  await page.click('#mv-form button[type=submit]');await page.waitForTimeout(1500);

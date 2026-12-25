@@ -120,6 +120,35 @@ def main():
                 put('jobs','j6',job([it(1,'D:d4:1',2,'Printing')]),200,A);r=put('jobs','j7',job([it(1,'q1:1',2,'Printing')]),400,A);assert says(r,'Tick the approved designs'),r
                 r=give([T('j6','L1.1')],400,B,machine_id='m1');assert says(r,'not yours'),r
                 give([T('j6','L1.1')],403,C,machine_id='m1');assert give([T('j6','L1.1')],200,A,machine_id='m1')['ids']
+                # ---- a vendor is chosen only by Admin, Project Owner, Project Controller or a person with the tick; others ask for it
+                R='right:assign-outsource';M=['projects.assign-printing','projects.pending-printing']
+                for u,n,v in [('o1','Omar',['leads.in-progress']),('k1','Kiran',['leads.in-progress']),('t1','Tara',[R]),('z1','Zed',M),('z2','Zia',M+[R])]:put('masters/users/rows',u,dict({'name':n,'email':u+'@example.invalid','status':'Active','pw_salt':salt,'pw_hash':hashlib.pbkdf2_hmac('sha256',pw.encode(),salt.encode(),120000).hex(),'allowed_views':v},**({} if u[0]=='z' else {'role_id':'emp'})))
+                O,K,Q,Z,ZZ=[Client(c.base) for _ in range(5)]
+                for x,n in [(O,'Omar'),(K,'Kiran'),(Q,'Tara'),(Z,'Zed'),(ZZ,'Zia')]:x.login(n,pw)
+                put('designs','dv',{'no':'DSN-dv','project_id':'p1','customer_id':'c1','designer':'u7','approval_required':True,'lines':[row(description='V%d'%i) for i in range(3)]});step('wv','dv','completed',['1','2','3']);step('av','dv','approved',['1','2','3'])
+                put('jobs','j8',job([it(1,'D:dv:1',2,'Printing','Laser'),it(2,'D:dv:2',2,'Printing'),it(3,'D:dv:3',2,'Printing')]));see=lambda x:{r['id'] for r in x.call('list&path=jobs')['docs']}
+                need=lambda:(get('jobs','j8').get('need_outsource') or {});ask=lambda t,st=200,x=A,**k:x.call('jobtasks',dict({'stage':'Printing','outsource':1,'tasks':t,'target':'2099-12-30','remarks':'weld'},**k),expected=st)
+                r=give([T('j8','L1.1')],400,A,vendor_id='v1');assert says(r,'Required Outsource'),r
+                assert 'j8' not in see(Q) and 'j8' not in see(O)
+                ask([T('j8','L1.1',qty=1.5),T('j8','L2.1')]);n=need();assert (n['L1.1|Printing']['qty'],n['L2.1|Printing']['qty'],n['L1.1|Printing']['by'],n['L1.1|Printing']['remarks'])==(1.5,2,'u7','weld') and get('jobs','j8')['status']=='Pending'
+                ask([T('j8','L1.1',qty=1)],400);ask([T('j8','L1.1')],400,B);ask([T('j8','L1.1')],403,C);ask([T('j8','L3.1')],400,target='2020-01-01');ask([T('j8','L3.1')],403,O)
+                r=give([T('j8','L1.1',qty=1)],400,A,machine_id='m1');assert says(r,'assigned by someone else'),r   # only 0.5 is not asked for outsource
+                update('jobs','j8',{'remarks':'x','need_outsource':{}});assert len(need())==2   # nobody changes it from another form
+                assert 'j8' in see(Q)   # the tick shows the asked tasks of every designer
+                give([T('j8','L1.1')],400,Q,vendor_id='v1');r=give([T('j8','L1.1',need=1)],400,A,vendor_id='v1');assert says(r,'Required Outsource'),r
+                a=give([T('j8','L1.1',need=1)],200,Q,vendor_id='v1')['ids'];assert get('job_assign',a[0])['qty']==1.5 and list(need())==['L2.1|Printing'] and get('jobs','j8')['status']=='In Progress'
+                update('projects','p1',{'controller':'k1','owner':'o1'});ask([T('j8','L1.1',stage='Laser')])
+                r=give([T('j8','L2.1',need=1),T('j8','L1.1',need=1,stage='Laser')],400,K,machine_id='m1');assert says(r,'machine of this step'),r
+                assert len(give([T('j8','L2.1',need=1,qty=1),T('j8','L1.1',need=1,stage='Laser')],200,K,vendor_id='v1')['ids'])==2 and need()['L2.1|Printing']['qty']==1   # two steps, one vendor
+                c.call('jobtasks',{'take_back':1,'stage':'Printing','tasks':[T('j8','L1.1')]},expected=400);A.call('jobtasks',{'take_back':1,'stage':'Printing','tasks':[T('j8','L2.1')]});assert 'need_outsource' not in get('jobs','j8')
+                give([T('j8','L2.1')],200,O,machine_id='m1')
+                # the older Assign and Change buttons follow the same rule
+                asg=lambda i,x,st,**k:put('job_assign',i,dict({'job_id':'j8','lid':'L3.1','stage':'Printing','qty':1,'date':'2026-12-25','target':'2026-12-30','completed':0,'closed':False,'log':[]},**k),st,x)
+                r=asg('b1',Z,400,vendor_id='v1');assert says(r,'Required Outsource'),r
+                asg('b1',Z,200,machine_id='m1');r=Z.call('update',{'path':'job_assign','id':'b1','data':{'vendor_id':'v1','machine_id':''}},expected=400);assert says(r,'Required Outsource'),r
+                ask([T('j8','L3.1')],200,Z);assert need()['L3.1|Printing']['qty']==1;ZZ.call('update',{'path':'job_assign','id':'b1','data':{'vendor_id':'v1','machine_id':''}});assert need()['L3.1|Printing']['qty']==1
+                Z.call('update',{'path':'job_assign','id':'b1','data':{'completed':1}});asg('b2',ZZ,200,vendor_id='v1');assert need()=={}   # given from the older screen: the mark goes
+                update('projects','p1',{'controller':'','owner':''})
                 raw=json.dumps(A.call('batch&paths=projects,quotations,jobs,designs,proformas&vers=,,,,')['lists']);assert '"rate"' not in raw and '"base"' not in raw
                 print('Jobs from designs passed: approved once, own project, assigning, Work Order of one project, rates, billing from the delivery challan, Cancel Order, rights.')
             finally:

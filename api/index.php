@@ -770,6 +770,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/job-steps/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['id'] !== $id && stepSlug((string)(json_decode($r['body'], true)['name'] ?? '')) === $slug) businessError('This step is already there.');
         $body['name'] = $name;
     }
+    if ($path === 'jobs') { unset($body['need_outsource']); if (!empty($old['need_outsource'])) $body['need_outsource'] = $old['need_outsource']; } // changed only by jobtasks
+    if ($path === 'job_assign') osGuard($body, $old);
     if ($path === 'jobs' && !$old) yearNumber($body, 'jobs', 'job', 'Job number');
     if ($path === 'dispatches' && !$old) yearNumber($body, 'dispatches', 'dc', 'DC No.');
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
@@ -1064,6 +1066,7 @@ if ($action === 'delete') {
     if ($path === 'counters' && (!isset($body['next']) || !is_int($body['next']) || $body['next'] < (int)($old['next'] ?? 1))) { txRollback(); reject('Invalid counter value.'); }
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$path, $id, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
     if ($path === 'projects') linkQuotation($id, $body);
+    if ($path === 'job_assign') osAfter($body, $old);
     if ($path === 'counters') query('UPDATE umang_leases SET expires_at=0 WHERE lease_key=?', [$path . '/' . $id]);
 }
 txCommit();

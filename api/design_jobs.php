@@ -114,31 +114,61 @@ function djCheckRates(string $id, array &$b, ?array $old): void {
 }
 function djRatesRight(): bool { return partRight(['invoices.']) || (!partUser() && partRight(['projects.', 'quotations.'])); }
 
-/* Tasks Pending Assigning: many tasks of one step are given to one machine or one vendor in one save. */
+/* Who may give the work of a job to a vendor (owner, 25/12/2026): Admin, the Project Owner and Project Controller of that project, and a person with the tick "Assign Outsource".
+   Everyone else gives it in house, or marks it Required Outsource: need_outsource of the job, "<lid>|<step>" => quantity, target, remarks, by, at. */
+const OS_RIGHT = 'right:assign-outsource';
+function osRight(): bool { global $user; $v = $user['allowed_views'] ?? null; return !empty($user['owner']) || !is_array($v) || in_array(OS_RIGHT, $v, true) || canManageUsers(); }
+function osOwn(string $pid): bool { global $user; $p = $pid !== '' ? document('projects', $pid) : null; $me = (string)($user['id'] ?? ''); return $p && $me !== '' && (($p['owner'] ?? '') === $me || ($p['controller'] ?? '') === $me); }
+function osMay(string $pid): bool { return osRight() || osOwn($pid); }
+const OS_NO = 'You may give this work in house only. For a vendor, tick Required Outsource; the Admin, Project Owner or Project Controller then assigns it.';
+/* A new vendor on an assignment, from any screen. */
+function osGuard(array $b, ?array $old): void {
+    $v = (string)($b['vendor_id'] ?? ''); if ($v === '' || $v === (string)($old['vendor_id'] ?? '')) return;
+    if (!osMay((string)((document('jobs', (string)($b['job_id'] ?? '')) ?? [])['project_id'] ?? ''))) businessError(OS_NO);
+}
+function osUnit(array $j, string $lid): ?array {
+    foreach ((array)($j['items'] ?? []) as $it) { if (!empty($it['cancel'])) continue; if (!empty($it['parts'])) { foreach ($it['parts'] as $p) if ($p['lid'] === $lid) return $p; } elseif ($it['lid'] === $lid) return $it; } return null;
+}
+function osUsed(string $jid): array { $o = []; foreach (rcLike2('job_assign', $jid) as $a) if (($a['job_id'] ?? '') === $jid) { $k = $a['lid'] . '|' . $a['stage']; $o[$k] = ($o[$k] ?? 0) + (!empty($a['closed']) ? (float)$a['completed'] : (float)$a['qty']); } return $o; }
+/* The mark stays only for what nobody has yet. */
+function osSet(array &$j, string $k, float $q): void { if ($q > 1e-6) $j['need_outsource'][$k]['qty'] = round($q, 3); else { unset($j['need_outsource'][$k]); if (empty($j['need_outsource'])) unset($j['need_outsource']); } }
+function osAfter(array $a, ?array $old): void {
+    $jid = (string)($a['job_id'] ?? ''); $k = ($a['lid'] ?? '') . '|' . ($a['stage'] ?? ''); $j = document('jobs', $jid, true); if (empty($j['need_outsource'][$k])) return;
+    $n = (float)$j['need_outsource'][$k]['qty']; if (!$old && !empty($a['vendor_id']) && empty($a['from'])) $n -= (float)($a['qty'] ?? 0);
+    $n = min($n, (float)((osUnit($j, (string)$a['lid']) ?? [])['qty'] ?? 0) - (osUsed($jid)[$k] ?? 0)); if (abs($n - (float)$j['need_outsource'][$k]['qty']) < 1e-6) return;
+    osSet($j, $k, $n); vfPut('jobs', $jid, $j);
+}
+/* Tasks Pending Assigning: many tasks are given to one machine or one vendor in one save, or marked Required Outsource (outsource), or taken back from there (take_back). */
 if ($action === 'jobtasks') {
-    $stage = (string)($input['stage'] ?? ''); $tasks = (array)($input['tasks'] ?? []); $slug = strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $stage), '-'));
-    $may = writeRights(); $full = $may === null || in_array('projects.assign-' . $slug, $may, true); if (!$full && !in_array('design.pending-assign', $may, true)) reject('You do not have permission to assign tasks.', 403);
-    txBegin(); if ($stage === '' || $stage === 'Assembly') vfFail('Choose a step.'); if (!$tasks || count($tasks) > 1000) vfFail('Tick between 1 and 1000 tasks.');
-    $machine = (string)($input['machine_id'] ?? ''); $vendor = $machine === '' ? (string)($input['vendor_id'] ?? '') : '';
-    if ($machine !== '' && ((document('masters/machines/rows', $machine) ?? [])['job_step'] ?? '') !== $stage) vfFail('Choose a machine of this step.');
-    if ($machine === '' && ($vendor === '' || !document('masters/vendors/rows', $vendor))) vfFail('Choose a machine or a vendor.');
-    $date = vfDate($input['date'] ?? ''); $target = vfDate($input['target'] ?? ''); if ($target < $date) vfFail('The target date can\'t be before the assignment date.');
-    $now = gmdate('Y-m-d\TH:i:s.v\Z'); $J = $U = $made = $proj = [];
+    $tasks = (array)($input['tasks'] ?? []); $may = writeRights(); $me = (string)$user['id']; $ask = !empty($input['outsource']); $back = !empty($input['take_back']); $slug = fn($s) => strtolower(trim(preg_replace('/[^a-z0-9]+/i', '-', $s), '-'));
+    txBegin(); if (!$tasks || count($tasks) > 1000) vfFail('Tick between 1 and 1000 tasks.');
+    foreach ($tasks as $i => $t) { $tasks[$i]['stage'] = $x = (string)($t['stage'] ?? $input['stage'] ?? ''); if ($x === '' || $x === 'Assembly') vfFail('Choose a step.'); }
+    $machine = $ask || $back ? '' : (string)($input['machine_id'] ?? ''); $vendor = $ask || $back || $machine !== '' ? '' : (string)($input['vendor_id'] ?? '');
+    if ($machine !== '') foreach ($tasks as $t) if (((document('masters/machines/rows', $machine) ?? [])['job_step'] ?? '') !== $t['stage']) vfFail('Choose a machine of this step.');
+    if (!$ask && !$back && $machine === '' && ($vendor === '' || !document('masters/vendors/rows', $vendor))) vfFail('Choose a machine or a vendor.');
+    $today = (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d'); $date = $ask || $back ? $today : vfDate($input['date'] ?? ''); $target = $back ? '' : vfDate($input['target'] ?? ''); if (!$back && $target < $date) vfFail($ask ? 'The target date can\'t be before today.' : 'The target date can\'t be before the assignment date.');
+    $now = gmdate('Y-m-d\TH:i:s.v\Z'); $J = $U = $made = $proj = []; $note = mb_substr(trim((string)($input['remarks'] ?? '')), 0, 2000);
     foreach ($tasks as $t) {
-        $jid = (string)($t['job_id'] ?? ''); $lid = (string)($t['lid'] ?? ''); $j = $J[$jid] ??= document('jobs', $jid, true) ?? [];
+        $jid = (string)($t['job_id'] ?? ''); $lid = (string)($t['lid'] ?? ''); $stage = $t['stage']; $j = $J[$jid] ??= document('jobs', $jid, true) ?? []; $k = $lid . '|' . $stage; $pid = (string)($j['project_id'] ?? ''); $need = $j['need_outsource'][$k] ?? null;
         if (!$j || in_array($j['status'] ?? '', ['Canceled', 'Completed'], true)) vfFail('A job in this list is closed. Refresh the page.');
-        if (!$full && ($j['designer'] ?? '') !== (string)$user['id']) vfFail('Job ' . ($j['no'] ?? '') . ' is not yours to assign.');
-        $u = null; foreach ((array)($j['items'] ?? []) as $it) { if (!empty($it['cancel'])) continue; if (!empty($it['parts'])) { foreach ($it['parts'] as $p) if ($p['lid'] === $lid) $u = $p; } elseif ($it['lid'] === $lid) $u = $it; }
-        if (!$u || !in_array($stage, (array)($u['steps'] ?? []), true)) vfFail('A task is not there any more. Refresh the page.');
-        if (!isset($U[$jid])) { $U[$jid] = []; foreach (rcLike2('job_assign', $jid) as $a) if (($a['job_id'] ?? '') === $jid) { $k = $a['lid'] . '|' . $a['stage']; $U[$jid][$k] = ($U[$jid][$k] ?? 0) + (!empty($a['closed']) ? (float)$a['completed'] : (float)$a['qty']); } }
-        $k = $lid . '|' . $stage; $left = round((float)$u['qty'] - ($U[$jid][$k] ?? 0), 3); $q = round((float)($t['qty'] ?? $left), 3);
-        if ($left <= 1e-6 || $q <= 0 || $q > $left + 1e-6) vfFail('A task of Job ' . ($j['no'] ?? '') . ' was just assigned by someone else. Refresh the page.');
-        $U[$jid][$k] = ($U[$jid][$k] ?? 0) + $q; $proj[(string)($j['project_id'] ?? '')] = 1;
-        $made[bin2hex(random_bytes(12))] = ['job_id' => $jid, 'lid' => $lid, 'stage' => $stage, 'qty' => $q, 'date' => $date, 'assignedAt' => $now, 'target' => $target, 'remarks' => mb_substr(trim((string)($input['remarks'] ?? '')), 0, 2000), 'completed' => 0, 'closed' => false, 'log' => [], 'machine_id' => $machine, 'assignee' => '', 'vendor_id' => $vendor, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
+        $osm = osMay($pid); $mine = ($j['designer'] ?? '') === $me;
+        $ok = $may === null || in_array('projects.assign-' . $slug($stage), $may, true) || osOwn($pid) || (in_array('design.pending-assign', $may, true) && ($mine || !partUser() || empty((partFind('jobs', $jid) ?? ['_p' => 9])['_p']))) || ($need && $osm && ($back || !empty($t['need'])));
+        if (!$ok) { if (!in_array('design.pending-assign', $may, true) && !in_array(OS_RIGHT, (array)($user['allowed_views'] ?? []), true)) { txRollback(); reject('You do not have permission to assign tasks.', 403); } vfFail('Job ' . ($j['no'] ?? '') . ' is not yours to assign.'); }
+        if ($vendor !== '' && !$osm) vfFail(OS_NO);
+        if ($back) { if (!$need) vfFail('A task is not waiting for outsource any more. Refresh the page.'); osSet($J[$jid], $k, 0); continue; }
+        $u = osUnit($j, $lid); if (!$u || !in_array($stage, (array)($u['steps'] ?? []), true)) vfFail('A task is not there any more. Refresh the page.');
+        $U[$jid] ??= osUsed($jid); $left = round((float)$u['qty'] - ($U[$jid][$k] ?? 0), 3); $wait = $need ? min((float)$need['qty'], max(0, $left)) : 0; $isNeed = !empty($t['need']);
+        // What is marked Required Outsource is given from its own tile, the rest from the tile of the step.
+        $left = round($isNeed ? $wait : $left - $wait, 3); $q = round((float)($t['qty'] ?? $left), 3);
+        if ($left <= 1e-6 || $q <= 0 || $q > $left + 1e-6 || ($ask && $isNeed)) vfFail('A task of Job ' . ($j['no'] ?? '') . ' was just assigned by someone else. Refresh the page.');
+        if ($ask) { $J[$jid]['need_outsource'][$k] = ['qty' => round($wait + $q, 3), 'target' => $target, 'remarks' => $note, 'by' => $me, 'at' => $now]; continue; }
+        if ($isNeed) osSet($J[$jid], $k, $wait - $q);
+        $U[$jid][$k] = ($U[$jid][$k] ?? 0) + $q; $proj[$pid] = 1;
+        $made[bin2hex(random_bytes(12))] = ['job_id' => $jid, 'lid' => $lid, 'stage' => $stage, 'qty' => $q, 'date' => $date, 'assignedAt' => $now, 'target' => $target, 'remarks' => $note, 'completed' => 0, 'closed' => false, 'log' => [], 'machine_id' => $machine, 'assignee' => '', 'vendor_id' => $vendor, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
     }
     if ($vendor !== '' && count($proj) > 1) vfFail('One Work Order is for one project. Tick the tasks of one project for a vendor.');
     foreach ($made as $aid => $a) vfPut('job_assign', $aid, $a);
-    foreach ($J as $jid => $j) if (($j['status'] ?? '') === 'Pending') { $j['status'] = 'In Progress'; $j['updatedAt'] = $now; vfPut('jobs', $jid, $j); }
+    foreach ($J as $jid => $j) { if ($made && ($j['status'] ?? '') === 'Pending') $j['status'] = 'In Progress'; if ($j != document('jobs', $jid)) { $j['updatedAt'] = $now; vfPut('jobs', $jid, $j); } }
     txCommit(); foreach ($made as $aid => $a) try { msgOnWrite('job_assign', $aid, null, $a); } catch (Throwable $e) { error_log('Umang messaging queue: ' . get_class($e)); }
     reply(['ok' => true, 'ids' => array_keys($made)]);
 }

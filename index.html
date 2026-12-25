@@ -498,6 +498,8 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .pf-pct label { font-size: 13px; font-weight: 600; }
 .wo-pick-bar > span { color: #fff; }
 .dj-bar { display: flex; align-items: center; gap: 10px 14px; flex-wrap: wrap; min-height: 56px; margin: 0 0 12px; padding: 8px 14px; border-radius: 12px; background: var(--surface, #fff); border: 1px solid var(--border); font-size: 15px; }
+.ls-k.os-tile { --k: #b4470c; --s: #ffe0cc; } .os-tag { background: #ffe8d6; color: #8a3a08; white-space: nowrap; }
+.field:has(> .chk > #um_need) { border: 1.5px solid #d9a441; background: #fff8e6; border-radius: 10px; padding: 10px 13px; } .field:has(> .chk > #um_need) .chk { font-weight: 600; } .field:has(> .chk > #um_need) .mf-hint { margin: 4px 0 0; }
 .dj-bar b { color: #5b21b6; } .dj-bar .dj-go { margin-left: auto; display: inline-flex; gap: 8px; }
 .mv-table input.dj-t, .mv-table input.dj-all { width: 19px !important; height: 19px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; accent-color: #5b21b6; vertical-align: middle; cursor: pointer; } .mv-table input.dj-t:disabled { opacity: .35; cursor: default; }
 .mv-table tr.dj-on > td { background: #ede9fe !important; color: #1f2937; } .mv-table th.pick, .mv-table td.pick { width: 44px; text-align: center; }
@@ -1340,7 +1342,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["in-progress", "Designs In Progress", "Open design jobs, with links to the recce PPTs for the same lead or project."],
       ["client-approval", "Pending Client Approval", "Finished designs waiting for the client to approve them.", 1],
       ["pending-jobs", "Approved Designs Pending Job Creation", "Designs approved by the client that are not in a job yet. Tick the lines of one project and make their job.", 1],
-      ["pending-assign", "Tasks Pending Assigning", "Printing, Laser, Fabrication and Cutting tasks that nobody has yet. Tick them and give them to a machine or a vendor.", 1],
+      ["pending-assign", "Tasks Pending Assigning", "Printing, Laser, Fabrication and Cutting tasks that nobody has yet. Tick them and give them to a machine, or to a vendor.", 1],
       ["worked", "Design Worked", "Every design update, with the designer and remarks."],
       ["label:Master"],
       ["completed", "Completed Designs", "Design jobs with nothing left to do or approve."],
@@ -1536,6 +1538,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var A = window.UmangAuth, r = A && A.row; if (!r || A.full || r.owner || !Array.isArray(r.allowed_views)) return true;
     var add = r.perm_add, ed = r.perm_edit; if (!Array.isArray(add) && !Array.isArray(ed)) return true;
     add = Array.isArray(add) ? add : []; ed = Array.isArray(ed) ? ed : [];
+    if (key === "design.pending-assign" && window.UmangOsAuto && window.UmangOsAuto()) return true;
     var known = window.UmangPermKeys ? window.UmangPermKeys() : null, pre = String(key || "").split(".")[0] + ".";
     var has = function (list) { return known && known.indexOf(key) === -1 ? list.some(function (k) { return k.indexOf(pre) === 0; }) : list.indexOf(key) !== -1; };
     return kind === "add" ? has(add) : kind === "edit" ? has(ed) : has(add) || has(ed);
@@ -1549,7 +1552,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (P.keepForm && window.UmangHere && window.UmangHere !== k && window.UmangCan(st.v && st.v._id ? "edit" : "write", window.UmangHere)) { st.ok = 1; return true; }
     return false;
   };
-  function allow(slug, key) { if (slug === "leads" && key === "pending-tasks") return TASKS.some(function (t) { return allow(slug, t[0]); }); if (slug === "leads" && FU_HALF[key]) key = "pending-follow-ups"; if (slug === "quotations" && key === "create-project") key = "pending-create"; if (slug === "design" && key === "add-job") key = "pending-jobs"; if (slug === "projects") key = { "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress" }[key] || key; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
+  function allow(slug, key) { if (slug === "leads" && key === "pending-tasks") return TASKS.some(function (t) { return allow(slug, t[0]); }); if (slug === "leads" && FU_HALF[key]) key = "pending-follow-ups"; if (slug === "quotations" && key === "create-project") key = "pending-create"; if (slug === "design" && key === "add-job") key = "pending-jobs"; if (slug === "projects") key = { "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress" }[key] || key; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; if (slug === "design" && key === "pending-assign" && window.UmangOsAuto && window.UmangOsAuto()) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
   AUTH.allow = function (slug, key) { return allow(slug, key); }; AUTH.pkey = pkey;
   function realItems(slug) { return MENUS[slug].items.filter(function (it) { return it[0].indexOf("label:") !== 0 && it[0].indexOf("group:") !== 0; }); }
   function modAllowed(slug) { var m = MENUS[slug]; if (m.add && allow(slug, m.add[0])) return true; return realItems(slug).some(function (it) { return allow(slug, it[0]); }); }
@@ -1981,13 +1984,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var pre = d > 1 && gt[d - 1] ? gt[d - 1] + " \u2192 " : "";
         if (items.some(function (x) { return x[0] === slug + "." + k; })) return; // a view shown in two sections has one permission
         items.push([slug + "." + k, pre + (it[5] || it[1])]);
+        if (slug === "design" && k === "pending-assign") items.push(["right:assign-outsource", "Assign Outsource (may give tasks to a vendor)", 1]); // a right, not a screen: one tick
       });
       out.push({ name: m.name, slug: slug, items: items });
     });
     if (M.masters) out.push({ name: "Master Data", slug: "masters", items: M.masters.items.filter(function (it) { return it[0].indexOf("label:") !== 0; }).map(function (it) { return [it[0].indexOf("m-") === 0 ? "master:" + it[0] : "masters." + it[0], it[1]]; }) });
     return out;
   }
-  window.UmangPermKeys = function () { var o = []; permGroups().forEach(function (g) { g.items.forEach(function (it) { o.push(it[0]); }); }); return o; };
+  window.UmangPermKeys = function () { var o = []; permGroups().forEach(function (g) { g.items.forEach(function (it) { if (!it[2]) o.push(it[0]); }); }); return o; };
   var DATA_MODS = { leads: 1, recce: 1, design: 1, quotations: 1, projects: 1, invoices: 1, complaints: 1, outsource: 1 };
   function isEmpRole(id) { var x = rows("user-roles").find(function (r) { return r.id === id; }); return !!x && String(x.name || "").trim().toLowerCase() === "employee"; }
   /* View Permissions as a table: one row per screen with View, Add and Edit, and for each section Data: All or Own only. */
@@ -2005,7 +2009,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       h += '<section class="pm-group' + (open ? " open" : "") + '"><div class="pm-bar"><button type="button" class="pm-exp" data-pm-exp="' + gi + '" aria-expanded="' + open + '"><span class="pm-sym" aria-hidden="true">' + esc(g.name.charAt(0)) + '</span><span class="pm-head"><b>' + esc(g.name) + '</b><small class="pm-count"></small></span><span class="pm-chev" aria-hidden="true">\u2304</span></button>' +
         (DATA_MODS[g.slug] ? '<label class="pm-data">Data <select name="data_own__' + esc(g.slug) + '"><option value="all">All</option><option value="own"' + (own.indexOf(g.slug) !== -1 ? " selected" : "") + ">Own only</option></select></label>" : "") + "</div>";
       h += '<div class="pm-items"><table class="pm-table"><thead><tr><th>Screen</th>' + ["v", "a", "e"].map(function (c) { return '<th><label class="pm-gall"><input type="checkbox" data-pm="grp" data-col="' + c + '"> ' + { v: "View", a: "Add", e: "Edit" }[c] + "</label></th>"; }).join("") + "</tr></thead><tbody>";
-      g.items.forEach(function (it) { var k = esc(it[0]); h += "<tr><td>" + esc(it[1]) + '</td><td><input type="checkbox" name="allowed_views" value="' + k + '"' + on(all ? null : val, it[0]) + ' aria-label="View ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_add" value="' + k + '"' + on(A, it[0]) + ' aria-label="Add on ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_edit" value="' + k + '"' + on(E, it[0]) + ' aria-label="Edit on ' + esc(it[1]) + '"></td></tr>'; });
+      g.items.forEach(function (it) { var k = esc(it[0]); h += "<tr><td>" + esc(it[1]) + '</td><td><input type="checkbox" name="allowed_views" value="' + k + '"' + on(all ? null : val, it[0]) + ' aria-label="' + (it[2] ? "" : "View ") + esc(it[1]) + '"></td>' + (it[2] ? "<td></td><td></td></tr>" : '<td><input type="checkbox" name="perm_add" value="' + k + '"' + on(A, it[0]) + ' aria-label="Add on ' + esc(it[1]) + '"></td><td><input type="checkbox" name="perm_edit" value="' + k + '"' + on(E, it[0]) + ' aria-label="Edit on ' + esc(it[1]) + '"></td></tr>'); });
       h += "</tbody></table></div></section>";
     });
     return h + "</div>";
@@ -2030,7 +2034,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     // Add or Edit needs View; without View there is no Add or Edit.
     var row = function (c) { var tr = c.closest("tr"); return tr ? { v: tr.querySelector('input[name="allowed_views"]'), a: tr.querySelector('input[name="perm_add"]'), e: tr.querySelector('input[name="perm_edit"]') } : null; };
     var boxes = scope ? [].slice.call(scope.querySelectorAll('input[name="' + COLN[col] + '"]')) : t.name ? [t] : [];
-    boxes.forEach(function (c) { var x = row(c); if (!x) return; if (c.name !== "allowed_views" && c.checked) x.v.checked = true; if (c.name === "allowed_views" && !c.checked) { x.a.checked = false; x.e.checked = false; } });
+    boxes.forEach(function (c) { var x = row(c); if (!x) return; if (c.name !== "allowed_views" && c.checked) x.v.checked = true; if (c.name === "allowed_views" && !c.checked && x.a) { x.a.checked = false; x.e.checked = false; } });
     pmSync(wrap.parentNode);
   });
   document.addEventListener("click", function (e) {
@@ -3523,7 +3527,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
-  var CTX = null, PARTS = new WeakMap(), OPEN = /^(quotations\.(prepare|checking|sending)|leads\.(prepare-quotation|checking|sending)|projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|invoices\..*|outsource\..*|requisition\..*)$/;
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(quotations\.(prepare|checking|sending)|leads\.(prepare-quotation|checking|sending)|projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|invoices\..*|outsource\..*|requisition\..*)$/;
   var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
   U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
   function partRows(p, a) {
@@ -3873,7 +3877,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.meDefaults = function (fields, v) { var me = U.meId(); if (!me || !v) return v; (fields || []).forEach(function (f) { if (f && f.type === "select" && (f.k === "by" || /_by$/.test(f.k || "") || f.me) && !f.noMe && !v[f.k]) { var list = []; try { list = typeof f.opts === "function" ? f.opts(v) : f.opts || []; } catch (e) {} if ((list || []).some(function (o) { return o && String(o.id) === me; })) v[f.k] = me; } }); return v; };
   U.modal = function (cfg) {
     U.closeModal();
-    M = Object.assign({ v: {}, err: "", saving: false, ret: document.activeElement }, cfg);
+    M = Object.assign({ v: {}, err: "", saving: false, ret: document.activeElement }, cfg); if (cfg.submitOf) Object.defineProperty(M, "submit", { get: function () { return cfg.submitOf(M.v); } });
     U.meDefaults(fsOf(), M.v);
     var wrap = document.createElement("div"); wrap.className = "fu-modal" + (M.small ? " fu-mid" : ""); wrap.id = "u-modal";
     document.body.appendChild(wrap);
@@ -5854,7 +5858,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         asgOf(j.id, v.lid, stage).forEach(function (a) {
           var on = U.jobStagePending(a); o.push({ no: jno(j, v), item: itemName(v), who: whoName(a), vendor: vend(a), date: U.dta(a), target: a.target || j.target, qty: n(a.qty), done: n(a.completed), left: on ? q3(n(a.qty) - n(a.completed)) : 0, open: on, btn: on && may("projects", "pending-" + sl) ? U.btn("st-update", a.id, "Update", true) : "" }); });
         var rest = j.status === "Completed" ? 0 : q3(n(v.qty) - used(j.id, v.lid, stage)), ready = Math.min(rest, avail(j, v, stage)); if (rest <= 1e-6) return;
-        o.push({ no: jno(j, v), item: itemName(v), who: "", free: 1, target: j.target, qty: rest, done: 0, left: rest, open: true, note: ready <= 1e-6 ? "Waiting for parts" : ready < rest - 1e-6 ? U.num(ready) + " ready now" : "", btn: ready > 1e-6 && may("projects", "assign-" + sl) ? U.btn("st-assign", j.id + "|" + v.lid + "|" + stage, "Assign", true) : "" });
+        o.push({ no: jno(j, v), item: itemName(v), who: "", free: 1, target: j.target, qty: rest, done: 0, left: rest, open: true, note: ready <= 1e-6 ? "Waiting for parts" : ready < rest - 1e-6 ? U.num(ready) + " ready now" : needOf(j, v.lid, stage) ? "Outsource Required" : "", btn: ready > 1e-6 && may("projects", "assign-" + sl) ? U.btn("st-assign", j.id + "|" + v.lid + "|" + stage, "Assign", true) : "" });
       });
     });
     return o;
@@ -6650,6 +6654,30 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   // Assembly is always done by the own team, so only a person can be chosen there.
   // Fabrication has no machines: there the same box and column are called "In House" (only the name; the list is still Masters > Machines of that category).
   function whoLabel(stage) { return stage === "Assembly" ? "Person" : stage === "Fabrication" ? "In House" : "Machine"; }
+  /* Work for a vendor (owner, 25/12/2026): only the Admin, the Project Owner or Controller of that project, or a person with the tick Assign Outsource chooses one.
+     Others give the work in house or tick Required Outsource. The server has the same rule (osMay in api/design_jobs.php). */
+  function osRight() { var A = window.UmangAuth || {}, r = A.row; return !r || !!A.full || !!r.owner || !Array.isArray(r.allowed_views) || r.allowed_views.indexOf("right:assign-outsource") !== -1 || !!(U.isAdmin && U.isAdmin()); }
+  function osOwn(p) { var me = String((window.UmangAuth && window.UmangAuth.row || {}).id || "") || U.meId(); return !!(p && me && (p.owner === me || p.controller === me)); }
+  U.mayOutsource = function (pid) { return osRight() || osOwn(U.get("projects", pid)); };
+  // Tasks Pending Assigning opens by itself for these persons, without a tick on the screen.
+  var OSA = {}, osWas = false;
+  window.UmangOsAuto = function () {
+    var A = window.UmangAuth, r = A && A.row; if (!r || A.full || !Array.isArray(r.allowed_views)) return false; if (r.allowed_views.indexOf("right:assign-outsource") !== -1) return true;
+    var a = U.data.projects; if (OSA.a !== a || OSA.r !== r) OSA = { a: a, r: r, on: (a || []).some(function (p) { return p.status === "In Progress" && osOwn(p); }) }; return OSA.on;
+  };
+  function osSync() { var A = window.UmangAuth; if (!U.db || !A || !A.signed || !A.row || A.full || !Array.isArray(A.row.allowed_views)) return; U.watch("projects"); var on = window.UmangOsAuto(); if (on === osWas) return; osWas = on; A.ver++; if (/^(#home|#login|#design.*|)$/.test(location.hash)) window.dispatchEvent(new Event("hashchange")); }
+  U.onChange(osSync); U.onBoot(osSync); window.addEventListener("umang-auth", function () { setTimeout(osSync, 0); });
+  function needOf(j, lid, stage) { var x = ((j && j.need_outsource) || {})[lid + "|" + stage]; return x && n(x.qty) > 0 ? x : null; }
+  function needTag(j, it, stage) { return needOf(j, it.lid, stage) ? ' <span class="qi-tag os-tag">Outsource Required</span>' : ""; }
+  var inHouse = function (v) { return !v.need; }, sendOr = function (v) { return v.need ? "Send for Outsource" : "Save"; };
+  /* The fields of "who does it": with a vendor for those who may choose one, else in house and the tick. */
+  function giveFields(stage, may) { if (may || stage === ASM) return whoFields(stage); return stage ? whoFields(stage).filter(function (f) { return f.k === "machine_id"; }).map(function (f) { return Object.assign({}, f, { show: inHouse }); }).concat([NEED]) : [NEED]; }
+  var NEED = { k: "need", label: "Required Outsource", type: "check", live: 1, wide: 1, hint: "Tick if this work has to go to a vendor. The Admin, Project Owner or Project Controller then assigns it." };
+  function giveMsg(stage, may) { return may || stage === ASM ? whoMsg(stage) : (stage === "Fabrication" ? "Choose In House" : "Choose a machine") + ", or tick Required Outsource."; }
+  async function askOutsource(tasks, v) {
+    if (window.UmangServer && window.UmangServer.jobTasks) { await window.UmangServer.jobTasks({ outsource: 1, tasks: tasks, target: v.target, remarks: v.remarks || "" }); return; }
+    for (var i = 0; i < tasks.length; i++) { var t = tasks[i], j = U.get("jobs", t.job_id), m = Object.assign({}, j.need_outsource), k = t.lid + "|" + t.stage; m[k] = { qty: q3(n((m[k] || {}).qty) + n(t.qty)), target: v.target, remarks: v.remarks || "", by: U.meId() || "", at: U.now() }; await U.upd("jobs", j.id, { need_outsource: m }); }
+  }
   function whoFields(stage, withPerson) { if (stage === "Assembly") return [{ k: "person", label: "Person (own team)", type: "select", req: 1, opts: USERS, first: "Choose a person" }]; var alone = function (k) { return function (v) { return !!v[k] || !(v.machine_id || v.person || v.vendor_id); }; }; return [
     { k: "machine_id", label: whoLabel(stage), type: "select", live: 1, opts: function () { return U.mact("machines").filter(function (m) { return m.job_step === stage; }); }, first: stage === "Fabrication" ? "Choose in house" : "Choose a machine", show: alone("machine_id") },
     { k: "vendor_id", label: "Vendor", type: "select", live: 1, opts: function () { return U.mact("vendors"); }, first: "Choose a vendor", show: alone("vendor_id") }].concat(withPerson ? [{ k: "person", label: "Person (own team)", type: "select", live: 1, opts: USERS, first: "Choose a person", show: alone("person") }] : []); }
@@ -6657,32 +6685,33 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function whoMsg(stage) { return stage === "Assembly" ? "Choose a person from your team." : stage === "Fabrication" ? "Choose In House or a vendor." : "Choose a machine or a vendor."; }
   function hasWho(v) { return !!(v.machine_id || v.person || v.vendor_id); }
   U.act("st-assign", function (key) {
-    var p = key.split("|"), j = U.get("jobs", p[0]), stage = p[2]; if (!j) return; var it = unitOf(j, p[1], stage); var av = avail(j, it, stage);
-    U.modal({ mod: "projects", title: "Assign " + stage, sub: "Job " + esc(jno(j, it)) + " · " + esc(itemName(it)) + " · Available: <b>" + U.num(av) + "</b>", v: { qty: String(av), date: U.today() },
-      fields: [{ k: "qty", label: "Qty", type: "number", req: 1, min: 0, step: "any" }].concat(whoFields(stage), [
-        { k: "date", label: "Assignment Date", type: "date" }, { k: "target", label: "Target Date", type: "date", req: 1 }, { k: "remarks", label: "Remarks", type: "textarea" }]),
-      validate: function (v) { if (!(n(v.qty) > 0)) return "Enter a qty above 0."; if (n(v.qty) > av + 1e-6) return "You can assign at most " + U.num(av) + "."; if (!hasWho(v)) return whoMsg(stage); if (!v.target) return "Choose a target date."; if (v.target < (v.date || U.today())) return "The target date can’t be before the assignment date."; return null; },
-      save: async function (v) { await U.add("job_assign", Object.assign({ job_id: j.id, lid: it.lid, stage: stage, qty: q3(v.qty), date: v.date || U.today(), assignedAt: new Date().toISOString(), target: v.target || "", remarks: v.remarks || "", completed: 0, closed: false, log: [] }, whoOf(v))); await syncJob(j.id); return U.num(v.qty) + " assigned to " + stage + " for job " + j.no + "."; } });
+    var p = key.split("|"), j = U.get("jobs", p[0]), stage = p[2]; if (!j) return; var it = unitOf(j, p[1], stage); var av = avail(j, it, stage), may = U.mayOutsource(j.project_id), nd = needOf(j, it.lid, stage), fr = q3(Math.max(0, av - (nd ? n(nd.qty) : 0)));
+    U.modal({ mod: "projects", title: "Assign " + stage, submitOf: sendOr, sub: "Job " + esc(jno(j, it)) + " · " + esc(itemName(it)) + " · Available: <b>" + U.num(av) + "</b>" + needTag(j, it, stage), v: { qty: String(av), date: U.today() },
+      fields: [{ k: "qty", label: "Qty", type: "number", req: 1, min: 0, step: "any" }].concat(giveFields(stage, may), [
+        { k: "date", label: "Assignment Date", type: "date", show: inHouse }, { k: "target", label: "Target Date", type: "date", req: 1 }, { k: "remarks", label: "Remarks", type: "textarea" }]),
+      validate: function (v) { if (!(n(v.qty) > 0)) return "Enter a qty above 0."; if (n(v.qty) > av + 1e-6) return "You can assign at most " + U.num(av) + "."; if (v.need && n(v.qty) > fr + 1e-6) return fr > 0 ? "Only " + U.num(fr) + " is not marked Outsource Required yet." : "This is marked Outsource Required already."; if (!v.need && !hasWho(v)) return giveMsg(stage, may); if (!v.target) return "Choose a target date."; if (v.target < (!v.need && v.date || U.today())) return "The target date can’t be before the assignment date."; return null; },
+      save: async function (v) { if (v.need) { await askOutsource([{ job_id: j.id, lid: it.lid, stage: stage, qty: q3(v.qty) }], v); return stage + " of job " + j.no + " is marked Outsource Required."; } await U.add("job_assign", Object.assign({ job_id: j.id, lid: it.lid, stage: stage, qty: q3(v.qty), date: v.date || U.today(), assignedAt: new Date().toISOString(), target: v.target || "", remarks: v.remarks || "", completed: 0, closed: false, log: [] }, whoOf(v))); await syncJob(j.id); return U.num(v.qty) + " assigned to " + stage + " for job " + j.no + "."; } });
   });
   U.act("st-bulk-assign", function (stage) {
     var root = document.getElementById("st-bulk-rows"); if (!root) return;
     var selected = Array.prototype.slice.call(root.querySelectorAll("[data-bulk-key]:checked"));
     var entries = selected.map(function (c) { var k=c.getAttribute("data-bulk-key").split("|"), j=U.get("jobs",k[0]), it=j&&unitOf(j,k[1],stage); return j&&it&&it.lid?{j:j,it:it}:null; }).filter(Boolean);
     if (!entries.length) { U.flash("Select at least one item with pending quantity."); return; }
-    U.modal({mod:"projects",title:"Assign "+stage+" in Bulk",sub:entries.length+" selected item(s). Each will use its current available quantity.",v:{date:U.today()},
-      fields:whoFields(stage).concat([{k:"date",label:"Assignment Date",type:"date",req:1},{k:"target",label:"Target Date",type:"date",req:1},{k:"remarks",label:"Remarks",type:"textarea"}]),
-      validate:function(v){if(!hasWho(v))return whoMsg(stage);if(!v.target)return "Choose a target date.";if(v.target<(v.date||U.today()))return "Target date can’t be before assignment date.";return null;},
-      save:async function(v){var saved=0,touched=[];for(var i=0;i<entries.length;i++){var e=entries[i],qty=avail(e.j,e.it,stage);if(!(qty>0))continue;await U.add("job_assign",Object.assign({job_id:e.j.id,lid:e.it.lid,stage:stage,qty:q3(qty),date:v.date||U.today(),assignedAt:new Date().toISOString(),target:v.target||"",remarks:v.remarks||"",completed:0,closed:false,log:[]},whoOf(v)));touched.push(e.j.id);saved++;}await syncJob(touched);return saved+" "+stage+" assignment(s) created.";}});
+    var may=entries.every(function(e){return U.mayOutsource(e.j.project_id);});
+    U.modal({mod:"projects",title:"Assign "+stage+" in Bulk",submitOf:sendOr,sub:entries.length+" selected item(s). Each will use its current available quantity.",v:{date:U.today()},
+      fields:giveFields(stage,may).concat([{k:"date",label:"Assignment Date",type:"date",req:1,show:inHouse},{k:"target",label:"Target Date",type:"date",req:1},{k:"remarks",label:"Remarks",type:"textarea"}]),
+      validate:function(v){if(!v.need&&!hasWho(v))return giveMsg(stage,may);if(!v.target)return "Choose a target date.";if(v.target<(!v.need&&v.date||U.today()))return "Target date can’t be before assignment date.";return null;},
+      save:async function(v){if(v.need){var ask=entries.map(function(e){var nd=needOf(e.j,e.it.lid,stage);return{job_id:e.j.id,lid:e.it.lid,stage:stage,qty:q3(avail(e.j,e.it,stage)-(nd?n(nd.qty):0))};}).filter(function(t){return t.qty>0;});if(!ask.length)throw U.fail("These are marked Outsource Required already.");await askOutsource(ask,v);return many(ask.length,"item")+" marked Outsource Required.";}var saved=0,touched=[];for(var i=0;i<entries.length;i++){var e=entries[i],qty=avail(e.j,e.it,stage);if(!(qty>0))continue;await U.add("job_assign",Object.assign({job_id:e.j.id,lid:e.it.lid,stage:stage,qty:q3(qty),date:v.date||U.today(),assignedAt:new Date().toISOString(),target:v.target||"",remarks:v.remarks||"",completed:0,closed:false,log:[]},whoOf(v)));touched.push(e.j.id);saved++;}await syncJob(touched);return saved+" "+stage+" assignment(s) created.";}});
   });
   U.act("st-change", function (id) {
     var a = U.get("job_assign", id); if (!a) return; var j = U.get("jobs", a.job_id) || {}, it = unitOf(j, a.lid, a.stage), left = q3(n(a.qty) - n(a.completed));
-    var cur = whoName(a);
+    var cur = whoName(a), mayV = U.mayOutsource(j.project_id);
     U.modal({ mod: "projects", title: "Change Assignee \u2013 " + a.stage, sub: "Job " + esc(jno(j, it)) + " \u00b7 " + esc(itemName(it)) + " \u00b7 Now with <b>" + esc(cur || "\u2014") + "</b> \u00b7 Pending: <b>" + U.num(left) + "</b>", v: {}, submit: "Save Assignee",
-      fields: whoFields(a.stage).concat([
+      fields: whoFields(a.stage).filter(function (f) { return f.k !== "vendor_id" || mayV; }).concat([
         { k: "remarks", label: "Reason / Remarks", type: "textarea" }]),
       validate: function (v) {
         var w = whoOf(v);
-        if (!hasWho(v)) return whoMsg(a.stage);
+        if (!hasWho(v)) return mayV || a.stage === ASM ? whoMsg(a.stage) : "Choose " + (a.stage === "Fabrication" ? "In House" : "a machine") + ".";
         if ((a.machine_id || "") === w.machine_id && (a.vendor_id || "") === w.vendor_id && (a.assignee || "") === w.assignee) return "Select a different assignee.";
         if (!(left > 0)) return "No pending quantity to reassign.";
         return null;
@@ -6734,7 +6763,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var st = U.st(), rows = toAssign(stage)
         .filter(function (r) { return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it)].join(" "), r.j.date); }).sort(sortJobs);
       var bulkbar = U.ro() ? '<div id="st-bulk-rows">' : '<div class="st-bulkbar"><label><input type="checkbox" data-bulk-all="1"> Select all</label><button type="button" class="mv-btn primary sm" data-a="st-bulk-assign" data-id="' + esc(stage) + '">Assign in Bulk</button></div><div id="st-bulk-rows">'; return U.bar(st, [], true) + bulkbar + U.table([["Select", function (r) { return '<input type="checkbox" data-bulk-key="' + esc(r.j.id + "|" + r.it.lid) + '" aria-label="Select item">'; }], ["Job No.", function (r) { return '<b class="nowrap">' + esc(jno(r.j, r.it)) + "</b>"; }], ["Project", function (r) { return esc(r.p.no); }], ["Customer", function (r) { return esc(cust(r.j)); }],
-        ["Item", function (r) { return esc(itemName(r.it)); }, "strong"], ["Size", function (r) { return esc(sizeOf(r.it)); }], [stage === ASM ? "Job Qty" : "Qty to Make", function (r) { return U.num(r.it.qty); }, "numcell"],
+        ["Item", function (r) { return esc(itemName(r.it)) + needTag(r.j, r.it, stage); }, "strong"], ["Size", function (r) { return esc(sizeOf(r.it)); }], [stage === ASM ? "Job Qty" : "Qty to Make", function (r) { return U.num(r.it.qty); }, "numcell"],
         [stage === ASM ? "Parts Ready For" : "Ready for " + stage, function (r) { return U.num(stageIn(r.j, r.it, stage)); }, "numcell"], ["Assigned", function (r) { return U.num(used(r.j.id, r.it.lid, stage)); }, "numcell"], ["Available", function (r) { return "<b>" + U.num(avail(r.j, r.it, stage)) + "</b>"; }, "numcell"],
         ["Target", function (r) { return '<span class="nowrap">' + U.dmy(r.j.target) + "</span>"; }], ['<span class="sr-only">Actions</span>', function (r) { return U.btn("st-assign", r.j.id + "|" + r.it.lid + "|" + stage, "Assign", true); }, "act"]], rows, null, stage === ASM ? "No item has all its parts ready for Assembly." : "Nothing waiting to be assigned to " + low + ".") + "</div>" + U.count(rows.length, "item");
     });
@@ -6952,7 +6981,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function loadThumbs() { document.querySelectorAll("img[data-thumb]:not([src])").forEach(function (im) { var id = im.getAttribute("data-thumb"); if (THUMBS[id]) { im.src = THUMBS[id]; return; } im.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAAAAACw="); fetch(window.UmangBlobURL(id)).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { THUMBS[id] = URL.createObjectURL(b); document.querySelectorAll('img[data-thumb="' + id + '"]').forEach(function (x) { x.src = THUMBS[id]; }); }).catch(function () { im.alt = "Photo"; im.classList.add("w-thumb-x"); }); }); }
   new MutationObserver(loadThumbs).observe(document.body, { childList: true, subtree: true });
   U.dispatched = dispatched; U.liveJobs = liveJobs;
-  U.PJ = { isD: isD, fromDesigns: fromDesigns, jno: jno, may: may, many: many, proj: proj, cust: cust, toAssign: toAssign, avail: avail, whoMsg: whoMsg, sortJobs: sortJobs, SP: SP, lineJob: function (id) { return lineJobs().get(id); }, openLines: openLines, waitLines: waitLines, pendRows: pendRows, jobWait: jobWait, workOf: workOf, needQuote: needQuote, pendCombos: pendCombos, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
+  U.PJ = { isD: isD, fromDesigns: fromDesigns, jno: jno, may: may, many: many, proj: proj, cust: cust, toAssign: toAssign, avail: avail, whoMsg: whoMsg, sortJobs: sortJobs, SP: SP, lineJob: function (id) { return lineJobs().get(id); }, openLines: openLines, waitLines: waitLines, pendRows: pendRows, jobWait: jobWait, workOf: workOf, needQuote: needQuote, pendCombos: pendCombos, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, giveFields: giveFields, giveMsg: giveMsg, inHouse: inHouse, needOf: needOf, askOutsource: askOutsource, osRight: osRight, osOwn: osOwn, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
 })();
 </script>
 <script>
@@ -7670,7 +7699,7 @@ document.addEventListener("keydown", function (e) {
 <link rel="stylesheet" href="assets/work-orders.css?v=20261225b">
 <script src="assets/work-orders.js?v=20261225f"></script>
 <script src="assets/requisition.js?v=20261224a"></script>
-<script src="assets/design-jobs.js?v=20261225b"></script>
+<script src="assets/design-jobs.js?v=20261225g"></script>
 <script src="assets/proforma.js?v=20261224a"></script>
 <script src="assets/receipts.js?v=20261224a"></script>
 <script src="assets/installation.js?v=20261224a"></script>
