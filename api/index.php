@@ -699,10 +699,10 @@ if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unkno
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }
 // The status of the designs in a design is changed through an entry (designStep), so that design must be in their part too.
 if ($path === 'design_updates' && $action === 'set' && isset($input['data']['lines']) && partUser() && !partFind('designs', (string)($input['data']['design_id'] ?? ''))) reject('This design is not in your part. Contact the administrator.', 403);
-// A quotation that was sent without its prices is never saved by that person: the prices would be lost.
-if (partUser() && $path === 'quotations' && $action !== 'acquire' && !empty((partFind($path, $id) ?? [])['_np'])) reject('This quotation is not in your part. Contact the administrator.', 403);
+// A quotation that was sent without its prices is never saved by that person: the prices would be lost. The same for a project sent in its short form.
+if (partUser() && in_array($path, ['quotations','projects'], true) && $action !== 'acquire' && !empty((partFind($path, $id) ?? [])['_np'])) reject('This ' . ($path === 'projects' ? 'project' : 'quotation') . ' is not in your part. Contact the administrator.', 403);
 if ($path === 'jobs' && in_array($action, ['set','update','delete'], true) && designJobsOnly() && document($path, $id) !== null && ($action !== 'update' || array_diff(array_keys((array)($input['data'] ?? [])), ['design_lines','designer','updatedAt']))) reject('You can only link approved designs to this job.', 403);
-if (is_array($input['data'] ?? null)) unset($input['data']['_p'], $input['data']['_np']);
+if (is_array($input['data'] ?? null)) unset($input['data']['_p'], $input['data']['_np'], $input['data']['_nq']);
 if ($action === 'acquire') {
     if ($path !== 'counters') reject('Only counters support leases.');
     $holder = hash('sha256', session_id() . ':' . (string)($input['holder'] ?? ''));

@@ -1354,7 +1354,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["pending-create", "Pending Create Project", "Successful quotations waiting for project creation."],
       ["create-project", "Create Project", "Create a project from a successful quotation."],
       ["label:Quotation stages"],
-      ["prepare", "Pending Prepare Quotation", "Quotations assigned to someone and waiting to be prepared."],
+      ["prepare", "Pending Prepare Quotation", "Quotations waiting to be prepared, and projects that have no quotation yet."],
       ["checking", "Pending Checking", "Prepared quotations waiting to be checked."],
       ["sending", "Pending Sending", "Checked quotations waiting to be sent to the client."],
       ["client-approval", "Pending Client Approval", "Quotations sent to the client and waiting for approval or rejection."],
@@ -5350,7 +5350,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     proj: ["Project No.", function (q) { return esc(U.projNo(q.project_id)); }],
     cust: ["Customer", function (q) { return esc(qCust(q)); }, "strong"],
     firm: ["Firm", function (q) { var f = U.mrows("firm").find(function (x) { return x.id === q.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
-    asg: ["Assigned To", function (q) { return esc(U.user(q.assigned_to)); }],
+    asg: ["Assigned To", function (q) { var u = U.user(q.assigned_to); return esc(u) + (u && q.ofProject ? ' <span class="dim">(Project Owner)</span>' : ""); }],
     asgd: ["Assigned On", function (q) { return '<span class="nowrap">' + (U.dt(q.assigned_date, q.assigned_at, q.createdAt) || U.dmyt(q.assigned_at || q.createdAt)) + "</span>"; }],
     asgrem: ["Remarks", function (q) { return '<span class="cell-wrap">' + esc(asgRemarks(q)) + "</span>"; }],
     prepmin: ["Time Allowed (Min)", function (q) { return q.prepare_time_min == null ? "" : esc(q.prepare_time_min); }, "numcell"],
@@ -5364,23 +5364,30 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     next: ["Next Follow Up", function (q) { return '<span class="nowrap">' + U.dmy(q.next_fu) + "</span>"; }],
     status: ["Status", function (q) { return U.pill(q.status, q.status === "Approved" ? "on" : q.status === "Canceled" ? "off" : "warn"); }]
   };
-  function list(filterFn, cols, actions, rowCls, sortFn) {
+  function list(filterFn, cols, actions, rowCls, sortFn, more) {
     if (!U.base(QB)) return U.loading;
     var st = U.st();
-    var rows = U.rows("quotations").filter(filterFn).filter(function (q) {
+    var rows = U.rows("quotations").filter(filterFn).concat(more ? more() : []).filter(function (q) {
       if (st.who && q.made_by !== st.who && q.assigned_to !== st.who && q.checker !== st.who) return false;
       return U.match(st, [q.no, qCust(q), q.lead_no, U.projNo(q.project_id)].join(" "), q.date || q.assigned_date);
     }).sort(sortFn || function (a, b) { return String(b.date || b.assigned_date || "").localeCompare(String(a.date || a.assigned_date || "")) || (b.seq || 0) - (a.seq || 0); });
     var c = cols.map(function (k) { return COLS[k]; });
     if (actions) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
-    return U.bar(st, [{ k: "who", label: "Person", first: "All people", opts: U.mact("users") }], true) + U.table(c, rows, rowCls, U.rows("quotations").length ? "No quotations match." : "No quotations yet.") + U.count(rows.length, "quotation");
+    return U.bar(st, [{ k: "who", label: "Person", first: "All people", opts: U.mact("users") }], true) + U.table(c, rows, rowCls, U.rows("quotations").length ? "No quotations match." : "No quotations yet.") + (more ? U.count(rows.length, "quotation to prepare", "quotations to prepare") : U.count(rows.length, "quotation"));
   }
   function acts(list) { return function (q) { return '<span class="row-acts">' + list.map(function (a) { return a === "drop" ? dropBtn(q) : a === "view" ? '<button type="button" class="mv-btn ghost sm" data-a="q-view" data-id="' + esc(q.id) + '">View</button>' : U.btn(a[0], q.id, a[1], a[2]); }).join("") + "</span>"; }; }
   // A quotation that was approved before is never canceled while it is being revised: go back to the approved version instead.
   function dropBtn(q) { return U.qRevising(q) ? U.btn("q-restore", q.id, "Go back to approved") : U.btn("q-cancel", q.id, "Cancel"); }
   function pages(prefix, map) { Object.keys(map).forEach(function (k) { U.page(prefix + k, map[k]); }); }
+  var prepActs = acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]]);
+  function toPrepare(q) { return q.status === "Pending Prepare Quotation"; }
   var QP = {
-    prepare: function () { return list(function (q) { return q.status === "Pending Prepare Quotation"; }, ["lead", "cust", "asg", "asgd", "asgrem", "prepmin", "now", "difference"], acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]])); },
+    // Also a project that has no quotation yet (owner, 25/12/2026): one row, with the project owner and the time it was created.
+    prepare: function () {
+      return list(toPrepare, ["lead", "proj", "cust", "asg", "asgd", "asgrem", "prepmin", "now", "difference"], function (q) { return q.ofProject ? (U.PJ.canQuote() ? '<span class="row-acts">' + U.btn("p-quote", q.id, "Add Quotation", true) + "</span>" : "") : prepActs(q); }, null, null, function () {
+        return !U.PJ ? [] : U.rows("projects").filter(U.PJ.noQuote).map(function (p) { return { id: p.id, ofProject: 1, project_id: p.id, lead_id: p.lead_id, customer_id: p.customer_id, assigned_to: p.owner, assigned_date: p.date, assigned_at: p.rec_at || p.createdAt, assign_remarks: "Project created, quotation not made yet", seq: p.seq }; });
+      });
+    },
     checking: function () { if (!U.base(QB)) return U.loading; return chargeChecks() + list(function (q) { return q.status === "Pending Checking"; }, ["no", "date", "lead", "proj", "cust", "firm", "made", "checker", "total"], function (q) { return acts(["view"].concat(U.canCheckQ(q) ? [["q-check", "Checked", 1]] : [], [["q-edit", "Edit"], "drop"]))(q); }); },
     sending: function () { return list(function (q) { return q.status === "Pending Sending"; }, ["no", "date", "lead", "proj", "cust", "sales", "total"], acts(["view", ["q-send", "Mark Sent", 1], ["q-edit", "Edit"], "drop"])); },
     "client-approval": function () {
@@ -5421,7 +5428,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   pages("quotations.", QP);
   /* the same stage lists under the Leads menu */
-  U.page("leads.prepare-quotation", QP.prepare); U.page("leads.checking", QP.checking); U.page("leads.sending", QP.sending);
+  U.page("leads.prepare-quotation", function () { return list(toPrepare, ["lead", "cust", "asg", "asgd", "asgrem", "prepmin", "now", "difference"], prepActs); }); U.page("leads.checking", QP.checking); U.page("leads.sending", QP.sending);
   U.page("leads.client-approval", QP["client-approval"]); U.page("leads.quotation-follow-ups", QP["follow-ups"]);
 })();
 </script>
@@ -5759,6 +5766,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function onlyCharges(p) { var qs = projQuotes(p.id); return qs.length > 0 && !revQuotes(p.id).length && qs.every(function (q) { return q.mode !== "upload" && (q.items || []).length > 0 && q.items.every(U.isCharge); }); }
   // A job needs an approved quotation. Until then the project waits in Projects Pending Quotation; a quotation being revised after approval waits there too.
   function needQuote(p) { return p.status === "In Progress" && !p.order_canceled && !projQuotes(p.id).length; }
+  // No quotation was made for it at all (a canceled one does not count). A person with Own only is not sent every quotation, so for them the server says it: _nq, see api/part.php.
+  function noQuote(p) { if (window.UmangServer && window.UmangServer.part) return !!p._nq; return p.status === "In Progress" && !p.order_canceled && !quotesOf(p.id).some(function (q) { return q.status !== "Canceled"; }); }
   function pendJob(p) { return p.status === "In Progress" && !p.order_canceled && !sheetFirst(p) && !needQuote(p) && (goodsLeft(p).length > 0 || (!hasLiveJob(p) && !onlyCharges(p))); }
   /* ---- Approved designs and their jobs. Every approval of the client is one line (a design_updates entry of kind "approval"). A job names the lines it is made for in design_lines.
      A line that no live job names waits: for its designer in Design › Approved Designs Pending Job Creation, for the project under Pending Job Creation. ---- */
@@ -7005,7 +7014,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function loadThumbs() { document.querySelectorAll("img[data-thumb]:not([src])").forEach(function (im) { var id = im.getAttribute("data-thumb"); if (THUMBS[id]) { im.src = THUMBS[id]; return; } im.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAAAAACw="); fetch(window.UmangBlobURL(id)).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { THUMBS[id] = URL.createObjectURL(b); document.querySelectorAll('img[data-thumb="' + id + '"]').forEach(function (x) { x.src = THUMBS[id]; }); }).catch(function () { im.alt = "Photo"; im.classList.add("w-thumb-x"); }); }); }
   new MutationObserver(loadThumbs).observe(document.body, { childList: true, subtree: true });
   U.dispatched = dispatched; U.liveJobs = liveJobs;
-  U.PJ = { isD: isD, fromDesigns: fromDesigns, jno: jno, may: may, many: many, proj: proj, cust: cust, toAssign: toAssign, avail: avail, whoMsg: whoMsg, sortJobs: sortJobs, SP: SP, lineJob: function (id) { return lineJobs().get(id); }, openLines: openLines, waitLines: waitLines, pendRows: pendRows, jobWait: jobWait, workOf: workOf, needQuote: needQuote, pendCombos: pendCombos, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, giveFields: giveFields, giveMsg: giveMsg, inHouse: inHouse, needOf: needOf, askOutsource: askOutsource, osRight: osRight, osOwn: osOwn, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
+  U.PJ = { isD: isD, fromDesigns: fromDesigns, jno: jno, may: may, many: many, proj: proj, cust: cust, toAssign: toAssign, avail: avail, whoMsg: whoMsg, sortJobs: sortJobs, SP: SP, lineJob: function (id) { return lineJobs().get(id); }, openLines: openLines, waitLines: waitLines, pendRows: pendRows, jobWait: jobWait, workOf: workOf, needQuote: needQuote, noQuote: noQuote, canQuote: canQuote, pendCombos: pendCombos, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, giveFields: giveFields, giveMsg: giveMsg, inHouse: inHouse, needOf: needOf, askOutsource: askOutsource, osRight: osRight, osOwn: osOwn, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
 })();
 </script>
 <script>
@@ -7394,7 +7403,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     },
     quotations: {
       "pending-create": function () { return U.PJ ? U.PJ.approvedFree().length : 0; },
-      prepare: function () { return qn("Pending Prepare Quotation"); }, checking: function () { return qn("Pending Checking") + (U.chargesToCheck ? U.chargesToCheck().length : 0); }, sending: function () { return qn("Pending Sending"); },
+      prepare: function () { return qn("Pending Prepare Quotation") + (U.PJ ? cnt("projects", U.PJ.noQuote) : 0); }, checking: function () { return qn("Pending Checking") + (U.chargesToCheck ? U.chargesToCheck().length : 0); }, sending: function () { return qn("Pending Sending"); },
       "client-approval": function () { return cnt("quotations", U.quotePendingApproval); }, "follow-ups": function () { return qn("Pending Approval"); },
       "follow-up-master": function () { return cnt("quote_followups"); }, master: function () { return cnt("quotations", function (q) { return !!q.no; }); },
       "items-master": function () { var s = 0; U.rows("quotations").forEach(function (q) { if (q.no) s += (q.items || []).length; }); return s; }

@@ -94,6 +94,12 @@ function partScope(): array {
     }
     // Tasks Pending Assigning: a designer gives the steps of the jobs made from their own designs to a machine or a vendor (owner, 25/12/2026).
     if (partRight(['design.pending-assign'])) foreach ($D['jobs'] as $id => $b) if (($b['designer'] ?? '') === $me && !in_array($b['status'] ?? '', ['Canceled'], true)) { $set('jobs', (string)$id, 1); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
+    // Pending Prepare Quotation also shows every open project that has no quotation yet (owner, 25/12/2026). A canceled quotation does not count.
+    $noQuote = [];
+    if (partRight(['quotations.prepare'])) {
+        $has = []; foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled') { $has['q:' . $id] = 1; if (is_string($b['project_id'] ?? null)) $has['p:' . $b['project_id']] = 1; }
+        foreach ($D['projects'] as $id => $b) if (($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')])) $noQuote[$id] = 1;
+    }
     // The tick "Assign Outsource": every task marked Required Outsource, of whichever designer, is shown to this person (owner, 25/12/2026).
     if (osTick()) foreach ($D['jobs'] as $id => $b) if (!empty($b['need_outsource']) && !in_array($b['status'] ?? '', ['Canceled','Completed'], true)) { $set('jobs', (string)$id, 2); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
     // 5. Updates and follow-ups go with their record
@@ -104,6 +110,11 @@ function partScope(): array {
     $out = array_fill_keys(PART_PATHS, []); $todo = [];
     foreach ($L as $p => $ids) foreach ($ids as $id => $level) { $b = $D[$p][$id]; $todo[] = $b; if ($level) $b['_p'] = $level; $out[$p][$id] = $b; }
     foreach ($bare as $p => $ids) foreach (array_keys($ids) as $id) if (isset($D[$p][$id]) && !isset($out[$p][$id])) { $b = partBare($p, $D[$p][$id]); $out[$p][$id] = $b; $todo[] = $b; }
+    // Of a project that is not their own only the short form is sent, and it can't be saved (_np). _nq says that it has no quotation: the app can't know, because this person is not sent every quotation.
+    foreach (array_keys($noQuote) as $id) {
+        if (!isset($out['projects'][$id])) { $b = partBare('projects', $D['projects'][$id]); $b['_np'] = 1; $out['projects'][$id] = $b; $todo[] = $b; }
+        $out['projects'][$id]['_nq'] = 1;
+    }
     // A quotation or lead of theirs that already has a project must not look as if it had none.
     $known = []; foreach (['recce','designs','quotations'] as $p) foreach ($L[$p] as $id => $level) if (!empty($D[$p][$id]['lead_id'])) $known[$D[$p][$id]['lead_id']] = 1;
     foreach ($D['projects'] as $id => $b) if (!isset($out['projects'][$id]) && (isset($L['quotations'][$b['quotation_id'] ?? '']) || isset($known[$b['lead_id'] ?? '']))) $todo[] = ['project_id' => (string)$id];
@@ -116,7 +127,7 @@ function partScope(): array {
 }
 /* What a job form needs of a project and of its quotation: the items with sizes and quantities, never a price. Only the fields named here are sent, so nothing added later slips through. */
 function partBare(string $path, array $b): array {
-    $o = array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','mode','revision','approved_once','approved_at','createdAt','updatedAt'])));
+    $o = array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','mode','revision','approved_once','approved_at','rec_at','createdAt','updatedAt'])));
     if ($path === 'quotations' && isset($b['items'])) $o['items'] = array_map(fn($i) => array_intersect_key((array)$i, array_flip(['lk','item_id','kind','make','type','description','location','width','height','uom','qty'])), array_values((array)$b['items']));
     $o['_p'] = 2; if ($path === 'quotations') $o['_np'] = 1; return $o;
 }
