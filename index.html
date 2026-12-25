@@ -567,6 +567,8 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .multi-drop > summary::-webkit-details-marker { display: none; }
 .multi-drop > summary::after { content: ""; position: absolute; right: 14px; top: 50%; width: 8px; height: 8px; border-right: 2px solid #64748b; border-bottom: 2px solid #64748b; transform: translateY(-70%) rotate(45deg); }
 .multi-drop[open] > summary { border-color: #0f766e; }
+.multi-drop > summary[aria-invalid="true"] { border-color: var(--danger, #b42318); }
+.sel-add > .multi-drop { flex: 1; min-width: 0; }
 .multi-list { position: absolute; z-index: 40; left: 0; right: 0; top: calc(100% + 4px); max-height: 280px; overflow: auto; padding: 6px; background: #fff; border: 1px solid #cbd5e1; border-radius: 10px; box-shadow: 0 10px 24px rgba(15, 23, 42, .14); display: flex; flex-direction: column; gap: 2px; }
 .multi-list .multi-opt { border: 0; border-radius: 8px; min-height: 38px; }
 .multi-find { min-height: 38px; margin-bottom: 4px; padding: 0 10px; border: 1px solid #cbd5e1; border-radius: 8px; font: inherit; }
@@ -2459,6 +2461,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function byId(c, id) { if (!id) return null; var l = lix(rowsOf(c), "id").get(id); return l ? l[0] : null; }
   function nm(c, id) { var r = byId(c, id); return r ? r.name : ""; }
   function act(c) { return window.UmangSorted(rowsOf(c)); }
+  // A lead (and its project) can have many sub-categories: lead_subcategory_ids. The first one is also in lead_subcategory_id, as in leads saved before.
+  function subIds(r) { var a = r && r.lead_subcategory_ids, one = r && r.lead_subcategory_id || ""; return Array.isArray(a) && a.length && (!one || a[0] === one) ? a.slice() : one ? [one] : []; }
+  window.UmangSubIds = subIds;
+  function subNames(r) { return subIds(r).map(function (id) { return nm("lead-subcategory", id); }).filter(Boolean).join(", "); }
   function isActive(l) { return l.status !== "Completed" && l.status !== "Canceled"; }
   // Leads In Progress, same rule as AppSheet: AND(ISBLANK([Cancel Date]), ISNOTBLANK([Lead Assigned To ID]), NOT(IN([Lead Status], {"Complete", "Fail"}))).
   // Lead Status is the sheet's value for leads that came from the sheet; for leads made in the app, Completed = Complete and Canceled = Fail.
@@ -2627,7 +2633,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var C_FIRM = ["Firm", function (l) { return esc(nm("firm", l.firm_id)); }];
   var C_CUST = ["Customer", function (l) { return esc(nm("customers", l.customer_id)); }, "strong"];
   var C_CAT = ["Lead Category", function (l) { return esc(nm("lead-category", l.lead_category_id)); }];
-  var C_SUB = ["Lead Sub-Category", function (l) { return esc(nm("lead-subcategory", l.lead_subcategory_id)); }];
+  var C_SUB = ["Lead Sub-Category", function (l) { return esc(subNames(l)); }];
   var C_SRC = ["Source", function (l) { return esc(nm("lead-sources", l.lead_source_id)); }];
   var C_OWN = ["Owner", function (l) { return esc(nm("users", l.owner_id)); }];
   var C_ENTERED = ["Lead Entered By", function (l) { return esc(nm("users", l.entered_by || l.rec_by)); }];
@@ -2720,7 +2726,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ldVal("Lead No.", l.lead_no) + ldVal("Lead Creation Date", window.UmangDT(l.date, l.rec_at || l.createdAt)) + ldVal("Firm", nm("firm", l.firm_id)) + ldVal("Customer Name", nm("customers", l.customer_id)) +
       ldVal("Customer Category", nm("customer-category", c.category_id)) + ldVal("Customer Sub-Category", (c.subcategory_ids || []).map(function (id) { return nm("customer-subcategory", id); }).filter(Boolean).join(", ")) +
       ldVal("Address", c.address) + ldVal("City", nm("city", c.city_id)) + ldVal("State", nm("state", c.state_id)) + ldVal("Contact Person", k.name) + ldVal("Contact Number", k.mobile || c.mobile) + ldVal("Email ID", k.email || c.email_id) +
-      ldVal("Lead Category", nm("lead-category", l.lead_category_id)) + ldVal("Lead Sub-Category", nm("lead-subcategory", l.lead_subcategory_id)) + ldVal("Lead Source", nm("lead-sources", l.lead_source_id)) +
+      ldVal("Lead Category", nm("lead-category", l.lead_category_id)) + ldVal("Lead Sub-Category", subNames(l)) + ldVal("Lead Source", nm("lead-sources", l.lead_source_id)) +
       ldVal("Lead Owner", nm("users", l.owner_id)) + ldVal("Lead Entered By", nm("users", l.entered_by || l.rec_by)) + ldVal("Assigned To", nm("users", l.assigned_to)) + ldVal("Priority", l.priority) + ldVal("Estimate Value", Number(l.estimate) > 0 ? inr(l.estimate) : "") + ldVal("Lead Remarks", l.remarks) +
       (l.status === "Canceled" ? ldVal("Cancel Reason", l.cancel_reason) : "") + "</div></section>";
     if (U) {
@@ -2960,10 +2966,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pForm() {
     var l = ui.editId ? (leads || []).find(function (x) { return x.id === ui.editId; }) : null;
     if (ui.editId && !l) { ui.editId = null; }
-    if (!ui.form) ui.form = l ? Object.assign({}, l) : { date: today(), priority: "Medium" };
+    if (!ui.form) ui.form = l ? Object.assign({}, l, { lead_subcategory_ids: subIds(l) }) : { date: today(), priority: "Medium" };
     if (!ui.form.priority) ui.form.priority = "Medium";
     if (window.UmangPick && window.UmangPick.coll === "customers") { ui.form.customer_id = window.UmangPick.id; ui.pick = ui.pick || {}; ui.pick.customer_id = window.UmangPick.id; window.UmangPick = null; }
-    var PICKC = { customer_id: "customers", lead_category_id: "lead-category", lead_subcategory_id: "lead-subcategory" };
+    var PICKC = { customer_id: "customers", lead_category_id: "lead-category" };
     Object.keys(ui.pick || {}).forEach(function (k) { if (act(PICKC[k]).some(function (x) { return x.id === ui.pick[k]; })) delete ui.pick[k]; });
     var v = ui.form, h = '<form class="mv-form" id="lead-form" novalidate><h2>' + (l ? "Edit Lead " + esc(l.lead_no) : "Add Lead") + "</h2>";
     h += '<div class="mv-grid">';
@@ -2976,7 +2982,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var plus = function (field, label) { return ro() || !window.UmangCan("add", "master:m-" + (field === "lead_subcategory_id" ? "lead-subcategory" : "lead-category")) ? "" : '<button type="button" class="sel-plus" data-act="quick-add" data-id="' + field + '" title="Add new ' + label + '" aria-label="Add new ' + label + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'; };
     h += f("lead_category_id", "Lead Category", 1, '<div class="sel-add">' + s("lead_category_id", act("lead-category"), "Select category") + plus("lead_category_id", "lead category") + "</div>");
     var subs2 = act("lead-subcategory").filter(function (x) { return v.lead_category_id && x.lead_category_id === v.lead_category_id; });
-    h += f("lead_subcategory_id", "Lead Sub-Category", 1, '<div class="sel-add"><select id="lf_lead_subcategory_id" name="lead_subcategory_id">' + opts(subs2, v.lead_subcategory_id, v.lead_category_id ? "Select sub-category" : "Select a category first") + "</select>" + plus("lead_subcategory_id", "lead sub-category") + "</div>");
+    var on = v.lead_subcategory_ids || [], first2 = v.lead_category_id ? "Select one or more" : "Select a category first";
+    on.forEach(function (id) { if (!subs2.some(function (x) { return x.id === id; })) subs2.push({ id: id, name: nm("lead-subcategory", id) || (ui.newSub || {})[id] || "" }); }); // chosen before and inactive now, or added a moment ago
+    h += f("lead_subcategory_id", "Lead Sub-Category", 1, '<div class="sel-add"><details class="multi-drop" id="lf-subs"' + ((document.getElementById("lf-subs") || {}).open ? " open" : "") + '><summary id="lf_lead_subcategory_id" aria-label="Lead Sub-Category"><span data-first="' + first2 + '">' + esc(subs2.filter(function (x) { return on.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(", ") || first2) + '</span></summary><div class="multi-list">' +
+      (subs2.length > 8 ? '<input type="search" class="multi-find" placeholder="Search" aria-label="Search lead sub-category">' : "") + subs2.map(function (x) { return '<label class="multi-opt"><input type="checkbox" name="lead_subcategory_ids" value="' + esc(x.id) + '"' + (on.indexOf(x.id) >= 0 ? " checked" : "") + "> <span>" + esc(x.name) + "</span></label>"; }).join("") +
+      (subs2.length ? "" : '<span class="dim">' + (v.lead_category_id ? "No sub-category yet." : "Select a category first.") + "</span>") + "</div></details>" + plus("lead_subcategory_id", "lead sub-category") + "</div>");
     h += f("lead_source_id", "Lead Source", 1, s("lead_source_id", act("lead-sources"), "Select source"));
     h += f("owner_id", "Lead Owner", 1, s("owner_id", act("users"), "Select owner"));
     h += f("priority", "Priority", 1, '<select id="lf_priority" name="priority">' + opts(PRIORITIES.map(function (p) { return { id: p, name: p }; }), v.priority, "Select priority") + "</select>");
@@ -3007,20 +3017,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var input = ov.querySelector("#qa-name"), err = ov.querySelector("#qa-err"), saveB = ov.querySelector("#qa-save");
     function close() { ov.remove(); document.removeEventListener("keydown", onKey, true); if (opener && document.contains(opener)) opener.focus(); else { var x = document.getElementById("lf_" + field); if (x) x.focus(); } }
     function onKey(e) { if (e.key === "Escape") { e.preventDefault(); close(); } if (e.key === "Enter" && e.target === input) { e.preventDefault(); save(); } }
+    function tickSub(id, name) { var a = ui.form.lead_subcategory_ids || []; ui.form.lead_subcategory_ids = a.indexOf(id) < 0 ? a.concat([id]) : a; ui.newSub = ui.newSub || {}; ui.newSub[id] = name; }
     async function save() {
       var name = String(input.value || "").trim().replace(/\s+/g, " ");
       var fail = function (m) { err.textContent = m; err.hidden = false; input.focus(); };
       if (!name) return fail("Enter a name.");
       var clash = rowsOf(coll).find(function (r) { return String(r.name || "").trim().toLowerCase() === name.toLowerCase() && (!isSub || r.lead_category_id === catId); });
-      if (clash) { if (!isSub && ui.form[field] !== clash.id) ui.form.lead_subcategory_id = ""; ui.form[field] = clash.id; close(); render(); return; }
+      if (clash) { if (isSub) tickSub(clash.id, clash.name); else { if (ui.form[field] !== clash.id) ui.form.lead_subcategory_ids = []; ui.form[field] = clash.id; } close(); render(); return; }
       if (!db) return fail("Saving isn\u2019t available right now.");
       saveB.disabled = true; saveB.textContent = "Saving\u2026";
       try {
         var now = new Date().toISOString(), body = { name: name, status: "Active", createdAt: now, updatedAt: now };
         if (isSub) body.lead_category_id = catId;
         var ref = await db.collection("masters/" + coll + "/rows").add(body);
-        ui.form[field] = ref.id; ui.pick = ui.pick || {}; ui.pick[field] = ref.id;
-        if (!isSub) ui.form.lead_subcategory_id = "";
+        if (isSub) tickSub(ref.id, name); else { ui.form[field] = ref.id; ui.pick = ui.pick || {}; ui.pick[field] = ref.id; ui.form.lead_subcategory_ids = []; }
         close(); render();
       } catch (e2) { saveB.disabled = false; saveB.textContent = "Save"; fail(e2 && e2.msg ? e2.msg : "Couldn\u2019t save. You may not have permission to add this; ask the administrator."); }
     }
@@ -3034,17 +3044,18 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   function readLeadForm0(fm) {
     var v = Object.assign({}, ui.form);
-    ["date", "entered_by", "firm_id", "customer_id", "lead_category_id", "lead_subcategory_id", "lead_source_id", "owner_id", "priority", "assigned_to", "estimate", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) v[k] = String(e.value).trim(); });
+    ["date", "entered_by", "firm_id", "customer_id", "lead_category_id", "lead_source_id", "owner_id", "priority", "assigned_to", "estimate", "remarks"].forEach(function (k) { var e = fm.elements[k]; if (e) v[k] = String(e.value).trim(); });
+    v.lead_subcategory_ids = Array.prototype.map.call(fm.querySelectorAll('input[name="lead_subcategory_ids"]:checked'), function (c) { return c.value; }); v.lead_subcategory_id = v.lead_subcategory_ids[0] || "";
     return v;
   }
   async function saveLead() {
     var v = readLeadForm(); ui.form = v;
     var errs = {};
-    [["date", "Choose the lead date."], ["entered_by", "Choose who entered the lead."], ["firm_id", "Choose a firm."], ["customer_id", "Choose a customer."], ["lead_category_id", "Choose a lead category."], ["lead_subcategory_id", "Choose a lead sub-category."], ["lead_source_id", "Choose a lead source."], ["owner_id", "Choose the lead owner."], ["priority", "Choose the priority."]].forEach(function (r) { if (!v[r[0]]) errs[r[0]] = r[1]; });
+    [["date", "Choose the lead date."], ["entered_by", "Choose who entered the lead."], ["firm_id", "Choose a firm."], ["customer_id", "Choose a customer."], ["lead_category_id", "Choose a lead category."], ["lead_subcategory_id", "Choose at least one lead sub-category."], ["lead_source_id", "Choose a lead source."], ["owner_id", "Choose the lead owner."], ["priority", "Choose the priority."]].forEach(function (r) { if (!v[r[0]]) errs[r[0]] = r[1]; });
     if (v.estimate !== "" && !(Number(v.estimate) >= 0)) errs.estimate = "Enter an amount in rupees, 0 or more.";
     if (Object.keys(errs).length) { ui.err = ""; render(); showErrs(errs, "lf_"); return; }
     ui.saving = true; ui.err = ""; render();
-    var body = { date: v.date, entered_by: v.entered_by, firm_id: v.firm_id, customer_id: v.customer_id, lead_category_id: v.lead_category_id, lead_subcategory_id: v.lead_subcategory_id, lead_source_id: v.lead_source_id, owner_id: v.owner_id, priority: v.priority || "", assigned_to: v.assigned_to || "", estimate: v.estimate === "" ? 0 : Number(v.estimate), remarks: v.remarks || "", updatedAt: new Date().toISOString() };
+    var body = { date: v.date, entered_by: v.entered_by, firm_id: v.firm_id, customer_id: v.customer_id, lead_category_id: v.lead_category_id, lead_subcategory_id: v.lead_subcategory_id, lead_subcategory_ids: v.lead_subcategory_ids, lead_source_id: v.lead_source_id, owner_id: v.owner_id, priority: v.priority || "", assigned_to: v.assigned_to || "", estimate: v.estimate === "" ? 0 : Number(v.estimate), remarks: v.remarks || "", updatedAt: new Date().toISOString() };
     try {
       if (ui.editId) {
         var old = leads.find(function (x) { return x.id === ui.editId; });
@@ -3461,7 +3472,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (t.hasAttribute("data-f") && t.id !== "lf-q") { ui.f[t.getAttribute("data-f")] = t.value; render(); return; }
     if (t.hasAttribute("data-g")) { grpSet(page, t.getAttribute("data-g"), t.value); render(); var gs = document.getElementById(t.id); if (gs) gs.focus(); return; }
     if (t.hasAttribute("data-assign")) { ui.sel[t.getAttribute("data-assign")] = t.value; render(); return; }
-    if (t.id === "lf_lead_category_id") { ui.form = readLeadForm(); ui.form.lead_subcategory_id = ""; render(); var s = document.getElementById("lf_lead_category_id"); if (s) s.focus(); return; }
+    if (t.id === "lf_lead_category_id") { ui.form = readLeadForm(); ui.form.lead_subcategory_ids = []; render(); var s = document.getElementById("lf_lead_category_id"); if (s) s.focus(); return; }
+    if (t.name === "lead_subcategory_ids") { var sm = document.getElementById("lf_lead_subcategory_id"), se = document.getElementById("lf_lead_subcategory_id-err"); if (sm) sm.removeAttribute("aria-invalid"); if (se) se.hidden = true; }
     if (t.id === "lf_date" && !ui.editId) { ui.form = readLeadForm(); render(); var d = document.getElementById("lf_date"); if (d) d.focus(); }
   });
 
@@ -5475,11 +5487,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   /* ================= Projects ================= */
   function approvedFree() { return U.rows("quotations").filter(function (q) { return q.status === "Approved" && !q.project_id && !U.by("projects", "quotation_id", q.id).some(function (p) { return p.quotation_id === q.id; }); }); }
   var YN = function () { return [{ id: "Yes", name: "Yes" }, { id: "No", name: "No" }]; };
+  // The names of all lead sub-categories of a lead or project.
+  U.subNames = function (r) { return window.UmangSubIds(r).map(function (id) { return U.nm("lead-subcategory", id); }).filter(Boolean).join(", "); };
   function pFields(v) {
+    if (Array.isArray(v.lead_subcategory_ids)) v.lead_subcategory_ids = v.lead_subcategory_ids.filter(function (id) { var s = U.get(U.m("lead-subcategory"), id); return !s || s.lead_category_id === v.lead_category_id; }); // another category was chosen
     var fs = [{ k: "date", label: "Date", type: "date", req: 1 }, { k: "due", label: "Target Date", type: "date", req: 1 },
       { k: "firm_id", label: "Firm Name", type: "select", req: 1, opts: function () { return U.mact("firm"); }, first: "Select Firm Name" },
       { k: "lead_category_id", label: "Category", type: "select", req: 1, live: 1, opts: function () { return U.mact("lead-category"); }, first: "Select Category" },
-      { k: "lead_subcategory_id", label: "Sub Category", type: "select", opts: function (v) { return U.mact("lead-subcategory").filter(function (s) { return s.lead_category_id === v.lead_category_id; }); }, first: v.lead_category_id ? "Select Sub Category" : "Select a category first" },
+      { k: "lead_subcategory_ids", label: "Sub Category", type: "multi", drop: 1, opts: function (v) { var on = v.lead_subcategory_ids || [], l = U.mact("lead-subcategory").filter(function (s) { return s.lead_category_id === v.lead_category_id; }); on.forEach(function (id) { var s = U.get(U.m("lead-subcategory"), id); if (s && !l.some(function (x) { return x.id === id; })) l.push(s); }); return l; }, first: v.lead_category_id ? "Select one or more" : "Select a category first" },
       { k: "lead_source_id", label: "Source", type: "select", req: 1, opts: function () { return U.mact("lead-sources"); }, first: "Select Source" },
       { k: "customer_id", label: "Customer", type: "select", req: 1, opts: function () { return U.mact("customers"); }, first: "Select Customer" },
       { k: "owner", label: "Project Owner", type: "select", req: 1, opts: USERS, first: "Select Project Owner" },
@@ -5541,7 +5556,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: pFields,
       validate: function (v) { return v.due < v.date ? "The target date can’t be before the project date." : null; },
       save: async function (v) {
-        var body = U.pick(v, pFields(v)); delete body.qv; delete body.h1;
+        var body = U.pick(v, pFields(v)); delete body.qv; delete body.h1; body.lead_subcategory_ids = U.multiVal(body.lead_subcategory_ids); body.lead_subcategory_id = body.lead_subcategory_ids[0] || "";
         if (v.quotation_id) { body.quotation_id = v.quotation_id; body.lead_id = (U.get("quotations", v.quotation_id) || {}).lead_id || ""; }
         if (v._id) { await U.upd("projects", v._id, body); return { go: "projects.in-progress", msg: "Project " + proj(v._id).no + " saved." }; }
         var fy = U.fy(v.date), s = await U.seq("project-" + fy, U.maxSeq("projects", "seq", function (r) { return r.fy === fy; }));
@@ -5625,10 +5640,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.title("projects.add", function () { var st = P.forms["projects.add"]; return st && st.v._id ? "Edit Project" : st && st.v.quotation_id ? "Create Project" : "Add Project"; });
   U.act("p-create", function (qid) {
     var q = U.get("quotations", qid); if (!q) return; var l = U.get("leads", q.lead_id) || {};
-    P.forms["projects.add"] = { v: { date: U.today(), due: addDays(U.today(), 15), quotation_id: qid, firm_id: q.firm_id, customer_id: q.customer_id, lead_category_id: l.lead_category_id || "", lead_subcategory_id: l.lead_subcategory_id || "", lead_source_id: l.lead_source_id || "", owner: q.sales_person || l.owner_id || "", controller: l.assigned_to || "" }, err: "", saving: false };
+    P.forms["projects.add"] = { v: { date: U.today(), due: addDays(U.today(), 15), quotation_id: qid, firm_id: q.firm_id, customer_id: q.customer_id, lead_category_id: l.lead_category_id || "", lead_subcategory_ids: window.UmangSubIds(l), lead_source_id: l.lead_source_id || "", owner: q.sales_person || l.owner_id || "", controller: l.assigned_to || "" }, err: "", saving: false };
     P.projectCreateReturn = P.slug === "quotations" ? "quotations.pending-create" : "projects.pending-sheet"; P.keepForm = true; location.hash = P.slug === "quotations" ? "quotations.create-project" : "projects.add";
   });
-  U.act("p-edit", function (id) { var p = U.get("projects", id); if (!p) return; var tx = { outsource_to: U.nm("vendors", p.outsource_to), delivery_head: U.user(p.delivery_head), vendor_id: U.nm("vendors", p.vendor_id) }; Object.keys(tx).forEach(function (k) { if (!tx[k]) delete tx[k]; }); P.forms["projects.add"] = { v: Object.assign({}, p, tx, { _id: id }), err: "", saving: false }; P.keepForm = true; location.hash = "projects.add"; });
+  U.act("p-edit", function (id) { var p = U.get("projects", id); if (!p) return; var tx = { outsource_to: U.nm("vendors", p.outsource_to), delivery_head: U.user(p.delivery_head), vendor_id: U.nm("vendors", p.vendor_id) }; Object.keys(tx).forEach(function (k) { if (!tx[k]) delete tx[k]; }); P.forms["projects.add"] = { v: Object.assign({}, p, tx, { _id: id, lead_subcategory_ids: window.UmangSubIds(p) }), err: "", saving: false }; P.keepForm = true; location.hash = "projects.add"; });
   U.act("p-job", function (id) { var a = String(id).split("|"), v = { date: U.today(), target: addDays(U.today(), 7), project_id: a[0] }; if (a.length > 1) { v.quotation_id = a[1] || ""; v._fixed = true; } P.forms["projects.add-job"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "projects.add-job"; });
   U.act("p-complete", function (id) {
     U.watch("design_updates"); var p = U.get("projects", id); if (!p) return; var s = projState(p), need = yes(p.cert_applicable);
@@ -6139,7 +6154,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var modalEl = document.getElementById("u-modal"); if (modalEl) modalEl.dataset.projectId = id;
         var h = '<div class="pd-acts">' + U.pill(p.status, p.status === "Completed" ? "on" : p.status === "Canceled" ? "off" : "warn") + pActs(p, "ip") + (q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">Quotation PDF</button>' : "") + (p.status === "In Progress" && canQuote() ? U.btn("p-quote", p.id, "＋ Add Quotation") : "") + (p.status === "In Progress" && U.canCharge(p.id) ? U.btn("p-charge", p.id, "＋ Add Charge") : "") + (p.status === "In Progress" && !p.order_canceled && U.isAdmin && U.isAdmin() ? U.btn("p-cancel-order", p.id, "Cancel Order") : "") + (p.order_canceled && p.status === "In Progress" ? U.pill("Order canceled, being settled", "off") : "") + (p.status !== "Canceled" && U.BILL && U.BILL.canMake() && U.BILL.lines(p.id).length ? U.btn("p-proforma", p.id, "＋ Proforma") : "") + "</div>";
         h += '<section class="ld-card"><div class="ld-card-title"><span>Project</span></div><div class="ld-grid">' + pField("Project No.", p.no) + pField("Date", U.dt(p.date, p.rec_at || p.createdAt)) + pField("Target Date", U.dmy(p.due)) +
-          pField("Category", U.nm("lead-category", p.lead_category_id)) + pField("Sub Category", U.nm("lead-subcategory", p.lead_subcategory_id)) + pField("Source", U.nm("lead-sources", p.lead_source_id)) + pField("Customer", cust(p)) +
+          pField("Category", U.nm("lead-category", p.lead_category_id)) + pField("Sub Category", U.subNames(p)) + pField("Source", U.nm("lead-sources", p.lead_source_id)) + pField("Customer", cust(p)) +
           pField("Lead No.", U.leadNo(p.lead_id) || q.lead_no) + pField("Quotation Date", q.date ? U.qDate(q) : "") + pField("Quotation Amount", q.total ? U.num(q.total) : "") + pField("Quotation No.", q.no) + pField("Client PO No.", p.po_no) + pField("Client PO Date", U.dmy(p.po_date)) + (p.po_file ? '<div class="ld-field"><span>Client PO Copy</span><b>' + U.fileLink(p.po_file, "View") + "</b></div>" : "") +
           pField("Recce", pRecce(p)) + pField("Design", pDesign(p)) + pField("Project Owner", U.user(p.owner)) + pField("Project Controller", U.user(p.controller)) +
           pField("Completion Certification Applicable", p.cert_applicable) + pField("Status", p.status) + pField("Remarks", p.remarks) + (p.completion && p.completion.cert ? '<div class="ld-field"><span>Completion Certification</span><b>' + U.fileLink(p.completion.cert, "View Document") + "</b></div>" : "") + "</div></section>";

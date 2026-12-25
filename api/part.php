@@ -9,7 +9,7 @@ const PART_PATHS = ['leads','quotations','quote_followups','projects','recce','r
     'proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','material_requisitions','work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
 const PART_MONEY = ['proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','bill_waivers'];
 const PART_VENDOR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
-const PART_STUB = ['no','lead_no','fy','seq','ym','status','customer_id','firm_id','lead_id','project_id','quotation_id','job_id','dispatch_id','owner_id','assigned_to','owner','controller','order_canceled','lead_category_id','lead_subcategory_id'];
+const PART_STUB = ['no','lead_no','fy','seq','ym','status','customer_id','firm_id','lead_id','project_id','quotation_id','job_id','dispatch_id','owner_id','assigned_to','owner','controller','order_canceled','lead_category_id','lead_subcategory_id','lead_subcategory_ids'];
 const PART_LINKS = ['lead_id'=>'leads','project_id'=>'projects','quotation_id'=>'quotations','job_id'=>'jobs','dispatch_id'=>'dispatches','recce_id'=>'recce','design_id'=>'designs','complaint_id'=>'complaints','proforma_id'=>'proformas','invoice_id'=>'invoices','receipt_id'=>'receipts','installation_id'=>'installations'];
 
 function partUser(): bool {

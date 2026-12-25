@@ -209,7 +209,7 @@
       c.need(h);var top=c.y;c.box(X,top-h,TW,h);c.text(lb,X+PAD,{y:top-PAD-S,bold:1});var yy=top-PAD-S-(below?LH:0);vl.forEach(function(ln){c.text(ln,X+PAD+lw,{y:yy});yy-=LH;});c.y=top-h;}
     row([{t:U.nm('customers',p.customer_id),w:TW,size:13,center:1}],26);
     [['GST',cu.gstin_uin,'QUOTATION NUMBER',q.no],['CONTACT PERSON',ct.name,'QUOTATION DATE',q.date?U.dmy(q.date):''],['CONTACT NUMBER',ct.mobile,'QUOTATION / PO AMOUNT',amt+(p.po_no?(amt?'\n':'')+'PO: '+p.po_no:'')],
-     ['CATEGORY',U.nm('lead-category',p.lead_category_id),'START DATE',U.dmy(p.date)],['SUB-CATEGORY',U.nm('lead-subcategory',p.lead_subcategory_id),'COMPLETION TARGET DATE',U.dmy(p.due)],['PROJECT OWNER',U.user(p.owner),'PROJECT CONTROLLER',U.user(p.controller)]]
+     ['CATEGORY',U.nm('lead-category',p.lead_category_id),'START DATE',U.dmy(p.date)],['SUB-CATEGORY',U.subNames(p),'COMPLETION TARGET DATE',U.dmy(p.due)],['PROJECT OWNER',U.user(p.owner),'PROJECT CONTROLLER',U.user(p.controller)]]
      .forEach(function(r){row([{t:r[0],w:cw[0],bold:1},{t:r[1]||'',w:cw[1]},{t:r[2],w:cw[2],bold:1},{t:r[3]||'',w:cw[3]}],24);});
     row([{t:'PROJECT REMARKS',w:cw[0],bold:1},{t:p.remarks||'',w:TW-cw[0]}],32);
     wide('BILLING NAME & DETAILS',p.billing_name);

@@ -56,6 +56,11 @@ function mName(string $coll, ?string $id): string {
     $k = $coll . '/' . $id; if (!array_key_exists($k, $MSG_NAMES)) { $d = ($coll === 'items' ? document('masters/part-names/rows', $id) : null) ?? document('masters/' . $coll . '/rows', $id); $MSG_NAMES[$k] = (string)($d['name'] ?? ''); }
     return $MSG_NAMES[$k];
 }
+// A lead can have many sub-categories; the first one is also in lead_subcategory_id.
+function mLeadSubs(array $l): string {
+    $one = (string)($l['lead_subcategory_id'] ?? ''); $a = array_values(array_filter((array)($l['lead_subcategory_ids'] ?? []), 'is_string'));
+    return implode(', ', array_filter(array_map(fn($id) => mName('lead-subcategory', $id), $a && ($one === '' || $a[0] === $one) ? $a : [$one])));
+}
 function mMobile(?string $userId): string { if (!$userId) return ''; $u = document('masters/users/rows', (string)$userId); return preg_replace('/\D/', '', (string)($u['mobile'] ?? '')); }
 function mWho(array $r, string $userKey, string $vendorKey = 'vendor_id'): string { if (!empty($r[$userKey])) return mName('users', $r[$userKey]); if (!empty($r[$vendorKey])) return mName('vendors', $r[$vendorKey]) . ' (Vendor)'; return 'Not assigned'; }
 // "*Label:* value" lines, skipping empty values.
@@ -67,7 +72,7 @@ function mLines(string $title, array $rows): string {
 function mMoney($v): string { $v = (float)$v; return $v ? '₹' . number_format($v, 0, '.', ',') : ''; }
 function mLeadRows(array $l): array {
     return ['Lead No' => $l['lead_no'] ?? '', 'Date' => msgDmy($l['date'] ?? ''), 'Customer' => mName('customers', $l['customer_id'] ?? ''),
-        'Category' => mName('lead-category', $l['lead_category_id'] ?? ''), 'Sub-Category' => mName('lead-subcategory', $l['lead_subcategory_id'] ?? '')];
+        'Category' => mName('lead-category', $l['lead_category_id'] ?? ''), 'Sub-Category' => mLeadSubs($l)];
 }
 function mLeadOf(array $r): array { $id = (string)($r['lead_id'] ?? ''); return $id !== '' ? (document('leads', $id) ?? []) : []; }
 
@@ -268,7 +273,7 @@ function mGrouped(string $title, array $groups, string $headPrefix = ''): string
 function msgSummary(string $ev): string {
     $today = msgToday(); $cust = fn($r) => mName('customers', $r['customer_id'] ?? '') ?: 'Customer not set';
     $leads = fn() => mAll('leads'); $quotes = fn() => array_values(array_filter(mAll('quotations'), fn($q) => ($q['status'] ?? '') !== 'Canceled'));
-    $leadSub = function ($q) { $l = mLeadOf($q); return mName('lead-subcategory', $l['lead_subcategory_id'] ?? ''); };
+    $leadSub = function ($q) { $l = mLeadOf($q); return mLeadSubs($l); };
     switch ($ev) {
         case 'daily_outcomes':
             $won = []; $lost = []; $cancel = [];
@@ -277,7 +282,7 @@ function msgSummary(string $ev): string {
                 if (($q['status'] ?? '') === 'Approved' && msgDay($q['approved_at'] ?? '') === $today) $won[] = $line . ' ' . mMoney($q['total'] ?? 0);
                 if (($q['status'] ?? '') === 'Rejected' && msgDay($q['rejected_at'] ?? '') === $today) $lost[] = $line . (($r = trim(mName('lost-reasons', $q['reject_reason_id'] ?? '') . ' ' . ($q['reject_reason'] ?? ''))) ? ' - ' . $r : '');
             }
-            foreach ($leads() as $l) if (($l['status'] ?? '') === 'Canceled' && msgDay($l['canceled_at'] ?? '') === $today) $cancel[] = $cust($l) . (($s = mName('lead-subcategory', $l['lead_subcategory_id'] ?? '')) ? ' - ' . $s : '') . (($r = trim(mName('lost-reasons', $l['cancel_reason_id'] ?? '') . ' ' . ($l['cancel_reason'] ?? ''))) ? ' - ' . $r : '');
+            foreach ($leads() as $l) if (($l['status'] ?? '') === 'Canceled' && msgDay($l['canceled_at'] ?? '') === $today) $cancel[] = $cust($l) . (($s = mLeadSubs($l)) ? ' - ' . $s : '') . (($r = trim(mName('lost-reasons', $l['cancel_reason_id'] ?? '') . ' ' . ($l['cancel_reason'] ?? ''))) ? ' - ' . $r : '');
             $parts = [];
             $fmt = fn($a) => implode("\n", array_map(fn($x, $i) => ($i + 1) . '. ' . $x, $a, array_keys($a)));
             if ($won) $parts[] = "*Leads Won*:\n" . $fmt($won); if ($lost) $parts[] = "*Leads Lost*:\n" . $fmt($lost); if ($cancel) $parts[] = "*Leads Cancel*:\n" . $fmt($cancel);

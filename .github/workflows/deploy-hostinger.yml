@@ -143,7 +143,7 @@ jobs:
           - vendors quotation_mode part_list design_flow_live datefmt design_lines design_rows_live
           - live_fixes add_job_form work_order_ui perm_table
           - parts job_types project_sheet
-          - returns receipts list_tools requisition pending_quotation employee
+          - lead_subs returns receipts list_tools requisition pending_quotation employee
           - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet
           - quotation_revise mobile migration_ui pager spinner design_jobs design_rights
     steps:

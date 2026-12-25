@@ -18,7 +18,8 @@
   function ctype(r) { return U.nm('customer-category', cust(r).category_id) || 'Not set'; }
   function industry(r) { return U.nm('customer-subcategory', (cust(r).subcategory_ids || [])[0]) || 'Not set'; }
   function vertical(r) { return U.nm('lead-category', r.l.lead_category_id) || 'Not set'; }
-  function item(r) { return U.nm('lead-subcategory', r.l.lead_subcategory_id) || 'Not set'; }
+  function item(r) { return U.subNames(r.l) || 'Not set'; }
+  function items(r) { var a = window.UmangSubIds(r.l).map(function (id) { return U.nm('lead-subcategory', id); }).filter(Boolean); return a.length ? a : ['Not set']; }
   function result(r) { return r.won ? 'won' : r.stage === 'lost' ? 'lost' : r.stage === 'rejected' ? 'rej' : 'open'; }
   function lostish(r) { var o = result(r); return o === 'lost' || o === 'rej'; }
   function weighted(rows) { return rows.reduce(function (a, r) { return a + (r.open ? r.value * (WIN[r.stage] || 0) : 0); }, 0); }
@@ -221,10 +222,10 @@
     var x = X(), st = c.st, G = Array.from(group(c.C, vertical).entries()).map(function (e) { return { k: e[0], s: stats(e[1]) }; }).sort(function (a, b) { return b.s.v - a.s.v; });
     var vm = more(st, 'bv', G, 15);
     var h = x.panel('bv', 'Business verticals', 'Business vertical is the lead category.', table(['Vertical', '#Leads', '#Value', '#Open', '#Overdue', '#Approved', '#Approval %', '#Approved value', '#Avg lead'], vm.rows.map(function (g) { return '<tr>' + td('<div class="cname">' + x.E(g.k) + '</div>') + td(g.s.n, 1) + td(x.short(g.s.v), 1) + td(g.s.open, 1) + td(g.s.od, 1, g.s.od ? 'bad' : '') + td(g.s.won, 1) + td(g.s.rate, 1) + td(x.short(g.s.wv), 1) + td(x.short(g.s.n ? g.s.v / g.s.n : 0), 1) + '</tr>'; })) + vm.btn);
-    var q = String(st.itemQ || '').toLowerCase().trim(), I = Array.from(group(c.C, function (r) { return item(r) + '\u0001' + vertical(r); }).entries()).map(function (e) { var p = e[0].split('\u0001'); return { k: p[0], v: p[1], s: stats(e[1]) }; })
+    var q = String(st.itemQ || '').toLowerCase().trim(), I = Array.from(c.C.reduce(function (G, r) { items(r).forEach(function (n) { var k = n + '\u0001' + vertical(r), g = G.get(k); if (!g) G.set(k, g = []); g.push(r); }); return G; }, new Map()).entries()).map(function (e) { var p = e[0].split('\u0001'); return { k: p[0], v: p[1], s: stats(e[1]) }; })
       .filter(function (z) { return !q || (z.k + ' ' + z.v).toLowerCase().indexOf(q) >= 0; }).sort(function (a, b) { return b.s.n - a.s.n; }), im = more(st, 'bi', I, 25);
     var tools = '<input type="search" id="ldm-itemq" class="ldm-search" placeholder="Search items or verticals" value="' + x.E(st.itemQ || '') + '" data-oninput="ldm-itemq" aria-label="Search items or verticals">';
-    h += x.panel('bi', 'All items', 'Every item (lead sub-category) enquired about in this period.', table(['Item', 'Vertical', '#Leads', '#Value', '#Open', '#Approved', '#Approval %', '#Avg value'], im.rows.map(function (z) { return '<tr>' + td('<div class="cname">' + x.E(z.k) + '</div>') + td(x.E(z.v)) + td(z.s.n, 1) + td(x.short(z.s.v), 1) + td(z.s.open, 1) + td(z.s.won, 1) + td(z.s.rate, 1) + td(x.short(z.s.n ? z.s.v / z.s.n : 0), 1) + '</tr>'; })) + im.btn, tools);
+    h += x.panel('bi', 'All items', 'Every item (lead sub-category) enquired about in this period. A lead with many items is counted under each of them.', table(['Item', 'Vertical', '#Leads', '#Value', '#Open', '#Approved', '#Approval %', '#Avg value'], im.rows.map(function (z) { return '<tr>' + td('<div class="cname">' + x.E(z.k) + '</div>') + td(x.E(z.v)) + td(z.s.n, 1) + td(x.short(z.s.v), 1) + td(z.s.open, 1) + td(z.s.won, 1) + td(z.s.rate, 1) + td(x.short(z.s.n ? z.s.v / z.s.n : 0), 1) + '</tr>'; })) + im.btn, tools);
     return h;
   };
 
