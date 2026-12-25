@@ -4944,11 +4944,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var lead = U.get("leads", body.lead_id); if (lead) body.lead_no = lead.lead_no;
         var q = v._id ? U.get("quotations", v._id) : null;
         if (q && q.no && v._rev) Object.assign(body, revise(q, v._rev));
-        else if (q && q.no && q.firm_id === body.firm_id) body.status = q.status;
+        else if (q && q.no) body.status = q.status; // the number stays; if the firm is changed the server changes only the short name in front
         else {
-          var firm = U.mrows("firm").find(function (f) { return f.id === body.firm_id; }) || {}, short = (firm.short_name || "Q").toUpperCase(), fy = U.fy2(v.date);
-          var key = "quote-" + body.firm_id + "-" + U.fy(v.date), n = await U.seq(key, U.maxSeq("quotations", "seq", function (r) { return r.firm_id === body.firm_id && r.fy === U.fy(v.date); }));
-          body.fy = U.fy(v.date); body.seq = n; body.no = short + "-" + fy + "-" + String(n).padStart(4, "0"); body.status = q && q.status !== "Pending Prepare Quotation" && q.status !== "Rejected" ? q.status : "Pending Checking";
+          if (window.UmangServer) body.need_no = 1; // the server gives the number in the same save: one serial for all firms
+          else { var firm = U.mrows("firm").find(function (f) { return f.id === body.firm_id; }) || {}, fyO = U.fy(v.date), sO = await U.seq("quote-" + fyO, U.maxSeq("quotations", "seq", function (r) { return r.fy === fyO; })); Object.assign(body, { fy: fyO, seq: sO, no: (firm.short_name || "Q").toUpperCase() + "-" + U.fy2(v.date) + "-" + String(sO).padStart(4, "0") }); } // no server (offline preview)
+          body.status = q && q.status !== "Pending Prepare Quotation" && q.status !== "Rejected" ? q.status : "Pending Checking";
         }
         if (projQ(v)) {
           body.made_for = "project"; body.checker = "";
@@ -4957,9 +4957,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
             body.history = ((q && q.history) || []).concat([{ status: "Approved", at: nowA, date: body.approved_at, by: byA, revision: body.revision || 0, remarks: "Approved directly (made against a project)" + (v._rev ? ": " + v._rev.reason : "") }]); }
         }
         if (body.status === "Pending Checking" && (!q || q.status !== "Pending Checking")) { var nowP = new Date().toISOString(); body.prepared_at = nowP; body.prepared_by = v.made_by || ""; body.history = ((q && q.history) || []).concat([Object.assign({ status: "Pending Checking", at: nowP, date: v._rev ? U.today() : v.date, by: v._rev ? v._rev.by : v.made_by || "", revision: body.revision || 0 }, v._rev ? { remarks: v._rev.reason } : {})]); }
-        if (q) { await U.upd("quotations", q.id, body); body.no = body.no || q.no; }
-        else { body.assigned_to = v.made_by; await U.add("quotations", body); }
-        return { go: "quotations." + (body.status === "Pending Checking" ? "checking" : body.status === "Pending Sending" ? "sending" : "master"), msg: "Quotation " + body.no + " saved" + (body.status === "Pending Checking" ? ". It’s now in Pending Checking." : body.made_for === "project" && body.status === "Approved" ? " and approved, as it is made against a project." : ".") };
+        var qid = q && q.id; if (q) await U.upd("quotations", qid, body); else { body.assigned_to = v.made_by; qid = (await U.add("quotations", body)).id; }
+        if (window.UmangServer && (body.need_no || q && q.firm_id !== body.firm_id)) { try { var got = await U.db.collection("quotations").doc(qid).get(); body.no = (got.exists && got.data().no) || ""; } catch (e) { body.no = ""; } }
+        else body.no = body.no || q.no;
+        return { go: "quotations." + (body.status === "Pending Checking" ? "checking" : body.status === "Pending Sending" ? "sending" : "master"), msg: "Quotation " + (body.no ? body.no + " " : "") + "saved" + (body.status === "Pending Checking" ? ". It’s now in Pending Checking." : body.made_for === "project" && body.status === "Approved" ? " and approved, as it is made against a project." : ".") };
       }
     });
   });
