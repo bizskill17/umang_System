@@ -363,6 +363,13 @@ function permitsChange(string $path, ?array $old): bool {
     if ($old && in_array($root, ['leads', 'recce', 'designs', 'quotations', 'complaints', 'dispatches', 'wastage'], true) && $path === $root) return $in($edit, $mods); // an entry that is there already needs Edit
     return $in($add, $mods) || $in($edit, $mods);
 }
+/* The person a recce is given to (Assigned To, or Recce Follower & PPT Maker) always may update it and upload its document, without Add or Edit
+   in the rights table (owner, 25/12/2026): a new Recce Worked entry, and the numbers, status and PPT of the recce. Nothing else on it. */
+function recceMine(?array $r): bool { global $user; $me = (string)($user['id'] ?? ''); return $r && $me !== '' && ((string)($r['assigned_to'] ?? '') === $me || (string)($r['ppt_by'] ?? '') === $me); }
+function recceWork(string $path, string $id, string $action, array $data): bool {
+    if ($path === 'recce_updates') return $action === 'set' && document($path, $id) === null && recceMine(document('recce', (string)($data['recce_id'] ?? '')));
+    return $path === 'recce' && $action === 'update' && !array_diff(array_keys($data), ['done','status','ppt','updatedAt']) && in_array($data['status'] ?? 'In Progress', ['In Progress','Completed'], true) && recceMine(document($path, $id));
+}
 function permittedWrite(string $path): bool {
     global $user;
     if (!empty($user['owner'])) return true;
@@ -393,6 +400,7 @@ function designJobsOnly(): bool {
 }
 $privateStorage = dirname(__DIR__, 2) . '/config/umang-uploads';
 if ($action === 'upload') {
+    if (!$_POST && !$_FILES && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) reject('This file is too large. Files can be up to 20 MB.', 413, 'too_large'); // above the limit of the hosting PHP drops everything that was sent
     $view = (string)($_POST['view'] ?? '');
     $allowed = $user['allowed_views'] ?? null;
     if (empty($user['owner']) && ($view === '' || ($allowed !== null && !in_array($view, $allowed, true)))) reject('You do not have permission to upload here.', 403);
@@ -646,8 +654,11 @@ if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vend
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 $designerItem = $path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? []));
-if (!permittedWrite($path) && !$designerItem) reject('You do not have permission to save here. Contact the administrator.', 403);
-if ($action !== 'acquire' && !$designerItem && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
+$recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? []));
+if (!permittedWrite($path) && !$designerItem && !$recceWork) reject('You do not have permission to save here. Contact the administrator.', 403);
+if ($action !== 'acquire' && !$designerItem && !$recceWork && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
+// An entry of Recce Worked also changes its recce. Both or none: without the right on the recce the entry is refused too, so none is left behind.
+if ($path === 'recce_updates' && $action === 'set' && !$recceWork && ($rc = document('recce', (string)($input['data']['recce_id'] ?? ''))) && !permitsChange('recce', $rc)) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
 if (!in_array($action, ['acquire','set','update','delete'], true)) reject('Unknown action.');
 // An Employee can't change a record that is not in their part, and never deletes one of which they know only the number.
 if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && document($path, $id) !== null) { $seen = partFind($path, $id); if (!$seen || (($seen['_p'] ?? 0) === 3 && $action !== 'update')) reject('This record is not in your part. Contact the administrator.', 403); }

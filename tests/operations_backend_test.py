@@ -193,6 +193,14 @@ def main():
                 ed.call('set',{'path':'leads','id':'le1','data':{'customer_id':'c1','firm_id':'f1'}},expected=403);ed.call('update',{'path':'leads','id':'la1','data':{'remarks':'ok'}});ed.call('update',{'path':'masters/customers/rows','id':'cn1','data':{'address':'z'}})
                 ed.call('set',{'path':'masters/customers/rows','id':'cn2','data':dict(customer,name='Other Co')},expected=403)
                 put('masters/users/rows','pv',dict(user,name='View Only',email='pv@example.invalid',allowed_views=['x.y'],perm_add=7),400)
+                # The person a recce is given to updates it and its document with View only; nothing else on it, and not the recce of others.
+                rv=mk('pr','Recce Person',allowed_views=['recce.in-progress'],perm_add=[],perm_edit=[],data_own=['recce']);ra=mk('pq','Recce Adder',allowed_views=['recce.in-progress'],perm_add=['recce.in-progress'],perm_edit=[])
+                for i,k in [('rm1',{'ppt_by':'pr','vendor_id':'v1'}),('rm2',{'assigned_to':'pr'}),('rm3',{'assigned_to':'zz'})]:put('recce',i,dict({'no':i,'units':2,'lead_id':'l1','customer_id':'c1','status':'In Progress'},**k))
+                for i in ['rm1','rm2']:
+                    rv.call('set',{'path':'recce_updates','id':'u'+i,'data':{'recce_id':i,'completed':1,'by':'pr'}});rv.call('update',{'path':'recce','id':i,'data':{'done':{'completed':1},'status':'In Progress'}});assert c.call('get&path=recce&id='+i)['data']['done']['completed']==1
+                    rv.call('update',{'path':'recce','id':i,'data':{'assigned_to':'zz'}},expected=403);rv.call('update',{'path':'recce','id':i,'data':{'status':'Canceled'}},expected=403);rv.call('update',{'path':'recce_updates','id':'u'+i,'data':{'recce_id':'rm3'}},expected=403)
+                for who in (rv,ra):who.call('set',{'path':'recce_updates','id':'uz9','data':{'recce_id':'rm3','completed':1}},expected=403);who.call('update',{'path':'recce','id':'rm3','data':{'status':'Completed'}},expected=403)
+                assert c.call('get&path=recce_updates&id=uz9')['data'] is None,'no entry without its recce'
                 # Data: Own only for leads, All for recce, whatever the role; role Employee with nothing Own sees all.
                 put('masters/user-roles/rows','emp',{'name':'Employee'})
                 ow=mk('po','Own Leads',allowed_views=['leads.in-progress','recce.in-progress'],data_own=['leads'])

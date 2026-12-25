@@ -3932,7 +3932,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.count = function (n, one, many) { if (U._onlyN != null) { n = U._onlyN; U._onlyN = null; } return '<p class="mv-count">' + n + " " + (n === 1 ? one : (many || one + "s")) + "</p>"; };
   U.empty = function (title, sub) { return '<div class="mv-empty"><p><b>' + U.esc(title) + "</b></p>" + (sub ? "<p>" + sub + "</p>" : "") + "</div>"; };
   U.pill = function (s, kind) { return '<span class="pill ' + (kind || "warn") + '">' + U.esc(s) + "</span>"; };
-  U.btn = function (act, id, label, primary) { return U.ro() ? "" : '<button type="button" class="mv-btn ' + (primary ? "primary" : "ghost") + ' sm" data-a="' + act + '" data-id="' + U.esc(id) + '">' + U.esc(label) + "</button>"; };
+  // The person a recce is given to may always update it and upload its document, also without Add or Edit (the server has the same rule).
+  U.recceMine = function (r) { var m = U.meId(); return !!(r && m && (r.assigned_to === m || r.ppt_by === m)) && U.canWrite !== false && U.state === "ready"; };
+  U.btn = function (act, id, label, primary) { return U.ro() && !((act === "recce-update" || act === "recce-ppt") && U.recceMine(U.get("recce", id))) ? "" : '<button type="button" class="mv-btn ' + (primary ? "primary" : "ghost") + ' sm" data-a="' + act + '" data-id="' + U.esc(id) + '">' + U.esc(label) + "</button>"; };
   U.kpiSets = {};
   U.kpis = function (slug, tiles) { var h = '<div class="kpi-grid">'; tiles.forEach(function (k, i) { var only = k[3] ? '" data-kpi="' + slug + "|" + i : ""; if (k[3]) U.kpiSets[slug + "|" + i] = { key: slug + "." + k[2], only: k[3].map(function (r) { return r.id || r; }), label: k[0] }; h += '<a class="kpi" href="#' + slug + "." + k[2] + only + '"><span class="kpi-n">' + k[1] + '</span><span class="kpi-l">' + U.esc(k[0]) + "</span></a>"; }); return h + "</div>"; };
   document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("a.kpi[data-kpi]"); if (a) U.kpiNext = U.kpiSets[a.getAttribute("data-kpi")] || null; else if (e.target.closest && e.target.closest("a.kpi")) U.kpiNext = null; }, true);
@@ -4355,7 +4357,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     // Lead No., Project No. and Assign Date come first in every recce list.
     var lp = ["lead", "proj"].filter(function (k) { return cols.indexOf(k) !== -1; }).concat(["date"]);
     var c = lp.concat(cols.filter(function (k) { return k !== "no" && lp.indexOf(k) === -1; })).map(function (k) { return R_COLS[k]; });
-    if (actions && !U.ro()) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
+    if (actions && (!U.ro() || list.some(U.recceMine))) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
     return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: U.mact("users") }], true) + U.table(c, list, rowCls || null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
   }
   U.page("recce.in-progress", function () {
