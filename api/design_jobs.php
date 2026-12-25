@@ -72,15 +72,14 @@ function djAuto(string $pid): callable {
     }
     return fn(string $item): ?array => ($n = $name($item)) !== '' && count($by[$n] ?? []) === 1 ? reset($by[$n]) : null;
 }
-/* Quantity of each design row that can be billed: delivered, and also installed where the challan says installation; less goods returned for credit. */
+/* Quantity of each design row that can be billed: what is on saved delivery challans, less goods returned for credit. Installation does not hold a bill. */
 function djReady(string $pid): array {
     $o = []; $jobs = [];
     foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='dispatches' AND body LIKE ?", ['%"' . $pid . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) {
-        $d = json_decode($r['body'], true); if (($d['project_id'] ?? '') !== $pid) continue; $wait = !empty($d['installation']) && empty($d['install_cert']); $done = [];
-        if ($wait) foreach (rcLike2('installations', $r['id']) as $i) if (($i['dispatch_id'] ?? '') === $r['id']) $done[$i['job_id'] . '|' . $i['lid']] = ($done[$i['job_id'] . '|' . $i['lid']] ?? 0) + (float)($i['done'] ?? 0);
+        $d = json_decode($r['body'], true); if (($d['project_id'] ?? '') !== $pid) continue;
         foreach ((array)($d['items'] ?? []) as $x) {
             $j = $jobs[$x['job_id']] ??= document('jobs', (string)$x['job_id']) ?? []; $src = ''; foreach ((array)($j['items'] ?? []) as $it) if ($it['lid'] === $x['lid']) $src = (string)($it['src'] ?? ''); if (!djParse($src)) continue;
-            $q = (float)$x['qty']; if ($wait && ($x['install'] ?? true) !== false) { $k = $x['job_id'] . '|' . $x['lid']; $q = min($q, $done[$k] ?? 0); $done[$k] = ($done[$k] ?? 0) - $q; } $o[$src] = ($o[$src] ?? 0) + $q;
+            $o[$src] = ($o[$src] ?? 0) + (float)$x['qty'];
         }
     }
     foreach (rcLike2('sales_returns', $pid) as $r) if (($r['project_id'] ?? '') === $pid && ($r['status'] ?? '') === 'Active' && ($r['outcome'] ?? '') === 'Credit') foreach ((array)$r['items'] as $x) if (isset($o[$x['src'] ?? ''])) $o[$x['src']] -= (float)$x['qty'];

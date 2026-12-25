@@ -42,7 +42,7 @@ function pfValidate(string $id, array &$b, ?array $old): void {
     if (empty($b['lines']) || !is_array($b['lines'])) businessError('Add at least one item or charge.');
     $firm = null; $sum = []; $sub = 0; $gst = 0; $wv = pfWaived((string)$b['project_id']); $D = $go = null;
     foreach ($b['lines'] as $l) {
-        if (djParse((string)($l['src'] ?? ''))) { // a design that was made: its own rate, and only what is delivered (and installed where the challan says so)
+        if (djParse((string)($l['src'] ?? ''))) { // a design that was made: its own rate, and only what is on delivery challans
             $src = (string)$l['src']; if ($D === null) { document('project_rates', (string)$b['project_id'], true); $D = djLines((string)$b['project_id']); $go = djReady((string)$b['project_id']); } $it = $D[$src] ?? null; $q = null;
             foreach (pfQuotations((string)$b['project_id']) as $qi => $x) if (($x['status'] ?? '') === 'Approved' && ($q === null || ($p['quotation_id'] ?? '') === (string)$qi)) $q = $x;
             if (!$it) businessError('A design on this proforma is not in a job of this project.'); if (!$q) businessError('This project has no approved quotation now, so it can\'t be billed.');
@@ -50,7 +50,7 @@ function pfValidate(string $id, array &$b, ?array $old): void {
             if ($firm !== null && $firm !== ($q['firm_id'] ?? '')) businessError('Items of different firms can\'t be on one proforma.'); $firm = $q['firm_id'] ?? '';
             $amt = (float)($l['base'] ?? 0); if (!is_finite($amt) || $amt <= 0) businessError('Enter an amount above zero for every item.'); if (isset($sum[$src])) businessError('An item is on this proforma twice.'); $sum[$src] = $amt;
             $bl = pfBilled(implode(':', array_slice(explode(':', $src), 0, 2)) . ':', $id)[$src] ?? 0; $max = $it['base'] * min(1, max(0, $go[$src] ?? 0) / max(1e-9, $it['qty']));
-            if ($amt > min($it['base'] - ($wv[$src] ?? 0), $max) - $bl + PF_TOL) businessError('A design can be billed only after it is delivered, and installed where installation is needed. Open the proforma again.');
+            if ($amt > min($it['base'] - ($wv[$src] ?? 0), $max) - $bl + PF_TOL) businessError('A design can be billed only after it is on a delivery challan. Open the proforma again.');
             $sub += $amt; $gst += (float)($l['gst'] ?? 0); if (abs((float)($l['gst'] ?? 0) - $amt * (float)$it['gst_pct'] / 100) > 0.05) businessError('The GST of an item is not right. Open the proforma again.');
             continue;
         }

@@ -1,6 +1,6 @@
 /* What is designed is what is made, delivered and billed (owner, 25/12/2026).
    1. Tasks Pending Assigning (Design): one tile for each step; tick tasks and give them to a machine, or to a vendor for one Work Order.
-   2. The designs of a project as lines that can be billed: rate, amount, and how much is delivered (and installed where installation is needed). The server has the same rules in api/design_jobs.php.
+   2. The designs of a project as lines that can be billed: rate, amount, and how much is on delivery challans. The server has the same rules in api/design_jobs.php.
    3. Draft Proforma (Invoices): the rates of these designs, typed like a sheet. Designers never see it. */
 (function(){'use strict';
 var U=window.U,P=U.P,E=U.esc,J=U.PJ,num=function(v){return Number(v)||0;},r2=U.round2,q3=function(v){return Math.round(num(v)*1000)/1000;},FK='invoices.draft-rates';
@@ -52,10 +52,9 @@ function auto(pid){var by={},p=J.proj(pid);U.rows('quotations').filter(function(
  var sized=num(it.width)>0&&num(it.height)>0&&AREA[String(it.uom||'').trim().toLowerCase()],r={rate:num(it.rate),per:sized?'area':'piece',disc:num(it.disc_pct),gst:String(num(it.gst_pct))},n=key(U.nm('items',it.item_id));if(n)(by[n]=by[n]||{})[JSON.stringify(r)]=r;});});
  return function(item){var m=by[key(U.nm('items',item))],k=m?Object.keys(m):[];return k.length===1?m[k[0]]:null;};}
 function amount(x,r){if(!r||!(num(r.rate)>0))return 0;var q=num(x.qty);if(r.per==='area')q*=num(x.width)*num(x.height)*(AREA[String(x.uom||'').trim().toLowerCase()]||0);return r2(q*num(r.rate)*(1-Math.min(100,Math.max(0,num(r.disc)))/100));}
-/* Delivered, and installed where the challan says installation. */
-function ready(pid){var o={};U.by('dispatches','project_id',pid).forEach(function(d){if(d.project_id!==pid)return;var wait=d.installation&&!d.install_cert,done={};
- if(wait)U.by('installations','dispatch_id',d.id).forEach(function(a){if(a.dispatch_id===d.id){var k=a.job_id+'|'+a.lid;done[k]=(done[k]||0)+num(a.done);}});
- (d.items||[]).forEach(function(x){var it=((U.get('jobs',x.job_id)||{}).items||[]).find(function(i){return i.lid===x.lid;});if(!it||!J.isD(it.src))return;var q=num(x.qty),k=x.job_id+'|'+x.lid;if(wait&&x.install!==false){q=Math.min(q,done[k]||0);done[k]=(done[k]||0)-q;}o[it.src]=(o[it.src]||0)+q;});});return o;}
+/* Quantity on saved delivery challans. Installation does not hold a bill (owner, 25/12/2026). */
+function ready(pid){var o={};U.by('dispatches','project_id',pid).forEach(function(d){if(d.project_id!==pid)return;
+ (d.items||[]).forEach(function(x){var it=((U.get('jobs',x.job_id)||{}).items||[]).find(function(i){return i.lid===x.lid;});if(!it||!J.isD(it.src))return;o[it.src]=(o[it.src]||0)+num(x.qty);});});return o;}
 /* Rows for U.BILL.lines: the same shape as a quotation line. */
 function lines(pid,q){var s=srcs(pid),ks=Object.keys(s);if(!ks.length)return[];var R=saved(pid),A=auto(pid),go=ready(pid);
  return ks.map(function(k){var x=s[k].x,r=R[k]||A(x.item_id),it={item_id:x.item_id,description:[x.description,x.location].filter(Boolean).join(' · '),width:x.width,height:x.height,uom:x.uom,qty:x.qty,rate:r?r.rate:'',per:r?r.per:'',disc_pct:r?r.disc:'',gst_pct:r?r.gst:'0',base:amount(x,r)};return{src:k,q:q||{no:''},it:it,qq:num(x.qty),total:it.base,rated:!!r,ready:q3(go[k]||0)};});}
@@ -67,9 +66,9 @@ function quoteLine(pid,src,it,billed){if(!Object.keys(srcs(pid)).length||U.isCha
 function rows(pid){var p=J.proj(pid),R=saved(pid),A=auto(pid),go=ready(pid),s=srcs(pid),seen={},o=[],W={'':'Pending Design',completed:'Pending Client Approval',approved:'Client Approved'};
  var ds=U.by('designs','project_id',pid).filter(function(d){return d.project_id===pid;}).concat(p.lead_id?U.by('designs','lead_id',p.lead_id).filter(function(d){return d.lead_id===p.lead_id&&!d.project_id;}):[]);
  ds.forEach(function(d){if(!d.lines||d.status==='Canceled')return;d.lines.forEach(function(l){if(l.st==='canceled')return;var k='D:'+d.id+':'+l.k;if(seen[k])return;seen[k]=1;var x=(s[k]||{}).x||l,a=A(l.item_id),r=R[k]||a,g=q3(go[k]||0),jb=(s[k]||{}).j;
-  o.push({src:k,d:d,l:x,rate:r?String(r.rate):'',per:r?r.per:'area',disc:r&&num(r.disc)?String(r.disc):'',gst:r?String(r.gst):'18',from:!R[k]&&a?1:0,ready:g,st:g>=num(x.qty)-1e-6?'Ready to bill':g>0?U.num(g)+' ready to bill':jb?(U.PJ.dispatched(jb.id,x.lid)>0?'Delivered, not installed':'In Job '+jb.no):W[l.st||'']||''});});});return o;}
+  o.push({src:k,d:d,l:x,rate:r?String(r.rate):'',per:r?r.per:'area',disc:r&&num(r.disc)?String(r.disc):'',gst:r?String(r.gst):'18',from:!R[k]&&a?1:0,ready:g,st:g>=num(x.qty)-1e-6?'Ready to bill':g>0?U.num(g)+' ready to bill':jb?'In Job '+jb.no:W[l.st||'']||''});});});return o;}
 function has(pid){var p=J.proj(pid);return U.by('designs','project_id',pid).concat(p.lead_id?U.by('designs','lead_id',p.lead_id):[]).some(function(d){return(d.project_id===pid||(!d.project_id&&d.lead_id===p.lead_id))&&d.status!=='Canceled'&&(d.lines||[]).some(function(l){return l.st!=='canceled';});});}
-var NEED=['project_rates','designs','quotations','jobs','dispatches','installations','proformas','leads','sales_returns','bill_waivers','credit_notes','receipts','receipt_allocations','invoices',U.m('items'),U.m('part-names'),U.m('firm')];
+var NEED=['project_rates','designs','quotations','jobs','dispatches','proformas','leads','sales_returns','bill_waivers','credit_notes','receipts','receipt_allocations','invoices',U.m('items'),U.m('part-names'),U.m('firm')];
 function qTotal(pid){var p=J.proj(pid);return r2(U.rows('quotations').filter(function(q){return q.status==='Approved'&&(q.id===p.quotation_id||q.project_id===pid);}).reduce(function(t,q){return t+((q.items||[]).length?q.items.reduce(function(s,it){return s+num(it.base!=null?it.base:U.qCalc(it).base);},0):num(q.subtotal));},0));}
 function billed(pid){return r2(U.by('proformas','project_id',pid).filter(function(p){return p.project_id===pid&&p.type==='Bill'&&p.status!=='Canceled';}).reduce(function(t,p){return t+num(p.subtotal);},0));}
 function sum(l){return r2(l.reduce(function(t,r){return t+amount(r.l,r);},0));}

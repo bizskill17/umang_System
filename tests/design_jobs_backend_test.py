@@ -76,21 +76,19 @@ def main():
                 line=lambda k,base,item='i1':{'src':src(k),'item_id':item,'base':base,'gst':round(base*.18,2),'gst_pct':'18'}
                 def bill(id,lines,status=200,p='p1',who=c):
                     s=round(sum(l['base'] for l in lines),2);g=round(sum(l['gst'] for l in lines),2);return put('proformas',id,{'type':'Bill','no':'PI-'+id,'project_id':p,'status':'Not Sent','date':'2026-12-25','lines':lines,'subtotal':s,'gst':g,'round_off':0,'total':round(s+g,2)},status,who)
-                assert says(bill('b1',[line('1',6000)],400),'after it is delivered') and says(bill('b1',[line('2',100,'i2')],400),'Fill the rate')
-                put('dispatches','x1',{'no':'1','project_id':'p1','customer_id':'c1','date':'2026-12-26','installation':True,'items':[{'job_id':'j2','lid':'L1','qty':2},{'job_id':'j2','lid':'L2','qty':3,'install':False}]})
-                assert says(bill('b1',[line('1',6000)],400),'installed where')   # delivered, not installed
-                put('installations','n1',{'dispatch_id':'x1','job_id':'j2','lid':'L1','project_id':'p1','qty':2,'done':1,'closed':False,'assignee':'u7'})
-                assert says(bill('b1',[line('1',3001)],400),'after it is delivered');bill('b1',[line('1',3000)])   # 10 x 3 x 2 x 100 = 6000, one of two installed
+                assert says(bill('b1',[line('1',6000)],400),'delivery challan') and says(bill('b1',[line('2',100,'i2')],400),'Fill the rate')
+                put('dispatches','x1',{'no':'1','project_id':'p1','customer_id':'c1','date':'2026-12-26','installation':True,'items':[{'job_id':'j2','lid':'L1','qty':1},{'job_id':'j2','lid':'L2','qty':3,'install':False}]})
+                assert says(bill('b1',[line('1',3001)],400),'delivery challan');bill('b1',[line('1',3000)])   # 10 x 3 x 2 x 100 = 6000, one of two on a challan; installation is still pending
                 put('project_rates','p1',{'rates':{src('2'):{'rate':'12.5','per':'piece','disc':'10','gst':'18'}}})
                 put('project_rates','p1',{'rates':{src('1'):{'rate':'100','per':'area','disc':'','gst':'18'}}});assert sorted(get('project_rates','p1')['rates'])==[src('1'),src('2')]   # the other rows stay
-                assert says(bill('b2',[line('2',45,'i2')],400),'after it is delivered');bill('b2',[line('2',33.75,'i2')])   # 4 x 12.5 less 10% = 45; 3 of 4 delivered
+                assert says(bill('b2',[line('2',45,'i2')],400),'delivery challan');bill('b2',[line('2',33.75,'i2')])   # 4 x 12.5 less 10% = 45; 3 of 4 delivered
                 r=put('project_rates','p1',{'rates':{src('1'):{'rate':'40','per':'area','gst':'18'}}},400);assert says(r,'already on proforma'),r
                 r=put('project_rates','p1',{'rates':{src('1'):None}},400);assert says(r,'already on proforma'),r
                 r=put('project_rates','p1',{'rates':{src('1'):{'rate':'100','per':'area','gst':'12'}}},400);assert says(r,'GST'),r
                 r=bill('b3',[dict(line('1',10),gst=5)],400);assert r
-                update('dispatches','x1',{'install_cert':{'id':'z'}});assert says(bill('b3',[line('1',3001)],400),'after it is delivered');bill('b3',[line('1',3000)])
+                put('dispatches','x1b',{'no':'1b','project_id':'p1','customer_id':'c1','date':'2026-12-26','installation':True,'items':[{'job_id':'j2','lid':'L1','qty':1}]});assert says(bill('b3',[line('1',3001)],400),'delivery challan');bill('b3',[line('1',3000)])
                 # Full or part: ready-made items and charges of the quotation, and every design, count; the production line of the quotation does not
-                for x in ['b1','b2','b3']:update('proformas',x,{'status':'Sent'});update('proformas',x,{'status':'Pending Tally'})
+                for x in ['b1','b2','b3']:update('proformas',x,{'status':'Pending Tally'})
                 post=lambda ids,no,amt:c.call('proforma',{'cmd':'post','ids':ids,'no':no,'date':'2026-12-27','amount':str(amt),'by':'u7','reason':'r'});r=post(['b1'],'T1',3540);assert r['bill_type']=='Part'
                 # a project that began the old way: 2 of 5 were put in a job from the quotation, the rest was designed. Only those 2 are billed from the quotation, and the bill is then full
                 Q('q3','p3',[ql('0','i1',5,100,15000)]);put('projects','p3',{'no':'26-27/p3','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','quotation_id':'q3','owner':'x'})
@@ -98,7 +96,7 @@ def main():
                 put('dispatches','x3',{'no':'3','project_id':'p3','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'o3','lid':'L1','qty':2},{'job_id':'n3','lid':'L1','qty':1}]})
                 old={'src':'q3:0','item_id':'i1','base':6000,'gst':1080,'gst_pct':'18'};new={'src':'D:d5:1','item_id':'i1','base':3000,'gst':540,'gst_pct':'18'}
                 bill('c1',[old],p='p3');bill('c2',[new],p='p3')
-                for x in ['c1','c2']:update('proformas',x,{'status':'Sent'});update('proformas',x,{'status':'Pending Tally'})
+                for x in ['c1','c2']:update('proformas',x,{'status':'Pending Tally'})
                 assert post(['c1'],'T2',7080)['bill_type']=='Part' and post(['c2'],'T3',3540)['bill_type']=='Full'
                 # ---- Cancel Order knows the designs
                 r=c.call('credit',{'cmd':'cancel_order','project_id':'p2','date':'2026-12-25','by':'u7','reason':'client stopped','lines':{'D:d2:1':{'qty':0,'charge':'0'},'D:d3:1':{'qty':0,'charge':'0'}}});assert r['final'],r
@@ -117,7 +115,7 @@ def main():
                 r=give([T('j6','L1.1')],400,B,machine_id='m1');assert says(r,'not yours'),r
                 give([T('j6','L1.1')],403,C,machine_id='m1');assert give([T('j6','L1.1')],200,A,machine_id='m1')['ids']
                 raw=json.dumps(A.call('batch&paths=projects,quotations,jobs,designs,proformas&vers=,,,,')['lists']);assert '"rate"' not in raw and '"base"' not in raw
-                print('Jobs from designs passed: approved once, own project, assigning, Work Order of one project, rates, billing after delivery and installation, Cancel Order, rights.')
+                print('Jobs from designs passed: approved once, own project, assigning, Work Order of one project, rates, billing from the delivery challan, Cancel Order, rights.')
             finally:
                 proc.terminate();proc.wait(timeout=10)
                 if os.environ.get('SHOWLOG'):print((root/'server.log').read_text()[-3000:])

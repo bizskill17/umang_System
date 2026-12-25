@@ -1421,11 +1421,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     invoices: { name: "Invoices", add: ["add-proforma", "Add Proforma", "Bill goods and charges of an approved quotation, or ask for an advance."], start: "pending-billing", items: [
       ["dashboard", "Invoice Dashboard", "Billing, receivables, ageing and collections at a glance."],
       ["label:Proforma"],
-      ["draft-proforma", "Draft Proforma", "The designs of each project with their rates. Fill the rates here; a design is billed after it is delivered, and installed where installation is needed."],
+      ["draft-proforma", "Draft Proforma", "The designs of each project with their rates. Fill the rates here; a design is billed once its delivery challan is saved."],
       ["pending-billing", "Pending Billing", "Goods delivered but not yet on a proforma."],
       ["pending-charges", "Pending Charges", "Design, installation, transport and other charges not yet on a proforma."],
-      ["proforma-not-sent", "Proforma Not Sent", "Proformas made but not yet sent to the client."],
-      ["pending-tally", "Pending Tally Posting", "Sent proformas, receipts, credit notes and material sold to vendors, waiting to be entered in Tally. Fill in the Tally number and date."],
+      ["proforma-not-sent", "Pending Proforma", "Proformas made but not yet given to the accountant with Post to Tally, and advances not yet sent to the client."],
+      ["pending-tally", "Pending Tally Posting", "Proformas, receipts, credit notes and material sold to vendors, waiting to be entered in Tally. Fill in the Tally number and date."],
       ["proforma-master", "Proforma Master", "Every proforma with its status and Tally invoice."],
       ["label:Tax Invoice"],
       ["pending-e-way-bill", "Pending E-Way Bill", "Invoices above \u20b950,000 before GST waiting for the e-way bill number and date."],
@@ -5822,8 +5822,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var b = U.BILL, h = "", pf = U.by("proformas", "project_id", p.id).filter(function (x) { return x.project_id === p.id; }); if (!b) return "";
     if (b.waitRate(p.id) && may("invoices", "draft-proforma")) h += U.btn("dr-open", p.id, "Fill Rates", true);
     if (b.canMake()) h += b.toBill(p.id) > 0 ? U.btn("pf-make", p.id + "|due", "Make Proforma", true) : b.lines(p.id).some(function (x) { return x.charge && x.left > 0 && !x.block; }) ? U.btn("p-proforma", p.id, "Make Proforma", true) : "";
-    if (may("invoices", "proforma-not-sent")) pf.filter(function (x) { return x.status === "Not Sent"; }).forEach(function (x) { h += U.btn("pf-sent", x.id, "Mark Sent · " + x.no, true); });
-    if (may("invoices", "pending-tally") && (pf.some(function (x) { return x.status === "Pending Tally"; }) || (U.SR && U.SR.notesOpen(p.id)))) h += U.btn("wk-go", "invoices.pending-tally|" + p.id, "Post to Tally", true);
+    if (may("invoices", "proforma-not-sent")) pf.filter(function (x) { return x.status === "Not Sent"; }).forEach(function (x) { h += x.type === "Advance" ? U.btn("pf-sent", x.id, "Mark Sent · " + x.no, true) : U.btn("pf-give", x.id, "Post to Tally · " + x.no, true); });
+    if (may("invoices", "pending-tally") && (pf.some(function (x) { return x.status === "Pending Tally"; }) || (U.SR && U.SR.notesOpen(p.id)))) h += U.btn("wk-go", "invoices.pending-tally|" + p.id, pf.some(function (x) { return x.status === "Pending Tally"; }) ? "Add Tally Invoice" : "Post to Tally", true);
     return h;
   }
   U.act("wk-go", function (k) { var a = String(k).split("|"); P.st[a[0]] = { xp: a[1] }; U.go(a[0]); }); // a list, for one project only
