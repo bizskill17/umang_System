@@ -765,8 +765,10 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'designs' && $old && !empty($body['lines']) && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') foreach (djJobsWith(array_map(fn($l) => 'D:' . $id . ':' . $l['k'], $body['lines'])) as $j) businessError('Designs of this are in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be canceled.');
     if ($path === 'quotations' && $old && ($old['status'] ?? '') === 'Pending Checking' && ($body['status'] ?? '') === 'Pending Sending' && !empty($old['checker']) && $old['checker'] !== ($user['id'] ?? '') && !canManageUsers()) businessError('Only ' . (mNameOf((string)$old['checker']) ?: 'the checker') . ' or an Admin can mark this quotation as checked.');
     if ($path === 'quotations' && $old) {
+        if (!empty($old['no'])) { if (isset($old['made_for'])) $body['made_for'] = $old['made_for']; else unset($body['made_for']); } // made against a project or a lead: never changes after it has a number
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
-        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed ? !onlyChargesAdded($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0))) businessError('An approved quotation goes back to checking when it is changed.');
+        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed ? !smallQuotationChange($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0)) && !projectRevision($body, $old))
+            businessError(($old['made_for'] ?? '') === 'project' ? 'This quotation has changed since you opened it. Open it again to edit.' : 'An approved quotation goes back to checking when it is changed.');
         if ($changed) { quotationInJobs($id, $body, $old); pfQuotationGuard($id, $body, $old); }
     }
     if ($path === 'proformas') pfValidate($id, $body, $old);
@@ -937,15 +939,22 @@ function checkParts(array $items): void {
         foreach ($lids as $l) { if ($l === '' || isset($seen[$l])) businessError('Two job items have the same number. Open the job again.'); $seen[$l] = 1; }
     }
 }
-// An approved quotation may gain charge lines at once (they wait to be checked), and a waiting charge may be marked checked. Nothing else.
-function onlyChargesAdded(array $body, array $old): bool {
+// With no new approval, an approved quotation may gain charge lines (they wait to be checked), a waiting charge may be marked checked, and the pencil in Add Job may change item type, description and location. Nothing else.
+function smallQuotationChange(array $body, array $old): bool {
     if (($body['mode'] ?? '') !== ($old['mode'] ?? '')) return false;
     $lines = function (array $doc): array { $o = []; foreach (array_values((array)($doc['items'] ?? [])) as $i => $it) $o['k' . (string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; };
-    $plain = fn($l) => array_diff_key((array)$l, ['lk' => 1, 'chk' => 1, 'chk_by' => 1, 'chk_at' => 1]);
-    $was = $lines($old); $now = $lines($body);
+    $plain = fn($l) => array_diff_key((array)$l, ['lk' => 1, 'chk' => 1, 'chk_by' => 1, 'chk_at' => 1] + (($l['kind'] ?? '') === 'charge' ? [] : ['make' => 1, 'description' => 1, 'location' => 1]));
+    $was = $lines($old); $now = $lines($body); $more = array_diff_key($now, $was);
     foreach ($was as $k => $l) if (!isset($now[$k]) || $plain($now[$k]) != $plain($l) || (($l['chk'] ?? '') !== ($now[$k]['chk'] ?? '') && !(($l['chk'] ?? '') === 'pending' && ($now[$k]['chk'] ?? '') === 'ok'))) return false;
-    foreach (array_diff_key($now, $was) as $l) if (($l['kind'] ?? '') !== 'charge' || ($l['chk'] ?? '') !== 'pending') return false;
-    return true;
+    foreach ($more as $l) if (($l['kind'] ?? '') !== 'charge' || ($l['chk'] ?? '') !== 'pending') return false;
+    return $more || (float)($body['total'] ?? 0) === (float)($old['total'] ?? 0);
+}
+/* A quotation made against a project is approved again at once when it is revised (owner, 24/12/2026). It must be a new revision, with the version before it kept. */
+function projectRevision(array $body, array $old): bool {
+    if (($old['made_for'] ?? '') !== 'project' || empty($old['project_id'])) return false;
+    $had = array_values((array)($old['versions'] ?? [])); $now = array_values((array)($body['versions'] ?? [])); $kept = (array)(end($now) ?: []);
+    return (int)($body['revision'] ?? 0) === (int)($old['revision'] ?? 0) + 1 && count($now) === count($had) + 1
+        && (int)($kept['rev'] ?? -1) === (int)($old['revision'] ?? 0) && (float)($kept['total'] ?? 0) === (float)($old['total'] ?? 0);
 }
 // Lines already in jobs keep their item, size and unit, and can't drop below the quantity in those jobs.
 function quotationInJobs(string $id, array $body, array $old): void {
