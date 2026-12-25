@@ -4466,17 +4466,24 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         if (!(Number(v.job_qty) > 0)) return "Job Quantity must be more than 0.";
         if (!v.designer && !v.vendor_id) return "Choose a designer or a vendor.";
         var d = U.get("designs", v._id), used = (+dD(d).completed || 0) + (+dD(d).cancel || 0); if (Number(v.count) < used) return "No. of Designs can’t be less than the " + used + " already done.";
-        return null;
+        return U.designSrcErr(v);
       },
       save: async function (v) {
         var body = Object.assign(U.pick(v, D_FIELDS()), U.srcFields(v)); delete body.src; if (v.designer) body.vendor_id = ""; body.source_locked = !!v.source_locked; body.count = Number(v.count); body.job_qty = Number(v.job_qty); body.uom = v.uom || ""; body.approval_required = true;
         var d = U.get("designs", v._id); body.status = dStatus(Object.assign({}, d, body)); await U.upd("designs", v._id, body);
-        return { go: "design.in-progress", msg: "Design saved." };
+        return { go: v._back || "design.in-progress", msg: "Design saved." };
       }
     });
   });
   U.title("design.add", function () { var st = P.forms["design.add"]; return st && st.v._id ? "Edit Design" : "Add Design"; });
-  U.act("design-edit", function (id) { var d = U.get("designs", id); if (!d) return; P.forms["design.add"] = { v: Object.assign({}, d, { src: U.srcOf(d), _id: id }), err: "", saving: false }; P.keepForm = true; location.hash = "design.add"; });
+  U.act("design-edit", function (id) { var d = U.get("designs", id); if (!d) return; P.forms["design.add"] = { v: Object.assign({}, d, { src: U.srcOf(d), _id: id, _back: window.UmangHere === "design.master" ? "design.master" : "" }), err: "", saving: false }; P.keepForm = true; location.hash = "design.add"; });
+  // A design that is in a job stays with the project of that job.
+  U.designSrcErr = function (v) {
+    var d = U.get("designs", v._id); if (!d || v.src === U.srcOf(d) || !U.PJ) return null; U.watch("jobs"); U.watch("design_updates"); var j = null;
+    (d.lines || []).forEach(function (l) { j = j || U.PJ.lineJob("D:" + d.id + ":" + l.k); });
+    U.by("design_updates", "design_id", d.id).forEach(function (u) { if (u.design_id === d.id) j = j || U.PJ.lineJob(u.id); });
+    return j && v.src !== "P:" + j.project_id ? "This design is in Job " + j.no + ", so its lead or project can’t be changed." : null;
+  };
   function subOf(d) { U.watch(U.m("items")); return [U.nm("customers", d.customer_id), dItem(d)].filter(Boolean).join(" · "); }
   U.act("design-update", function (id) {
     var d = U.get("designs", id); if (!d) return; if (U.DL && U.DL.view(id, "")) return; var pend = dPending(d); // a design with rows opens in its own view (assets/design-lines.js)
@@ -4584,7 +4591,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return U.bar(st, [{ k: "who", label: "Designer", first: "All designers", opts: U.mact("users") }], true) + U.table(cols, list, null, "No designs are waiting for client approval.") + U.count(list.length, "update");
   });
   U.page("design.completed", function () { return designList(function (d) { return U.designStatus(d) === "Completed"; }, ["no", "date", "item", "jq", "uom", "who", "count", "comp", "can", "appr", "lead", "proj", "cust"], function (d) { return U.btn("design-history", d.id, "History"); }); });
-  U.page("design.master", function () { return designList(function () { return true; }, ["no", "date", "item", "jq", "uom", "who", "count", "comp", "can", "pend", "appr", "lead", "proj", "cust", "due", "status"], function (d) { return U.btn("design-history", d.id, "History"); }); });
+  U.page("design.master", function () { return designList(function () { return true; }, ["no", "date", "item", "jq", "uom", "who", "count", "comp", "can", "pend", "appr", "lead", "proj", "cust", "due", "status"], function (d) { return '<span class="row-acts">' + U.btn("design-history", d.id, "History") + (d.status === "Canceled" ? "" : U.btn("design-edit", d.id, "Edit")) + "</span>"; }); });
   U.page("design.worked", function () {
     if (!U.base(["designs", "design_updates", "leads", "projects", U.m("items")])) return U.loading;
     var st = U.st();

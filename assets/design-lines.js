@@ -91,12 +91,12 @@ U.page(FK,function(){
    if(!v.designer&&!v.vendor_id)return'Choose a designer or a vendor.';if(v.designer&&v.vendor_id)return'Choose a designer or a vendor, not both.';
    if(v._busy)return'The sheet is still being read. Please wait a moment.';
    var rows=used(v),no=noOf(v),bad=[];if(!rows.length)return'Add at least one design.';if(rows.length>MAX)return'One design can have at most '+MAX+' rows. Give the rest as another design.';
-   v.rows.forEach(function(r,i){if(blank(r))return;var m=missing(r);if(m.length)bad.push([no[i],m]);});if(!bad.length)return null;
+   v.rows.forEach(function(r,i){if(blank(r))return;var m=missing(r);if(m.length)bad.push([no[i],m]);});if(!bad.length)return U.designSrcErr(v);
    return bad.length===1?'Design '+bad[0][0]+': '+bad[0][1].map(function(k){return ASK[k];}).join(', ')+'.':pl(bad.length,'design')+' are not complete. The boxes to fill are marked red.';},
   save:async function(v){
    var d=v._id?U.get('designs',v._id):null,b=Object.assign({date:v.date,due:v.due,designer:v.designer||'',vendor_id:v.vendor_id||'',doc:v.doc||null,remarks:v.remarks||'',source_locked:!!v.source_locked,approval_required:true},U.srcFields(v),body(used(v),d&&d.line_seq,d&&d.status));
    if(d){if(window.UmangServer)b.line_base=num(v.line_seq);await U.upd('designs',d.id,b); // the last number this form knew, so a design added by someone else meanwhile stays
-    return{go:'design.in-progress',msg:'Design '+d.no+' saved.'};}
+    return{go:v._back||'design.in-progress',msg:'Design '+d.no+' saved.'};}
    var fy=U.fy(v.date),n=await U.seq('design-'+fy,U.maxSeq('designs','seq',function(r){return r.fy===fy;}));
    Object.assign(b,{fy:fy,seq:n,no:'DSN-'+fy+'/'+n,assignedAt:U.now()});await U.add('designs',b);
    return{go:'design.in-progress',msg:'Design '+b.no+' added with '+pl(b.count,'design')+'.'};}});});
