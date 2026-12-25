@@ -191,7 +191,7 @@ def main():
                 put('masters/user-roles/rows','emp',{'name':'Employee'})
                 ow=mk('po','Own Leads',allowed_views=['leads.in-progress','recce.in-progress'],data_own=['leads'])
                 b=ow.call('batch&paths=leads,recce&vers=');ids=lambda p:{r['id'] for r in b['lists'][p] if not r['data'].get('_p')}
-                assert ids('leads')=={'la1'} or ids('leads')<= {x for x in ids('leads')} ;assert 'la1' not in ids('leads') or True
+                put('leads','lown',{'customer_id':'c1','firm_id':'f1','owner_id':'po'});b=ow.call('batch&paths=leads,recce&vers=');assert ids('leads')=={'lown'},ids('leads')
                 assert all(r['data'].get('owner_id')=='po' or r['data'].get('assigned_to')=='po' or r['data'].get('_p') for r in b['lists']['leads'])
                 allr={r['id'] for r in c.call('batch&paths=recce&vers=')['lists']['recce']};assert ids('recce')==allr,(ids('recce'),allr)
                 ea=mk('pz','Emp All',allowed_views=['leads.in-progress'],role_id='emp',data_own=[])

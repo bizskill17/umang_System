@@ -1532,6 +1532,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var has = function (list) { return known && known.indexOf(key) === -1 ? list.some(function (k) { return k.indexOf(pre) === 0; }) : list.indexOf(key) !== -1; };
     return kind === "add" ? has(add) : kind === "edit" ? has(ed) : has(add) || has(ed);
   };
+  /* Add and Edit use the same form. A form opened by a button of a screen where the person may save is open to them, even without a tick on the form's own screen. */
+  window.UmangFormOk = function (slug, page) {
+    var A = window.UmangAuth, r = A && A.row, k = slug + "." + page, P = window.U && window.U.P;
+    if (!r || A.full || !Array.isArray(r.allowed_views) || (!Array.isArray(r.perm_add) && !Array.isArray(r.perm_edit))) return false;
+    if (k === "leads.add") return !!(window.UmangLeadEdit && window.UmangLeadEdit() && window.UmangCan("edit", "leads.~"));
+    var st = P && P.forms[k]; if (!st) return false; if (st.ok) return true;
+    if (P.keepForm && window.UmangHere && window.UmangHere !== k && window.UmangCan(st.v && st.v._id ? "edit" : "write", window.UmangHere)) { st.ok = 1; return true; }
+    return false;
+  };
   function allow(slug, key) { if (slug === "leads" && key === "pending-tasks") return TASKS.some(function (t) { return allow(slug, t[0]); }); if (slug === "leads" && FU_HALF[key]) key = "pending-follow-ups"; if (slug === "quotations" && key === "create-project") key = "pending-create"; if (slug === "design" && key === "add-job") key = "pending-jobs"; if (slug === "projects") key = { "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress" }[key] || key; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
   AUTH.allow = function (slug, key) { return allow(slug, key); }; AUTH.pkey = pkey;
   function realItems(slug) { return MENUS[slug].items.filter(function (it) { return it[0].indexOf("label:") !== 0 && it[0].indexOf("group:") !== 0; }); }
@@ -1651,7 +1660,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (builtFor !== slug || builtVer !== AUTH.ver) { buildNav(slug); builtVer = AUTH.ver; }
     if (!page) page = firstAllowed(slug) || m.start;
     var denied = document.getElementById("page-denied");
-    if (!allow(slug, page)) {
+    var formOk = window.UmangFormOk(slug, page);
+    if (!allow(slug, page) && !formOk) {
       var info = (m.add && m.add[0] === page ? m.add : null) || m.items.find(function (x) { return x[0] === page; }) || [page, "This view"];
       side.querySelectorAll(".nav-item").forEach(function (a) { a.removeAttribute("aria-current"); });
       document.getElementById("page-title").textContent = info[1]; document.getElementById("crumb-page").textContent = info[1];
@@ -1666,7 +1676,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     if (denied) denied.hidden = true;
     var key = slug + "." + (page || m.start);
-    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#' + slug + '.opening-balances"]')) || ({ "template-add": 1, "return-add": 1, "cancel-order": 1, "credit-note-add": 1, "draft-rates": 1, "add-job": slug === "design" }[page] && side.querySelector('.nav-item[href="#' + slug + "." + { "add-job": "pending-jobs", "draft-rates": "draft-proforma", "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress", "credit-note-add": "credit-notes" }[page] + '"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]');
+    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#' + slug + '.opening-balances"]')) || ({ "template-add": 1, "return-add": 1, "cancel-order": 1, "credit-note-add": 1, "draft-rates": 1, "add-job": slug === "design" }[page] && side.querySelector('.nav-item[href="#' + slug + "." + { "add-job": "pending-jobs", "draft-rates": "draft-proforma", "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress", "credit-note-add": "credit-notes" }[page] + '"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]') || side.querySelector(".nav-item");
     side.querySelectorAll(".nav-item").forEach(function (a) { a.removeAttribute("aria-current"); });
     (isTask(slug, page) && side.querySelector('.nav-item[href="#leads.pending-tasks"]') || item).setAttribute("aria-current", "page");
     nav.querySelectorAll("[data-group-toggle]").forEach(function (b) { var g = b.getAttribute("data-group-toggle"); setGroup(g, groupOpen[g] !== false); });
@@ -1688,6 +1698,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     handlers.forEach(function (p) { if (!hit && p.has(slug, pageKey)) hit = p; });
     handlers.forEach(function (p) { if (p !== hit) p.close(); });
     if (hit) hit.open(slug, pageKey); else document.getElementById("page-ph").hidden = false;
+    window.UmangHere = slug + "." + (page || pageKey);
     home.hidden = true; view.hidden = false;
     document.body.classList.add("in-module");
     setMenu(false);
@@ -2541,7 +2552,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return h;
   }
   function ready() { return dbState === "ready" && leads !== null && quotes !== null; }
-  function ro() { return canWrite === false || dbState !== "ready" || !!(page && window.UmangCan && !window.UmangCan("write", "leads." + page)); }
+  window.UmangLeadEdit = function () { return !!ui.editId; };
+  function ro() { return canWrite === false || dbState !== "ready" || !!(page && window.UmangCan && !(page === "add" ? (ui.editId ? window.UmangCan("edit", "leads.~") : window.UmangCan("add", "leads.add")) : window.UmangCan("write", "leads." + page))); }
   function opts(list, val, first) {
     var h = '<option value="">' + esc(first) + "</option>";
     list.forEach(function (x) { h += '<option value="' + esc(x.id) + '"' + (x.id === val ? " selected" : "") + ">" + esc(x.name) + "</option>"; });
@@ -2961,7 +2973,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     h += f("entered_by", "Lead Entered By", 1, s("entered_by", act("users"), "Select person"));
     h += f("firm_id", "Firm", 1, s("firm_id", act("firm"), "Select firm"));
     h += f("customer_id", "Customer", 1, (act("customers").length > 200 ? s("customer_id", act("customers").filter(function (c) { return c.id === v.customer_id; }), "Select customer").replace("<select ", '<select data-lazy="lead-customers" ') : s("customer_id", act("customers"), "Select customer")) + '<a class="mf-link" href="#leads.m-customers" data-act="new-customer">New customer? Add it here</a>');
-    var plus = function (field, label) { return '<button type="button" class="sel-plus" data-act="quick-add" data-id="' + field + '" title="Add new ' + label + '" aria-label="Add new ' + label + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'; };
+    var plus = function (field, label) { return ro() || !window.UmangCan("add", "master:m-" + (field === "lead_subcategory_id" ? "lead-subcategory" : "lead-category")) ? "" : '<button type="button" class="sel-plus" data-act="quick-add" data-id="' + field + '" title="Add new ' + label + '" aria-label="Add new ' + label + '"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>'; };
     h += f("lead_category_id", "Lead Category", 1, '<div class="sel-add">' + s("lead_category_id", act("lead-category"), "Select category") + plus("lead_category_id", "lead category") + "</div>");
     var subs2 = act("lead-subcategory").filter(function (x) { return v.lead_category_id && x.lead_category_id === v.lead_category_id; });
     h += f("lead_subcategory_id", "Lead Sub-Category", 1, '<div class="sel-add"><select id="lf_lead_subcategory_id" name="lead_subcategory_id">' + opts(subs2, v.lead_subcategory_id, v.lead_category_id ? "Select sub-category" : "Select a category first") + "</select>" + plus("lead_subcategory_id", "lead sub-category") + "</div>");
@@ -3860,7 +3872,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.flash = function (m) { flashMsg = m; emit(); };
   U.takeFlash = function () { return flashMsg; };
   U.clearFlash = function () { flashMsg = ""; };
-  U.ro = function () { return U.canWrite === false || U.state !== "ready" || !!(U.P && U.P.cur && window.UmangCan && !window.UmangCan("write", U.P.cur)); };
+  U.ro = function () { return U.canWrite === false || U.state !== "ready" || !(function () {
+    var P = U.P, k = P && P.cur; if (!k || !window.UmangCan) return true;
+    var st = P.forms[k]; if (!st || !st.v) return window.UmangCan("write", k);
+    return !!st.ok || window.UmangCan(st.v._id ? "edit" : "add", k);
+  })(); };
   U.notes = function () {
     var h = "";
     if (U.state === "none") h += '<p class="mv-note warn">Saving isn’t available in this view. Check the database connection and sign in.</p>';
@@ -6670,7 +6686,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (!base([U.m("vendors")])) return U.loading;
       var st = U.st(), rows = toAssign(stage)
         .filter(function (r) { return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it)].join(" "), r.j.date); }).sort(sortJobs);
-      var bulkbar = '<div class="st-bulkbar"><label><input type="checkbox" data-bulk-all="1"> Select all</label><button type="button" class="mv-btn primary sm" data-a="st-bulk-assign" data-id="' + esc(stage) + '">Assign in Bulk</button></div><div id="st-bulk-rows">'; return U.bar(st, [], true) + bulkbar + U.table([["Select", function (r) { return '<input type="checkbox" data-bulk-key="' + esc(r.j.id + "|" + r.it.lid) + '" aria-label="Select item">'; }], ["Job No.", function (r) { return '<b class="nowrap">' + esc(jno(r.j, r.it)) + "</b>"; }], ["Project", function (r) { return esc(r.p.no); }], ["Customer", function (r) { return esc(cust(r.j)); }],
+      var bulkbar = U.ro() ? '<div id="st-bulk-rows">' : '<div class="st-bulkbar"><label><input type="checkbox" data-bulk-all="1"> Select all</label><button type="button" class="mv-btn primary sm" data-a="st-bulk-assign" data-id="' + esc(stage) + '">Assign in Bulk</button></div><div id="st-bulk-rows">'; return U.bar(st, [], true) + bulkbar + U.table([["Select", function (r) { return '<input type="checkbox" data-bulk-key="' + esc(r.j.id + "|" + r.it.lid) + '" aria-label="Select item">'; }], ["Job No.", function (r) { return '<b class="nowrap">' + esc(jno(r.j, r.it)) + "</b>"; }], ["Project", function (r) { return esc(r.p.no); }], ["Customer", function (r) { return esc(cust(r.j)); }],
         ["Item", function (r) { return esc(itemName(r.it)); }, "strong"], ["Size", function (r) { return esc(sizeOf(r.it)); }], [stage === ASM ? "Job Qty" : "Qty to Make", function (r) { return U.num(r.it.qty); }, "numcell"],
         [stage === ASM ? "Parts Ready For" : "Ready for " + stage, function (r) { return U.num(stageIn(r.j, r.it, stage)); }, "numcell"], ["Assigned", function (r) { return U.num(used(r.j.id, r.it.lid, stage)); }, "numcell"], ["Available", function (r) { return "<b>" + U.num(avail(r.j, r.it, stage)) + "</b>"; }, "numcell"],
         ["Target", function (r) { return '<span class="nowrap">' + U.dmy(r.j.target) + "</span>"; }], ['<span class="sr-only">Actions</span>', function (r) { return U.btn("st-assign", r.j.id + "|" + r.it.lid + "|" + stage, "Assign", true); }, "act"]], rows, null, stage === ASM ? "No item has all its parts ready for Assembly." : "Nothing waiting to be assigned to " + low + ".") + "</div>" + U.count(rows.length, "item");

@@ -354,6 +354,7 @@ $cmd = (string)($input['cmd'] ?? '');
 $isAdmin = !empty($user['owner']) || !is_array($user['allowed_views'] ?? null) || preg_match('/admin/i', mName('user-roles', (string)($user['role_id'] ?? ''))) === 1;
 $canSettings = $isAdmin || in_array('masters.message-settings', (array)($user['allowed_views'] ?? []), true);
 if (!$canSettings) reject('You do not have permission for message settings. Ask the administrator to give you the Message Settings view.', 403);
+if (!$isAdmin && !in_array($cmd, ['status', 'log'], true) && !in_array('masters.message-settings', (array)writeRights(), true)) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
 if ($cmd === 'status') {
     $a = msgAccount();
     reply(['connected' => !empty($a['username']) && !empty($a['password']), 'username' => (string)($a['username'] ?? ''), 'country_code' => (string)($a['country_code'] ?? '91'), 'events' => array_map(fn($m) => ['kind' => $m[0], 'title' => $m[1], 'person' => $m[2]], MSG_EVENTS), 'can_account' => $isAdmin]);
