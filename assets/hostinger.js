@@ -159,7 +159,10 @@
       };
     }
   };
-  var assets = { upload: async function (file) { var data = new FormData(); data.append('file', file); data.append('view', viewKey()); return request('upload', data); } };
+  /* The firewall of the hosting refuses an upload whose file name holds ' " ; or = (also written as %27 …) and answers with a page of its own.
+     The file is sent without these marks; the record in the app keeps its full name. */
+  function plainName(name) { return String(name || 'file').replace(/['"]|%2[27]/g, '').replace(/[;=]|%3[bd]/gi, '-'); }
+  var assets = { upload: async function (file) { var data = new FormData(); data.append('file', file, plainName(file.name)); data.append('view', viewKey()); return request('upload', data); } };
   var downloads = { save: async function (o) { var blob = o.data instanceof Blob ? o.data : new Blob([o.data]), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = o.filename || 'download'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 10000); } };
   var user = { isOwner: async function () { await server.ready; return !!(server.user && server.user.owner); }, can: async function () { await server.ready; return !!server.user; }, me: async function () { await server.ready; return server.user; }, profiles: async function (ids) { var result = await request('list', { path: 'masters/users/rows' }, true), out = {}; result.docs.forEach(function (r) { if (ids.indexOf(r.id) !== -1) out[r.id] = { name: r.data.name }; }); return out; }, search: async function (q) { var result = await request('list', { path: 'masters/users/rows' }, true); return result.docs.filter(function (r) { return String(r.data.name).toLowerCase().indexOf(String(q).toLowerCase()) !== -1; }).map(function (r) { return { id: r.id, name: r.data.name }; }); } };
   window.claude = { use: async function (name) { await server.ready; return { db: db, assets: assets, downloads: downloads, user: user }[name] || null; } };
