@@ -143,6 +143,11 @@ def main():
                 # "No file" chosen after the change: text at once
                 ev['job_created'] = {'on': True, 'groups': ['job', 'g1'], 'person': True, 'attach': 'none'}
                 upd('app_settings', 'ms', {'events': ev, 'job_pdf': 1, 'groups_v': 2}); SENT.clear(); job(4); time.sleep(.4); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT)
+                # The challan names the mode as the master does; an older challan has only the name that was saved with it
+                put('masters/delivery-modes/rows', 'm3', {'name': 'Client Pickup', 'status': 'Active'}); ev['delivery_created'] = {'on': True, 'groups': ['g1']}; upd('app_settings', 'ms', {'events': ev})
+                for n, mode, want in (('d1', {'mode': 'm3', 'mode_type': 'Client Pickup'}, 'Client Pickup'), ('d2', {'mode_type': 'In House', 'party': 'u1'}, 'In House')):
+                    SENT.clear(); put('dispatches', n, dict({'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'delivered_by': 'u1', 'items': [{'job_id': 'j1', 'lid': 'L1', 'qty': 1}]}, **mode)); time.sleep(.3)
+                    assert len(SENT) == 1 and ('*Delivery Mode:* %s\n' % want) in SENT[0]['body']['message'][0], SENT
                 print('Messaging backend passed: account kept private, instant group and personal messages, switched-off events, retries and failure log, resend, daily summary once per day, test sends, write protection.')
             finally:
                 proc.terminate(); proc.wait(5); fake.shutdown()

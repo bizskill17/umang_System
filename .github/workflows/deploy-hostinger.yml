@@ -147,7 +147,7 @@ jobs:
           - live_fixes add_job_form work_order_ui work_order_club perm_table installation_recce
           - parts job_types project_sheet quotation_save_live quote_photo_live running_inch quote_order typed_jobs_live filter_choices job_edit_live
           - lead_subs returns receipts list_tools requisition pending_quotation employee
-          - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview
+          - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview delivery_mode_live
           - quotation_revise mobile migration_ui pager spinner design_jobs design_rights search_visible connection
     steps:
       - uses: actions/checkout@v4

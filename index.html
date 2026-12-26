@@ -6345,7 +6345,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         });
         if (U.projBilling) h += U.projBilling(p);
         h += relJobItems(p);
-        var drows = []; U.by("dispatches", "project_id", p.id).filter(function (d) { return d.project_id === p.id; }).forEach(function (d) { (d.items || []).forEach(function (x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (y) { return y.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "" }; drows.push(["<b>" + esc(d.no) + "</b>", U.dtc(d), esc(jno(j, it)), esc(itemName(it)), U.num(x.qty) + " " + esc(U.pcs(it)), esc(U.nm("delivery-modes", d.mode)), esc(U.user(d.delivered_by)), esc(d.remarks)]); }); });
+        var drows = []; U.by("dispatches", "project_id", p.id).filter(function (d) { return d.project_id === p.id; }).forEach(function (d) { (d.items || []).forEach(function (x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (y) { return y.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "" }; drows.push(["<b>" + esc(d.no) + "</b>", U.dtc(d), esc(jno(j, it)), esc(itemName(it)), U.num(x.qty) + " " + esc(U.pcs(it)), esc(dMode(d)), esc(U.user(d.delivered_by)), esc(d.remarks)]); }); });
         h += pTable("Dispatch History", ["Dispatch No.", "Delivery Date", "Job No.", "Item", "Dispatch Qty", "Mode", "Delivered By", "Remarks"], drows);
         return h;
       } });
@@ -6942,13 +6942,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return h + "</tbody></table></div>" + (v.installation ? '<p class="mf-hint">Ticked items go to Assign Installation after the challan is saved.</p>' : "");
   }
   function dRead(fm, v) { (v.dl || []).forEach(function (d, i) { var b = fm.elements["dl_qty_" + i], c = fm.elements["dl_ins_" + i]; if (b) d.qty = String(b.value).trim(); if (c) d.install = c.checked; }); }
+  /* Delivery Mode comes from the master Delivery Modes (owner, 26/12/2026: the form showed only In House and Outsource). In House asks for the user and Outsource for the vendor, whose delivery then goes to Work Orders;
+     any other mode, such as Client Pickup, asks for nobody. "mode" is the entry of the master, "mode_type" always "In House", "Outsource" or the name of the other mode. */
+  function modeKind(id) { var s = U.nm("delivery-modes", id) || String(id || ""); return /\bin\W*house/i.test(s) ? "In House" : /\bout\W*sourc/i.test(s) ? "Outsource" : s; }
+  function dModes() { // a kind that the master does not have at all stays as it was; one that is Inactive there is not offered
+    var all = U.mrows("delivery-modes"), l = U.mact("delivery-modes").map(function (m) { return { id: m.id, name: m.name }; });
+    return ["In House", "Outsource"].filter(function (k) { return !all.some(function (m) { return modeKind(m.id) === k; }); }).map(function (k) { return { id: k, name: k }; }).concat(l);
+  }
   var D_FIELDS = function (v) { v = v || {}; return [
     { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function () { return U.rows("projects").filter(function (p) { return p.status === "In Progress"; }).filter(function (p) { return dlines(p.id).length; }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Select Project" },
     { k: "date", label: "Delivery Date", type: "date", req: 1 },
     { k: "delivered_by", label: "Delivered By", type: "select", req: 1, opts: USERS, first: "Select User" },
-    { k: "mode_type", label: "Delivery Mode", type: "select", req: 1, live: 1, opts: function () { return [{ id: "In House", name: "In House" }, { id: "Outsource", name: "Outsource" }]; }, first: "Select Delivery Mode" },
-    { k: "party_user", label: "User", type: "select", req: 1, opts: USERS, first: "Select User", show: function (v) { return v.mode_type === "In House"; } },
-    { k: "party_vendor", label: "Vendor", type: "select", req: 1, opts: function () { return U.mact("vendors"); }, first: "Select Vendor", show: function (v) { return v.mode_type === "Outsource"; } },
+    { k: "mode", label: "Delivery Mode", type: "select", req: 1, live: 1, opts: dModes, first: "Select Delivery Mode" },
+    { k: "party_user", label: "User", type: "select", req: 1, opts: USERS, first: "Select User", show: function (v) { return modeKind(v.mode) === "In House"; } },
+    { k: "party_vendor", label: "Vendor", type: "select", req: 1, opts: function () { return U.mact("vendors"); }, first: "Select Vendor", show: function (v) { return modeKind(v.mode) === "Outsource"; } },
     { k: "transporter", label: "Transporter/Courier", type: "select", opts: function () { return U.mact("transporters"); }, first: "Select Transporter/Courier" },
     { k: "vehicle", label: "Vehicle", type: "select", opts: function () { return U.mact("vehicles"); }, first: "Select Vehicle" },
     { k: "installation", label: "Installation Required", type: "check", live: 1 }]; };
@@ -6958,7 +6965,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }, readExtra: function (fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }, submit: "Save Delivery",
       validate: function (v) { var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; return null; },
       save: async function (v) {
-        var p = proj(v.project_id), body = Object.assign(U.pick(v, D_FIELDS(v)), { customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: v.mode_type === "Outsource" ? v.party_vendor : v.party_user, items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return Object.assign({ job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }, v.installation && d.install === false ? { install: false } : {}); }) });
+        var p = proj(v.project_id), kind = modeKind(v.mode), body = Object.assign(U.pick(v, D_FIELDS(v)), { mode: U.nm("delivery-modes", v.mode) ? v.mode : "", mode_type: kind, customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: kind === "Outsource" ? v.party_vendor : kind === "In House" ? v.party_user : "", items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return Object.assign({ job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }, v.installation && d.install === false ? { install: false } : {}); }) });
         // the DC number is given by the server in the same save, like the job number
         if (!window.UmangServer) { var fyD = U.fy(v.date), sD = await U.seq("dc-" + fyD, U.maxSeq("dispatches", "seq", function (r) { return r.fy === fyD; })); Object.assign(body, { fy: fyD, seq: sD, no: U.fy2(v.date) + " - " + sD }); } // no server (offline preview)
         var ref = await U.add("dispatches", body);
@@ -6974,7 +6981,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: [{ k: "cert", label: "Installation Certificate", type: "file", req: 1 }, { k: "date", label: "Installation Date", type: "date", req: 1 }, BY],
       save: async function (v) { await U.upd("dispatches", id, { install_cert: v.cert, install_date: v.date, install_at: U.now(), install_by: v.by }); return "Installation certificate saved for " + d.no + "."; } });
   });
-  function dMode(d) { return d.mode_type ? d.mode_type + (d.party ? " · " + (d.mode_type === "Outsource" ? U.nm("vendors", d.party) : U.user(d.party)) : "") : U.nm("delivery-modes", d.mode); }
+  function dMode(d) { return (U.nm("delivery-modes", d.mode) || d.mode_type || "") + (d.party ? " · " + (d.mode_type === "Outsource" ? U.nm("vendors", d.party) : U.user(d.party)) : ""); }
   function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (isD(it.src) || isJ(it.src)) rate = U.DJ ? U.DJ.pieceRate(j.project_id, it.src) : 0; else if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = U.qLine(q, sp[1]); if (ql) rate = U.perInch(ql) && n(ql.qty) > 0 && ql.base != null ? n(ql.base) / n(ql.qty) : n(ql.rate); } return { j: j, it: it, rate: rate }; }
   function dAmt(d) { return U.round2((d.items || []).reduce(function (s, x) { return s + n(x.qty) * dLine(x).rate; }, 0)); }
   function dQno(d) { return ((U.get("quotations", ((d.items || []).map(function (x) { return dLine(x).j.quotation_id; }).filter(Boolean))[0]) || projQuotes(d.project_id)[0] || pQuote(proj(d.project_id)) || {}).no) || ""; }
