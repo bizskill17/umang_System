@@ -6111,6 +6111,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Job Quantity", function (p) { return U.num(pQty(p).job); }, "numcell"],
       ["Dispatch Quantity", function (p) { return U.num(pQty(p).disp); }, "numcell"],
       ["Pending Dispatch", function (p) { return U.num(pQty(p).pend); }, "numcell"],
+      ["Controller", function (p) { return esc(U.user(p.controller)); }], ["Owner", function (p) { return esc(U.user(p.owner)); }], // here at his wish, 26/12/2026
       ["Qtn No", function (p) { return esc((pQuote(p) || {}).no || ""); }],
       ["Qtn Amount", function (p) { var q = pQuote(p); return q && q.total ? '<span class="nowrap">' + U.num(q.total) + "</span>" : ""; }, "numcell"],
       ["Qtn PDF", function (p) { var q = pQuote(p); return q && q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">PDF</button>' : ""; }],
@@ -6121,7 +6122,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Work Order", function (p) { return esc(p.work_order || p.workOrder || p.order_no || ""); }],
       ["Action", TACT[work] ? function (p) { var h = TACT[work](p); return h ? '<span class="ico-acts">' + h + "</span>" : ""; } : function (p) { return pActs(p, view); }, "act"]
     ];
-    if (work === "Pending Quotation") { cols.splice(8, 1); cols.splice(4, 0, ["Quotation", quoteState]); } // where its quotation stands, in place of the quotation number
+    if (work === "Pending Quotation") { cols.splice(cols.findIndex(function (c) { return c[0] === "Qtn No"; }), 1); cols.splice(4, 0, ["Quotation", quoteState]); } // where its quotation stands, in place of the quotation number
     return cols;
   }
   // What the forms behind the buttons need; fetched beside the list, which does not wait for it.
