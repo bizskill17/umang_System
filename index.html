@@ -4416,7 +4416,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     unit: ["Unit", function (r) { return r.units; }, "numcell"],
     tdate: ["Target Date", function (r) { return R_COLS.target[1](r); }],
     status: ["Status", function (r) { return U.pill(r.status, r.status === "Completed" ? "on" : "warn"); }],
-    remarks: ["Remarks", function (r) { return esc(r.remarks); }]
+    remarks: ["Remarks", function (r) { return esc(r.remarks); }],
+    rem: ["Remarks", function (r) { return r.remarks ? '<span class="cell-wrap">' + esc(r.remarks) + "</span>" : ""; }] // Recce Remarks of the assignment, long text in more lines
   };
   // Assignee filter of a recce list: only the people and vendors in its own Assignee column (owner, 26/12/2026). A vendor's value is "v:" + id.
   function recceWho(r) { return r.assigned_to || (r.vendor_id ? "v:" + r.vendor_id : ""); }
@@ -4442,7 +4443,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: whos }], true) + U.table(c, list, rowCls || null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
   }
   U.page("recce.in-progress", function () {
-    return recceList(U.recceInProgress, ["lead", "proj", "cust", "pptby", "who", "adate", "unit", "comp", "can", "pend", "tdate", "scon", "doc", "ppt"], // the owner's columns and order, 26/12/2026; Work Order comes after them by itself (work-orders.js)
+    return recceList(U.recceInProgress, ["lead", "proj", "cust", "pptby", "who", "rem", "adate", "unit", "comp", "can", "pend", "tdate", "scon", "doc", "ppt"], // the owner's columns and order, 26/12/2026; Work Order comes after them by itself (work-orders.js)
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; }, function (r) { return "click-row recce-row rid-" + esc(r.id); });
   });
   // Leads › Recce Pending and Design Pending: open work given on a lead that has no project yet. Once the project is made it is followed there; Recce and Design always show everything.
