@@ -144,7 +144,7 @@ jobs:
         tests:
           - vendors quotation_mode part_list design_flow_live datefmt design_lines design_rows_live
           - live_fixes add_job_form work_order_ui work_order_club perm_table installation_recce
-          - parts job_types project_sheet quotation_save_live quote_photo_live running_inch quote_order typed_jobs_live
+          - parts job_types project_sheet quotation_save_live quote_photo_live running_inch quote_order typed_jobs_live filter_choices
           - lead_subs returns receipts list_tools requisition pending_quotation employee
           - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview
           - quotation_revise mobile migration_ui pager spinner design_jobs design_rights
