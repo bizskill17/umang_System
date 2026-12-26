@@ -2998,7 +2998,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var subs2 = act("lead-subcategory").filter(function (x) { return v.lead_category_id && x.lead_category_id === v.lead_category_id; });
     var on = v.lead_subcategory_ids || [], first2 = v.lead_category_id ? "Select one or more" : "Select a category first";
     on.forEach(function (id) { if (!subs2.some(function (x) { return x.id === id; })) subs2.push({ id: id, name: nm("lead-subcategory", id) || (ui.newSub || {})[id] || "" }); }); // chosen before and inactive now, or added a moment ago
-    h += f("lead_subcategory_id", "Lead Sub-Category", 1, '<div class="sel-add"><details class="multi-drop" id="lf-subs"' + ((document.getElementById("lf-subs") || {}).open ? " open" : "") + '><summary id="lf_lead_subcategory_id" aria-label="Lead Sub-Category"><span data-first="' + first2 + '">' + esc(subs2.filter(function (x) { return on.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(", ") || first2) + '</span></summary><div class="multi-list">' +
+    h += f("lead_subcategory_id", "Lead Sub-Category", 0, '<div class="sel-add"><details class="multi-drop" id="lf-subs"' + ((document.getElementById("lf-subs") || {}).open ? " open" : "") + '><summary id="lf_lead_subcategory_id" aria-label="Lead Sub-Category"><span data-first="' + first2 + '">' + esc(subs2.filter(function (x) { return on.indexOf(x.id) >= 0; }).map(function (x) { return x.name; }).join(", ") || first2) + '</span></summary><div class="multi-list">' +
       (subs2.length > 8 ? '<input type="search" class="multi-find" placeholder="Search" aria-label="Search lead sub-category">' : "") + subs2.map(function (x) { return '<label class="multi-opt"><input type="checkbox" name="lead_subcategory_ids" value="' + esc(x.id) + '"' + (on.indexOf(x.id) >= 0 ? " checked" : "") + "> <span>" + esc(x.name) + "</span></label>"; }).join("") +
       (subs2.length ? "" : '<span class="dim">' + (v.lead_category_id ? "No sub-category yet." : "Select a category first.") + "</span>") + "</div></details>" + plus("lead_subcategory_id", "lead sub-category") + "</div>");
     h += f("lead_source_id", "Lead Source", 1, s("lead_source_id", act("lead-sources"), "Select source"));
@@ -3065,7 +3065,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   async function saveLead() {
     var v = readLeadForm(); ui.form = v;
     var errs = {};
-    [["date", "Choose the lead date."], ["entered_by", "Choose who entered the lead."], ["firm_id", "Choose a firm."], ["customer_id", "Choose a customer."], ["lead_category_id", "Choose a lead category."], ["lead_subcategory_id", "Choose at least one lead sub-category."], ["lead_source_id", "Choose a lead source."], ["owner_id", "Choose the lead owner."], ["priority", "Choose the priority."]].forEach(function (r) { if (!v[r[0]]) errs[r[0]] = r[1]; });
+    [["date", "Choose the lead date."], ["entered_by", "Choose who entered the lead."], ["firm_id", "Choose a firm."], ["customer_id", "Choose a customer."], ["lead_category_id", "Choose a lead category."], ["lead_source_id", "Choose a lead source."], ["owner_id", "Choose the lead owner."], ["priority", "Choose the priority."]].forEach(function (r) { if (!v[r[0]]) errs[r[0]] = r[1]; });
     if (v.estimate !== "" && !(Number(v.estimate) >= 0)) errs.estimate = "Enter an amount in rupees, 0 or more.";
     if (Object.keys(errs).length) { ui.err = ""; render(); showErrs(errs, "lf_"); return; }
     ui.saving = true; ui.err = ""; render();
@@ -3487,7 +3487,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (t.hasAttribute("data-g")) { grpSet(page, t.getAttribute("data-g"), t.value); render(); var gs = document.getElementById(t.id); if (gs) gs.focus(); return; }
     if (t.hasAttribute("data-assign")) { ui.sel[t.getAttribute("data-assign")] = t.value; render(); return; }
     if (t.id === "lf_lead_category_id") { ui.form = readLeadForm(); ui.form.lead_subcategory_ids = []; render(); var s = document.getElementById("lf_lead_category_id"); if (s) s.focus(); return; }
-    if (t.name === "lead_subcategory_ids") { var sm = document.getElementById("lf_lead_subcategory_id"), se = document.getElementById("lf_lead_subcategory_id-err"); if (sm) sm.removeAttribute("aria-invalid"); if (se) se.hidden = true; }
     if (t.id === "lf_date" && !ui.editId) { ui.form = readLeadForm(); render(); var d = document.getElementById("lf_date"); if (d) d.focus(); }
   });
 
