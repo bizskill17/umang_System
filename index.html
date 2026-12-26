@@ -992,6 +992,9 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .ji-copy:hover { background: #ccfbf1; } .ji-copy[disabled] { opacity: .35; cursor: not-allowed; } .ji-copy:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 @media (min-width: 720px) { .qi-totals { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @media (max-width: 719px) { .mv-table.qi-table { display: table; width: auto; } .qi-table thead { display: table-header-group; } .qi-table tbody { display: table-row-group; } .qi-table tr { display: table-row; padding: 0; } .qi-table td, .qi-table th { display: table-cell; padding: 6px; border: 1px solid var(--line-soft, var(--border)); } .qi-table td.num { display: table-cell; } }
+/* A description box: one line at first, as high as its text (owner, 26/12/2026) */
+.mv-form textarea.grow, .fu-form textarea.grow { min-height: 46px; resize: none; overflow: hidden; line-height: 1.35; overflow-wrap: anywhere; } .mv-form textarea.grow[rows="3"], .fu-form textarea.grow[rows="3"] { min-height: 84px; }
+.mv-form .qi-table textarea.grow { display: block; min-width: 160px; min-height: 38px; font-size: 13px; padding: 9px 8px; border-radius: 8px; } .mv-form .dl-table textarea.grow { min-height: 36px; font-size: 13.5px; padding: 8px; }
 .qi-table td input[type=number] { min-width: 72px; } .qi-table .qc-rate input { min-width: 88px; } .qi-table td input[type=text] { min-width: 160px; }
 .qi-table { min-width: 1320px; }
 .q-terms-field textarea { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border-radius: 10px; padding: 10px 12px; min-height: 110px; width: 100%; resize: vertical; }
@@ -3832,7 +3835,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (f.type === "custom") { h += f.html(v); return; }
       if (f.type === "head") { h += '<h3 class="mv-sub">' + U.esc(f.label) + "</h3>"; return; }
       if (f.type === "static") { h += '<div class="' + cls + '"><span class="mf-legend">' + U.esc(f.label) + '</span><div class="static-val" id="' + id + '">' + (f.value ? f.value(v) : U.esc(val)) + "</div>" + hint + "</div>"; return; }
-      if (f.type === "textarea") { h += '<div class="' + cls + '">' + lab + '<textarea id="' + id + '" name="' + f.k + '" rows="3"' + dis + ">" + U.esc(val) + "</textarea>" + hint + err + "</div>"; return; }
+      if (f.type === "textarea") { h += '<div class="' + cls + '">' + lab + '<textarea id="' + id + '" name="' + f.k + '"' + (f.grow ? ' class="grow"' : "") + ' rows="' + (f.rows || 3) + '"' + dis + ">" + U.esc(val) + "</textarea>" + hint + err + "</div>"; return; }
       if (f.type === "select" || f.type === "yesno") {
         var opts = f.type === "yesno" ? [{ id: "Yes", name: "Yes" }, { id: "No", name: "No" }] : f.opts(v);
         var o = '<option value="">' + U.esc(f.first || "Select " + f.label.toLowerCase()) + "</option>";
@@ -4892,7 +4895,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (f[0] === "uom" && U.mayAdd("uom")) h = '<div class="sel-add">' + h + '<button type="button" class="sel-plus" data-a="q-new-unit" data-id="' + i + '" title="Add new unit" aria-label="Add new unit for item ' + (i + 1) + '">+</button></div>';
       return h;
     }
-    return '<input id="' + id + '" name="' + id + '"' + lab + ' type="' + (f[2] === "num" ? "number" : "text") + '"' + (f[2] === "num" ? ' inputmode="decimal" step="any" min="0"' : ' placeholder="Enter item description"') + ' value="' + esc(val) + '" data-oninput="q-calc">';
+    if (f[0] === "description") return '<textarea class="grow" id="' + id + '" name="' + id + '"' + lab + ' rows="1" placeholder="Enter item description" data-oninput="q-calc">' + esc(val) + "</textarea>";
+    return '<input id="' + id + '" name="' + id + '"' + lab + ' type="' + (f[2] === "num" ? "number" : "text") + '"' + (f[2] === "num" ? ' inputmode="decimal" step="any" min="0"' : "") + ' value="' + esc(val) + '" data-oninput="q-calc">';
   }
   var quotePhotoURLs = new Map();
   function quotePhotoURL(file) {
@@ -5359,7 +5363,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "uom", label: "Unit", type: "select", opts: function () { return U.mact("uom").map(function (x) { return { id: x.name, name: x.name }; }); }, first: "Choose a unit", show: function (v) { return v.basis === "qty"; } },
         { k: "rate", label: v.basis === "qty" ? "Rate" : "Amount Before GST", type: "number", req: 1, min: 0, step: "any" },
         { k: "gst_pct", label: "GST %", type: "select", opts: function () { return U.mact("gst").sort(function (a, b) { return a.name - b.name; }).map(function (x) { return { id: String(x.name), name: x.name + "%" }; }); }, first: "No GST" },
-        { k: "description", label: "Description", type: "text" }, BY, { k: "reason", label: "Reason", type: "textarea", req: 1 }]; },
+        { k: "description", label: "Description", type: "textarea", grow: 1, rows: 1, wide: false }, BY, { k: "reason", label: "Reason", type: "textarea", req: 1 }]; },
       validate: function (v) { if (!(parseFloat(v.rate) > 0)) return "Enter an amount above 0."; if (v.basis === "qty" && !(parseFloat(v.qty) > 0)) return "Enter a quantity above 0."; return null; },
       save: async function (v) {
         var id = qs.length > 1 ? v.quotation_id : qs[0].id, q = U.get("quotations", id); if (!q || q.status !== "Approved") throw U.fail("This quotation is being revised. Add the charge there.");
@@ -6456,7 +6460,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var pSel = '<select name="ji_src_' + i + '"' + lab("Particular") + (stay || old ? ' disabled title="' + why + '"' : (long ? ' data-lazy="goods" data-pre="I:"' : "") + ' data-onchange="ji-pick"') + ">" + o + "</select>";
       if (!stay && !old && !ro && U.mayAdd("part-names")) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '">' + PLUS + "</button></div>";
       var fixed = function (c, k, name) { return '<input type="text" class="erp-ro' + c + '" value="' + esc(it[k]) + '" readonly tabindex="-1" title="' + whyS + '"' + lab(name) + ">"; }, dim = function (k, name) { return fix ? fixed("", k, name) : '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '"' + lab(name) + ' data-oninput="ji-calc">'; };
-      var words = function (k, key, name, hint) { return '<td class="qc-description"><textarea class="ji-loc" name="ji_' + k + "_" + i + '" rows="1" placeholder="' + hint + '"' + lab(name) + ' data-oninput="ji-grow">' + esc(it[key]) + "</textarea></td>"; };
+      var words = function (k, key, name, hint) { return '<td class="qc-description"><textarea class="ji-loc" name="ji_' + k + "_" + i + '" rows="1" placeholder="' + hint + '"' + lab(name) + '>' + esc(it[key]) + "</textarea></td>"; };
       h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id">' + pSel + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + (bl ? '<span class="dim ji-lock">On a proforma: item and size stay</span>' : v._adm && it._sent > 0 ? '<span class="dim ji-lock">Delivered ' + U.num(it._sent) + ". If you change the item or size, the challan already given to the client may not match.</span>" : "") + "</td>" +
         '<td class="qc-type"><select name="ji_type_' + i + '"' + lab("Item Type") + (lk ? " disabled" : ' data-onchange="ji-pick"') + '><option value="">Choose</option>' + ITYPES.map(function (t) { return "<option" + (it.type === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select></td>" +
         words("desc", "description", "Description", "Optional") + '<td class="qc-width">' + dim("width", "Width") + '</td><td class="qc-height">' + dim("height", "Height") + "</td>" + words("loc", "location", "Location", "Enter Location") +
@@ -6563,9 +6567,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       return hit ? "\u201c" + hit.name + "\u201d already exists, so it was selected." : "Item created.";
     } });
   });
-  function jiGrow(t) { if (!t) return; t.style.height = "auto"; t.style.height = (t.scrollHeight + 2) + "px"; }
-  U.act("ji-grow", function (t) { jiGrow(t); });
-  new MutationObserver(function () { document.querySelectorAll(".ji-table textarea.ji-loc").forEach(function (t) { if (!t._g) { t._g = 1; jiGrow(t); } }); }).observe(document.body, { childList: true, subtree: true });
+  /* Description boxes (class grow, and the boxes of a job): one line at first, as high as their text, Enter goes to the next line (owner, 26/12/2026).
+     All sizes are read first and set after that, so a design with hundreds of rows opens as fast as before. */
+  var GROW = "textarea.grow, .ji-table textarea.ji-loc";
+  function growFit(l) { l = l.filter(function (t) { return t.clientHeight > 0; }); var m = l.map(function (t) { t._g = 1; return t.scrollHeight > t.clientHeight ? t.scrollHeight + t.offsetHeight - t.clientHeight : 0; }); l.forEach(function (t, i) { if (m[i]) t.style.height = m[i] + "px"; }); }
+  function growAll(sel) { return [].slice.call(document.querySelectorAll(sel)); }
+  function growNow(t) { if (!t || !t.matches || !t.matches(GROW)) return; t.style.height = ""; growFit([t]); }
+  document.addEventListener("input", function (e) { growNow(e.target); }, true);
+  document.addEventListener("focusin", function (e) { var t = e.target; if (t.matches && t.matches(GROW) && t.scrollHeight > t.clientHeight) growNow(t); });
+  var growW = innerWidth, growT = 0;
+  window.addEventListener("resize", function () { if (innerWidth === growW) return; growW = innerWidth; clearTimeout(growT); growT = setTimeout(function () { var l = growAll(GROW); l.forEach(function (t) { t.style.height = ""; }); growFit(l); }, 120); }); // a tablet is turned: the text breaks in other places
+  new MutationObserver(function () { var l = growAll(GROW).filter(function (t) { return !t._g; }); if (l.length) growFit(l); }).observe(document.body, { childList: true, subtree: true });
   U.act("ji-calc", function () {
     var fm = document.getElementById("u-pform"), st = P.forms["projects.add-job"]; if (!fm || !st) return; jiRead(fm, st.v);
     st.v.jitems.forEach(function (it, i) { var a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, e = document.getElementById("ji_area_" + i); if (e) e.textContent = a === "" ? "—" : U.num(a); (it.parts || []).forEach(function (p, k) { var o = document.querySelector('[name="ji_pq_' + i + "_" + k + '"]'), pa = document.getElementById("ji_pa_" + i + "_" + k); if (o) o.placeholder = U.num(ptQty(Object.assign({}, p, { aqty: "" }), it.qty)); var pu = document.querySelector('[name="ji_pu_' + i + "_" + k + '"]'); if (pu) ["pw", "ph"].forEach(function (x) { var e = document.querySelector('[name="ji_' + x + "_" + i + "_" + k + '"]'); if (!e) return; e.disabled = pu.value === "Nos"; if (e.disabled) { e.value = ""; e.placeholder = ""; } }); if (pa) pa.textContent = ptArea(p, { qty: it.qty, uom: it.uom, width: it.width, height: it.height }, it.parts.length); }); });
@@ -7288,7 +7300,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     { k: "priority", label: "Priority", type: "select", req: 1, opts: PRI, first: "Choose a priority" },
     { k: "complaint_type_id", label: "Complaint Type", type: "select", req: 1, opts: function () { return U.mact("complaint-types"); }, first: "Choose a type" },
     { k: "docs", label: "Photos or Documents", type: "files", hint: "You can choose several files at once." },
-    { k: "details", label: "Complaint Details", type: "textarea", req: 1 }]; };
+    { k: "details", label: "Complaint Details", type: "textarea", grow: 1, req: 1 }]; };
   U.page("complaints.add", function () {
     if (!U.base(["complaints", U.m("complaint-types")])) return U.loading;
     return U.formPage("complaints.add", { init: function () { return { date: U.today(), priority: "Medium" }; }, title: function () { return "Add Complaint"; }, fields: C_FIELDS,

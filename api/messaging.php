@@ -77,10 +77,12 @@ function mSize(array $it): string {
     $s = $run && $w === '' ? 'Height ' . $h : ($run && $h === '' ? 'Width ' . $w : ($w !== '' && $h !== '' ? $w . ' × ' . $h : ''));
     return $s !== '' && $u !== '' ? $s . ' ' . $u : $s;
 }
+// A description may have more than one line; an item in a message stays one line.
+function mOne($s): string { return trim((string)preg_replace('/\s+/u', ' ', (string)$s)); }
 /* One item of a job in a message, in the owner's form (26/12/2026): Item (size) (P,C,F,L), then the quantity. */
 const MSG_STEP = ['Printing' => 'P', 'Cutting' => 'C', 'Fabrication' => 'F', 'Laser' => 'L'];
 function mJobItem(array $it): string {
-    $name = mName('items', $it['item_id'] ?? '') ?: (trim((string)($it['description'] ?? '')) ?: 'Item'); $size = mSize($it); $parts = array_values(array_filter((array)($it['parts'] ?? []), 'is_array'));
+    $name = mName('items', $it['item_id'] ?? '') ?: (mOne($it['description'] ?? '') ?: 'Item'); $size = mSize($it); $parts = array_values(array_filter((array)($it['parts'] ?? []), 'is_array'));
     if ($size === '' && count($parts) === 1 && ($parts[0]['unit'] ?? '') !== 'Nos') $size = mSize(['width' => $parts[0]['width'] ?? '', 'height' => $parts[0]['height'] ?? '', 'uom' => ($parts[0]['unit'] ?? '') ?: 'Inch']);
     $have = array_filter((array)($it['steps'] ?? []), 'is_string'); $steps = []; foreach (MSG_STEP as $k => $l) if (in_array($k, $have, true)) $steps[] = $l; foreach ($have as $k) if (!isset(MSG_STEP[$k])) $steps[] = $k; // any other step (Assembly, or one of the owner's own) keeps its name
     return $name . ($size !== '' ? ' (' . $size . ')' : '') . ($steps ? ' (' . implode(',', $steps) . ')' : '') . ' - Qty ' . ($it['qty'] ?? '');
@@ -246,7 +248,7 @@ function msgOnWrite(string $path, string $id, ?array $old, array $new): void {
         $d = $new; $p = document('projects', (string)($d['project_id'] ?? '')) ?? [];
         if (!$old) {
             $lines = []; $tot = 0;
-            foreach ((array)($d['items'] ?? []) as $it) { $q = (float)($it['qty'] ?? 0); if ($q <= 0) continue; $tot += $q; $jb = document('jobs', (string)($it['job_id'] ?? '')) ?? []; $desc = ''; foreach ((array)($jb['items'] ?? []) as $ji) if (($ji['lid'] ?? '') === ($it['lid'] ?? '')) $desc = trim(($ji['description'] ?? '') ?: mName('items', $ji['item_id'] ?? '')); $lines[] = ($desc ?: 'Item') . ' × ' . $q; }
+            foreach ((array)($d['items'] ?? []) as $it) { $q = (float)($it['qty'] ?? 0); if ($q <= 0) continue; $tot += $q; $jb = document('jobs', (string)($it['job_id'] ?? '')) ?? []; $desc = ''; foreach ((array)($jb['items'] ?? []) as $ji) if (($ji['lid'] ?? '') === ($it['lid'] ?? '')) $desc = mOne(($ji['description'] ?? '') ?: mName('items', $ji['item_id'] ?? '')); $lines[] = ($desc ?: 'Item') . ' × ' . $q; }
             msgQueue('delivery_created', mLines('Delivery Challan', ['Challan Date' => msgDmy($d['date'] ?? ''), 'Challan No.' => $d['no'] ?? '', 'Customer' => mName('customers', $d['customer_id'] ?? ($p['customer_id'] ?? '')), 'Project' => $p['no'] ?? '', 'Qty Delivered' => (string)$tot, 'Delivered By' => mName('users', $d['delivered_by'] ?? ''), 'Delivery Mode' => mName('delivery-modes', $d['mode'] ?? '') ?: ($d['mode_type'] ?? ''), 'Vehicle' => mName('vehicles', $d['vehicle'] ?? ''), 'Transporter' => mName('transporters', $d['transporter'] ?? ''), 'Installation' => !empty($d['installation']) ? 'Required' : '']) . ($lines ? "\n\n*Item Details:*\n" . implode("\n", array_map(fn($x, $i) => ($i + 1) . '. ' . $x, $lines, array_keys($lines))) : ''), null, "dispatches/$id");
         } elseif (!empty($d['install_cert']) && empty($o['install_cert'])) {
             msgQueue('installation_done', mLines('Installation Completed', ['Challan No.' => $d['no'] ?? '', 'Customer' => mName('customers', $d['customer_id'] ?? ($p['customer_id'] ?? '')), 'Project' => $p['no'] ?? '', 'Installation Date' => msgDmy($d['install_date'] ?? msgToday()), 'Installed By' => mName('users', $d['install_by'] ?? '')]), $p['controller'] ?? null, "dispatches/$id", msgFirstFile($d['install_cert']));

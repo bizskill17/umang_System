@@ -148,6 +148,11 @@ def main():
                 for n, mode, want in (('d1', {'mode': 'm3', 'mode_type': 'Client Pickup'}, 'Client Pickup'), ('d2', {'mode_type': 'In House', 'party': 'u1'}, 'In House')):
                     SENT.clear(); put('dispatches', n, dict({'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'delivered_by': 'u1', 'items': [{'job_id': 'j1', 'lid': 'L1', 'qty': 1}]}, **mode)); time.sleep(.3)
                     assert len(SENT) == 1 and ('*Delivery Mode:* %s\n' % want) in SENT[0]['body']['message'][0], SENT
+                # A description of two lines stays in one line of a message
+                put('jobs', 'j9', {'no': '26-27 - 9', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'item_id': 'i9', 'uom': 'Nos', 'description': 'Glow sign\nat the gate', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.4)
+                assert SENT[-1]['body']['message'][0].endswith('*Items:*\n1. Glow sign at the gate (P) - Qty 2'), SENT[-1]
+                SENT.clear(); put('dispatches', 'd9', {'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'delivered_by': 'u1', 'mode_type': 'In House', 'party': 'u1', 'items': [{'job_id': 'j9', 'lid': 'L1', 'qty': 1}]}); time.sleep(.3)
+                assert '\n1. Glow sign at the gate × 1' in SENT[0]['body']['message'][0], SENT
                 print('Messaging backend passed: account kept private, instant group and personal messages, switched-off events, retries and failure log, resend, daily summary once per day, test sends, write protection.')
             finally:
                 proc.terminate(); proc.wait(5); fake.shutdown()

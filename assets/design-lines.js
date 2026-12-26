@@ -56,7 +56,7 @@ function rowHtml(v,r,i,no){
  var miss=v._chk&&!blank(r)?missing(r):[],bad=function(k){return miss.indexOf(k)>=0?' aria-invalid="true"':'';},w=' for design '+no;
  if(r.st)return'<tr data-i="'+i+'" class="dl-lk"><td></td><td class="dl-n">'+no+'</td><td>'+E(r.description)+'</td><td><b>'+E(rname(r))+'</b> '+tag(r)+'</td><td>'+E(r.location)+'</td><td>'+(num(r.width)?U.num(r.width):'')+'</td><td>'+(num(r.height)?U.num(r.height):'')+'</td><td>'+E(r.uom)+'</td><td>'+U.num(r.qty)+'</td><td></td></tr>';
  return'<tr data-i="'+i+'"'+(r.item_id||blank(r)?'':' class="dl-no"')+'><td><input type="checkbox" class="dl-t" data-f="_t" aria-label="Tick design '+no+'"'+(r._t?' checked':'')+'></td><td class="dl-n">'+no+'</td>'
- +'<td>'+(r.sh?'<div class="dl-d">'+E(r.description)+'</div>':'<input type="text" data-f="description" aria-label="Design Description'+w+'" value="'+E(r.description||'')+'" data-oninput="dl-ct">')+'</td>'
+ +'<td>'+(r.sh?'<div class="dl-d">'+E(r.description)+'</div>':'<textarea class="grow" rows="1" data-f="description" aria-label="Design Description'+w+'" data-oninput="dl-ct">'+E(r.description||'')+'</textarea>')+'</td>'
  +'<td>'+(PLUS?'<div class="sel-add">':'')+'<select data-f="item_id" data-lazy="design-items" data-onchange="dl-item" aria-label="Item Name'+w+'"'+bad('item_id')+'><option value="">Choose item</option>'+(r.item_id?'<option value="'+E(r.item_id)+'" selected>'+E(rname(r))+'</option>':'')+'</select>'+(PLUS?plus('r'+i,'for design '+no)+'</div>':'')+'</td>'
  +'<td><input type="text" data-f="location" aria-label="Location'+w+'" value="'+E(r.location||'')+'" data-oninput="dl-ct"></td>'
  +['width','height'].map(function(k){return'<td><input type="number" min="0" step="any" inputmode="decimal" data-f="'+k+'" aria-label="'+(k==='width'?'Width':'Height')+w+'" value="'+E(r[k]==null?'':r[k])+'" data-oninput="dl-ct"'+bad(k)+'></td>';}).join('')
@@ -139,7 +139,7 @@ function newItem(text,done){
   catch(x){busy=false;b.disabled=false;b.textContent='Save';say(U.err(x));}});}
 function choose(sel,id,name){if(!sel)return;if(![].some.call(sel.options,function(o){return o.value===id;}))sel.add(new Option(name,id));sel.value=id;sel.dispatchEvent(new Event('change',{bubbles:true}));}
 U.act('dl-new',function(id,btn){var sel=document.querySelector(id[0]==='m'?'#dl-m'+id.slice(1):'#dl-wrap tr[data-i="'+id.slice(1)+'"] [data-f="item_id"]'),tr=sel&&sel.closest('tr');if(!tr)return;var d=tr.querySelector(id[0]==='m'?'td:nth-child(2) b':'[data-f="description"],.dl-d'),sq=sel.id||'';
- newItem(txt(d&&(d.value!=null?d.value:d.textContent)),function(nid,name){choose(sq?document.getElementById(sq):document.querySelector('#dl-wrap tr[data-i="'+id.slice(1)+'"] [data-f="item_id"]'),nid,name);});});
+ newItem(txt(d&&(d.value!=null?d.value:d.textContent)).replace(/\s+/g,' '),function(nid,name){choose(sq?document.getElementById(sq):document.querySelector('#dl-wrap tr[data-i="'+id.slice(1)+'"] [data-f="item_id"]'),nid,name);});});
 
 /* ---- a list over the screen: every unknown description once ---- */
 U.act('dl-match',function(){var v=readForm(),g=v&&groups(v);if(!g||!g.length)return;
