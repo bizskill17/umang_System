@@ -71,6 +71,20 @@ function mLines(string $title, array $rows): string {
     foreach ($rows as $k => $v) { $v = trim((string)$v); if ($v === '') continue; $t .= '*' . $k . ':* ' . $v . "\n"; }
     return rtrim($t);
 }
+/* The size of a job item or part, worded as in the app (U.sizeText): "10 × 3 Foot", or "Height 12 Running Inch" when only one side is given. */
+function mSize(array $it): string {
+    $tx = fn($v) => is_scalar($v) && (float)$v > 0 ? trim((string)$v) : ''; $w = $tx($it['width'] ?? ''); $h = $tx($it['height'] ?? ''); $u = trim((string)($it['uom'] ?? '')); $run = perInch($it);
+    $s = $run && $w === '' ? 'Height ' . $h : ($run && $h === '' ? 'Width ' . $w : ($w !== '' && $h !== '' ? $w . ' × ' . $h : ''));
+    return $s !== '' && $u !== '' ? $s . ' ' . $u : $s;
+}
+/* One item of a job in a message, in the owner's form (26/12/2026): Item (size) (P,C,F,L), then the quantity. */
+const MSG_STEP = ['Printing' => 'P', 'Cutting' => 'C', 'Fabrication' => 'F', 'Laser' => 'L'];
+function mJobItem(array $it): string {
+    $name = mName('items', $it['item_id'] ?? '') ?: (trim((string)($it['description'] ?? '')) ?: 'Item'); $size = mSize($it); $parts = array_values(array_filter((array)($it['parts'] ?? []), 'is_array'));
+    if ($size === '' && count($parts) === 1 && ($parts[0]['unit'] ?? '') !== 'Nos') $size = mSize(['width' => $parts[0]['width'] ?? '', 'height' => $parts[0]['height'] ?? '', 'uom' => ($parts[0]['unit'] ?? '') ?: 'Inch']);
+    $have = array_filter((array)($it['steps'] ?? []), 'is_string'); $steps = []; foreach (MSG_STEP as $k => $l) if (in_array($k, $have, true)) $steps[] = $l; foreach ($have as $k) if (!isset(MSG_STEP[$k])) $steps[] = $k; // any other step (Assembly, or one of the owner's own) keeps its name
+    return $name . ($size !== '' ? ' (' . $size . ')' : '') . ($steps ? ' (' . implode(',', $steps) . ')' : '') . ' - Qty ' . ($it['qty'] ?? '');
+}
 function mMoney($v): string { $v = (float)$v; return $v ? '₹' . number_format($v, 0, '.', ',') : ''; }
 function mLeadRows(array $l): array {
     return ['Lead No' => $l['lead_no'] ?? '', 'Date' => msgDmy($l['date'] ?? ''), 'Customer' => mName('customers', $l['customer_id'] ?? ''),
@@ -223,7 +237,7 @@ function msgOnWrite(string $path, string $id, ?array $old, array $new): void {
         global $user;
         $j = $new; $p = document('projects', (string)($j['project_id'] ?? '')) ?? []; $steps = [];
         $lines = [];
-        foreach ((array)($j['items'] ?? []) as $i => $it) { foreach ((array)($it['steps'] ?? []) as $s) $steps[$s] = 1; $lines[] = ($i + 1) . '. ' . trim(($it['description'] ?? '') ?: mName('items', $it['item_id'] ?? '')) . ' × ' . ($it['qty'] ?? '') . (!empty($it['steps']) ? ' (' . implode(', ', (array)$it['steps']) . ')' : ''); }
+        foreach ((array)($j['items'] ?? []) as $i => $it) { foreach ((array)($it['steps'] ?? []) as $s) $steps[$s] = 1; $lines[] = ($i + 1) . '. ' . mJobItem((array)$it); }
         $text = mLines('Job Created', ['Job Date' => msgDmy($j['date'] ?? ''), 'Job No.' => $j['no'] ?? '', 'Customer' => mName('customers', $j['customer_id'] ?? ''), 'Prepared By' => mName('users', $user['id'] ?? ''), 'Project No.' => $p['no'] ?? '', 'Work' => implode(', ', array_keys($steps))]) . ($lines ? "\n\n*Items:*\n" . implode("\n", $lines) : '');
         msgQueue('job_created', $text, $p['controller'] ?? null, "jobs/$id", null, true);
         return;

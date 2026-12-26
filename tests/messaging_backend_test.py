@@ -115,7 +115,11 @@ def main():
                 assert urllib.request.urlopen(local, timeout=10).read()[:4] == b'\x89PNG'
                 try: urllib.request.urlopen(local.replace('sig=', 'sig=0'), timeout=10); raise AssertionError('tampered link worked')
                 except urllib.error.HTTPError as e: assert e.code == 404
-                SENT.clear(); put('jobs', 'j1', {'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'item_id': 'i1', 'uom': 'Nos', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.3)
+                put('masters/part-names/rows', 'i1', {'name': 'Front Sign Board', 'status': 'Active'})
+                SENT.clear(); put('jobs', 'j1', {'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'item_id': 'i1', 'uom': 'Nos', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']},
+                    {'lid': 'L2', 'item_id': 'i1', 'uom': 'Foot', 'width': '10', 'height': '3.5', 'qty': 5, 'steps': ['Printing', 'Laser', 'Fabrication', 'Cutting', 'Assembly', 'Welding']},
+                    {'lid': 'L3', 'item_id': 'i1', 'uom': 'Nos', 'qty': 1, 'steps': ['Laser', 'Cutting'], 'parts': [{'lid': 'L3.1', 'name': 'Sheet', 'per': 1, 'qty': 1, 'width': '48', 'height': '96', 'unit': 'Inch', 'steps': ['Laser', 'Cutting']}]},
+                    {'lid': 'L4', 'item_id': 'i1', 'uom': 'Running Inch', 'height': '12', 'qty': 8, 'steps': []}]}); time.sleep(.3)
                 assert not SENT, 'the messages wait for the job PDF'
                 def pdf(cl, job, data=None, expected=200):
                     if data is None: return cl.call('jobpdf', {'id': job}, expected=expected)
@@ -126,7 +130,8 @@ def main():
                 assert pdf(c, 'j1', b'%PDF-1.4\n%job\n') == {'ok': True, 'messages': 1, 'pdf': True}; time.sleep(.4)
                 to = sorted((x['body'].get('recipientIds') or [x['body'].get('receiverMobileNo')])[0] for x in SENT)
                 assert to == ['120363JOB@g.us'], 'only the group Job, whatever older settings say: %s' % to
-                assert '*Job Created*' in SENT[0]['body']['message'][0] and 'Glow sign × 2 (Printing)' in SENT[0]['body']['message'][0]
+                said = SENT[0]['body']['message'][0]; assert '*Job Created*' in said; item = 'Front Sign Board'  # the item name, not the description; (size) (P,C,F,L), any other step keeps its name
+                assert said.split('*Items:*\n')[1].split('\n') == ['1. %s (P) - Qty 2' % item, '2. %s (10 × 3.5 Foot) (P,C,F,L,Assembly,Welding) - Qty 5' % item, '3. %s (48 × 96 Inch) (C,L) - Qty 1' % item, '4. %s (Height 12 Running Inch) - Qty 8' % item], said
                 links = [x['body']['filePathUrl'][0] for x in SENT]; assert len(links) == 1 and all(l.endswith('&name=Job-Order-26-27-1.pdf') for l in links), links
                 assert urllib.request.urlopen(f'http://127.0.0.1:{port}/api/index.php?' + links[0].split('?', 1)[1], timeout=10).read().startswith(b'%PDF')
                 SENT.clear(); assert pdf(c, 'j1', b'%PDF-1.4\n%again\n')['messages'] == 0; time.sleep(.2); assert not SENT, 'never twice'
