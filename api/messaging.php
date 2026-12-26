@@ -18,8 +18,7 @@ const MSG_EVENTS = [
     'quotation_sent' => ['instant', 'Quotation Sent', false], 'quotation_status' => ['instant', 'Quotation Status Updated', false],
     'follow_up' => ['instant', 'Follow Up Done', false], 'lead_canceled' => ['instant', 'Lead Canceled', false],
     'project_created' => ['instant', 'New Project', true], 'project_canceled' => ['instant', 'Project Canceled', true], 'project_completed' => ['instant', 'Project Completed', true, 'all'],
-    'job_created' => ['instant', 'Job Created', true, 'all'], 'job_printing' => ['instant', 'Job Created – Printing', false, 'all'], 'job_laser' => ['instant', 'Job Created – Laser', false, 'all'],
-    'job_fabrication' => ['instant', 'Job Created – Fabrication', false, 'all'], 'job_cutting' => ['instant', 'Job Created – Cutting / CNC', false, 'all'],
+    'job_created' => ['instant', 'Job Created', false, 'all'],
     'delivery_created' => ['instant', 'Delivery Challan', false], 'installation_done' => ['instant', 'Installation Completed', false, 'all'],
     'invoice_created' => ['instant', 'Invoice Created', true, 'person'],
     'complaint_logged' => ['instant', 'Complaint Logged', false, 'all'], 'complaint_assigned' => ['instant', 'Complaint Assigned', true, 'all'], 'complaint_updated' => ['instant', 'Complaint Updated', false, 'all'],
@@ -40,7 +39,9 @@ function msgSettings(): array {
 }
 function msgEventCfg(array $s, string $ev): array {
     $c = $s['events'][$ev] ?? [];
-    if (str_starts_with($ev, 'job_') && empty($s['job_pdf'])) unset($c['attach']); // settings saved before the job PDF existed say "none" without anybody having chosen it
+    // The job message with its PDF goes only to the group Job (owner, 26/12/2026: "send in only job group"); settings saved before that still name other groups.
+    if ($ev === 'job_created' && (int)($s['groups_v'] ?? 0) < 2) $c = array_merge($c, ['groups' => ['job'], 'person' => false]);
+    if ($ev === 'job_created' && empty($s['job_pdf'])) unset($c['attach']); // settings saved before the job PDF existed say "none" without anybody having chosen it
     return ['on' => !array_key_exists('on', $c) || !empty($c['on']), 'groups' => array_values(array_filter((array)($c['groups'] ?? []), 'is_string')),
         'person' => array_key_exists('person', $c) ? !empty($c['person']) : MSG_EVENTS[$ev][2], 'time' => preg_match('/^\d\d:\d\d$/', (string)($c['time'] ?? '')) ? $c['time'] : '09:30',
         'days' => is_array($c['days'] ?? null) ? array_map('intval', $c['days']) : [1, 2, 3, 4, 5, 6],
@@ -225,7 +226,6 @@ function msgOnWrite(string $path, string $id, ?array $old, array $new): void {
         foreach ((array)($j['items'] ?? []) as $i => $it) { foreach ((array)($it['steps'] ?? []) as $s) $steps[$s] = 1; $lines[] = ($i + 1) . '. ' . trim(($it['description'] ?? '') ?: mName('items', $it['item_id'] ?? '')) . ' × ' . ($it['qty'] ?? '') . (!empty($it['steps']) ? ' (' . implode(', ', (array)$it['steps']) . ')' : ''); }
         $text = mLines('Job Created', ['Job Date' => msgDmy($j['date'] ?? ''), 'Job No.' => $j['no'] ?? '', 'Customer' => mName('customers', $j['customer_id'] ?? ''), 'Prepared By' => mName('users', $user['id'] ?? ''), 'Project No.' => $p['no'] ?? '', 'Work' => implode(', ', array_keys($steps))]) . ($lines ? "\n\n*Items:*\n" . implode("\n", $lines) : '');
         msgQueue('job_created', $text, $p['controller'] ?? null, "jobs/$id", null, true);
-        foreach (['Printing' => 'job_printing', 'Laser' => 'job_laser', 'Fabrication' => 'job_fabrication', 'Cutting' => 'job_cutting'] as $s => $ev) if (!empty($steps[$s])) msgQueue($ev, $text, null, "jobs/$id", null, true);
         return;
     }
     if ($path === 'dispatches') {

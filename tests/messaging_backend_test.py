@@ -36,7 +36,7 @@ def main():
                 put = lambda p, i, d, s=200: c.call('set', {'path': p, 'id': i, 'data': d}, expected=s)
                 upd = lambda p, i, d, s=200: c.call('update', {'path': p, 'id': i, 'data': d}, expected=s)
                 msg = lambda cmd, s=200, **kw: c.call('msg', dict(cmd=cmd, **kw), expected=s)
-                st = msg('status'); assert st['connected'] is False and len(st['events']) == 38
+                st = msg('status'); assert st['connected'] is False and len(st['events']) == 34
                 msg('account', 400, username='')
                 msg('account', username='umang', password='secret-pass', country_code='91')
                 assert msg('status')['connected'] is True and 'password' not in json.dumps(msg('status'))
@@ -102,7 +102,8 @@ def main():
                 import base64, urllib.request, urllib.error
                 photo = c.upload(base64.b64decode('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4o0AAAAASUVORK5CYII='), 'issue.png', 'image/png')
                 groups.append({'key': 'g3', 'name': 'Printing', 'gid': '120363PRINT@g.us', 'active': True})
-                ev.update({'complaint_assigned': {'on': True, 'groups': ['g1'], 'person': True, 'attach': 'all'}, 'job_created': {'on': True, 'groups': ['g1']}, 'job_printing': {'on': True, 'groups': ['g3']}, 'job_laser': {'on': True, 'groups': ['g3']}})
+                ev.update({'complaint_assigned': {'on': True, 'groups': ['g1'], 'person': True, 'attach': 'all'}, 'job_created': {'on': True, 'groups': ['g1'], 'person': True}, 'job_printing': {'on': True, 'groups': ['g3']}})
+                groups.append({'key': 'job', 'name': 'Job', 'gid': '120363JOB@g.us', 'active': True})
                 upd('app_settings', 'ms', {'groups': groups, 'events': ev})
                 put('projects', 'p1', {'no': '26-27/9', 'customer_id': 'c1', 'controller': 'u1', 'status': 'In Progress', 'date': '2026-11-10'})
                 put('complaints', 'cp1', {'no': 'CMP-1', 'project_id': 'p1', 'customer_id': 'c1', 'details': 'Light not working', 'docs': [{'id': photo['id'], 'name': 'issue.png', 'type': 'image/png'}], 'status': 'New'})
@@ -124,21 +125,21 @@ def main():
                     return cl.call('jobpdf', raw=raw, content_type='multipart/form-data; boundary=' + b, expected=expected)
                 assert pdf(st3, 'j1', b'%PDF-1.4\n%other\n')['messages'] == 0, 'only the person who made the job'
                 pdf(c, 'j1', b'<html>no pdf</html>', 400); time.sleep(.2); assert not SENT
-                assert pdf(c, 'j1', b'%PDF-1.4\n%job\n') == {'ok': True, 'messages': 3, 'pdf': True}; time.sleep(.4)
+                assert pdf(c, 'j1', b'%PDF-1.4\n%job\n') == {'ok': True, 'messages': 1, 'pdf': True}; time.sleep(.4)
                 to = sorted((x['body'].get('recipientIds') or [x['body'].get('receiverMobileNo')])[0] for x in SENT)
-                assert to == ['120363000000001@g.us', '120363PRINT@g.us', '9123456780'], to
+                assert to == ['120363JOB@g.us'], 'only the group Job, whatever older settings say: %s' % to
                 assert '*Job Created*' in SENT[0]['body']['message'][0] and 'Glow sign × 2 (Printing)' in SENT[0]['body']['message'][0]
-                links = [x['body']['filePathUrl'][0] for x in SENT]; assert len(links) == 3 and all(l.endswith('&name=Job-Order-26-27-1.pdf') for l in links), links
+                links = [x['body']['filePathUrl'][0] for x in SENT]; assert len(links) == 1 and all(l.endswith('&name=Job-Order-26-27-1.pdf') for l in links), links
                 assert urllib.request.urlopen(f'http://127.0.0.1:{port}/api/index.php?' + links[0].split('?', 1)[1], timeout=10).read().startswith(b'%PDF')
                 SENT.clear(); assert pdf(c, 'j1', b'%PDF-1.4\n%again\n')['messages'] == 0; time.sleep(.2); assert not SENT, 'never twice'
                 job = lambda n: put('jobs', 'j%d' % n, {'quotation_id': 'q9', 'no': '26-27 - %d' % n, 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]})
-                job(2); assert pdf(c, 'j2')['pdf'] is False; time.sleep(.4); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT), 'text only when no PDF can be made'
+                job(2); assert pdf(c, 'j2')['pdf'] is False; time.sleep(.4); assert len(SENT) == 1 and not any('filePathUrl' in x['body'] for x in SENT), 'text only when no PDF can be made'
                 # Nobody sends a PDF (page closed): after two minutes the text goes by itself
                 SENT.clear(); job(3); time.sleep(.3); assert not SENT; import sqlite3, glob; dbf = [f for f in glob.glob(str(root) + '/**/*', recursive=True) if os.path.isfile(f) and open(f, 'rb').read(15) == b'SQLite format 3']; con = sqlite3.connect(dbf[0]); con.execute("UPDATE umang_documents SET body='{\"after\":1}' WHERE collection_path='message_queue'"); con.commit(); con.close()
-                tick = root/'config/umang-whatsapp.tick'; tick.unlink(missing_ok=True); c.call('msgtick'); time.sleep(.3); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT), SENT
+                tick = root/'config/umang-whatsapp.tick'; tick.unlink(missing_ok=True); c.call('msgtick'); time.sleep(.3); assert len(SENT) == 1 and not any('filePathUrl' in x['body'] for x in SENT), SENT
                 # "No file" chosen after the change: text at once
-                for k in ('job_created', 'job_printing'): ev[k]['attach'] = 'none'
-                upd('app_settings', 'ms', {'events': ev, 'job_pdf': 1}); SENT.clear(); job(4); time.sleep(.4); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT)
+                ev['job_created'] = {'on': True, 'groups': ['job', 'g1'], 'person': True, 'attach': 'none'}
+                upd('app_settings', 'ms', {'events': ev, 'job_pdf': 1, 'groups_v': 2}); SENT.clear(); job(4); time.sleep(.4); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT)
                 print('Messaging backend passed: account kept private, instant group and personal messages, switched-off events, retries and failure log, resend, daily summary once per day, test sends, write protection.')
             finally:
                 proc.terminate(); proc.wait(5); fake.shutdown()
