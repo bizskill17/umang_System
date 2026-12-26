@@ -5355,6 +5355,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     asg: ["Assigned To", function (q) { var u = U.user(q.assigned_to); return esc(u) + (u && q.ofProject ? ' <span class="dim">(Project Owner)</span>' : ""); }],
     asgd: ["Assigned On", function (q) { return '<span class="nowrap">' + (U.dt(q.assigned_date, q.assigned_at, q.createdAt) || U.dmyt(q.assigned_at || q.createdAt)) + "</span>"; }],
     asgrem: ["Remarks", function (q) { return '<span class="cell-wrap">' + esc(asgRemarks(q)) + "</span>"; }],
+    why: ["Remarks", function (q) { var r = asgRemarks(q); return '<span class="cell-wrap">' + esc(q.ofProject || !q.lead_id ? r : "Quotation assigned from lead" + (r ? ": " + r : "")) + "</span>"; }],
     prepmin: ["Time Allowed (Min)", function (q) { return q.prepare_time_min == null ? "" : esc(q.prepare_time_min); }, "numcell"],
     now: ["Time Now", function () { return '<span class="nowrap" data-qclock="now">' + quoteNow() + "</span>"; }],
     difference: ["Difference (Min)", function (q) { var at = q.assigned_at || q.createdAt; return at ? '<span class="nowrap" data-qclock="elapsed" data-at="' + esc(at) + '">' + quoteElapsed(at) + "</span>" : ""; }, "numcell"],
@@ -5383,10 +5384,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pages(prefix, map) { Object.keys(map).forEach(function (k) { U.page(prefix + k, map[k]); }); }
   var prepActs = acts([["q-prepare", "Prepare", 1], ["q-cancel", "Cancel"]]);
   function toPrepare(q) { return q.status === "Pending Prepare Quotation"; }
+  // Leads and projects in one list: the latest day first, and within a day the latest time first.
+  function prepSort(a, b) { var t = function (q) { return Date.parse(q.assigned_at || q.createdAt || "") || 0; }; return String(b.assigned_date || "").localeCompare(String(a.assigned_date || "")) || t(b) - t(a) || (b.seq || 0) - (a.seq || 0); }
   var QP = {
     // Also a project that has no quotation yet (owner, 25/12/2026): one row, with the project owner and the time it was created.
     prepare: function () {
-      return list(toPrepare, ["lead", "proj", "cust", "asg", "asgd", "asgrem", "prepmin", "now", "difference"], function (q) { return q.ofProject ? (U.PJ.canQuote() ? '<span class="row-acts">' + U.btn("p-quote", q.id, "Add Quotation", true) + "</span>" : "") : prepActs(q); }, null, null, function () {
+      return list(toPrepare, ["lead", "proj", "cust", "asg", "asgd", "why", "prepmin", "now", "difference"], function (q) { return q.ofProject ? (U.PJ.canQuote() ? '<span class="row-acts">' + U.btn("p-quote", q.id, "Add Quotation", true) + "</span>" : "") : prepActs(q); }, null, prepSort, function () {
         return !U.PJ ? [] : U.rows("projects").filter(U.PJ.noQuote).map(function (p) { return { id: p.id, ofProject: 1, project_id: p.id, lead_id: p.lead_id, customer_id: p.customer_id, assigned_to: p.owner, assigned_date: p.date, assigned_at: p.rec_at || p.createdAt, assign_remarks: "Project created, quotation not made yet", seq: p.seq }; });
       });
     },
