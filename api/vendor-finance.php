@@ -27,8 +27,8 @@ function vfVendor(string $value): string {
     $matches=array_values(array_filter(vfRows('masters/vendors/rows'),fn($v)=>strcasecmp(trim($v['name']??''),trim($value))===0));return count($matches)===1?$matches[0]['id']:'';
 }
 const VF_AREA=['foot'=>1,'inch'=>1/144,'cm'=>1/900,'metre'=>10.7639]; // the same factors as in quotations: a side in this unit, the area in sq. ft.
-/* Running Inch (owner, 26/12/2026): such a quotation line is height x quantity x rate, and its quantity is in pieces. The same as U.perInch in index.html. */
-function perInch(array $it): bool { return ($it['kind'] ?? '') !== 'charge' && (float)($it['height'] ?? 0) > 0 && preg_match('/^r(unning|un|ng)?inch(es)?$/D', (string)preg_replace('/[^a-z]/', '', strtolower((string)($it['uom'] ?? '')))) === 1; }
+/* Running Inch (owner, 26/12/2026): such a quotation line is height or width (the higher one) x quantity x rate, and its quantity is in pieces. The same as U.perInch in index.html. */
+function perInch(array $it): bool { return ($it['kind'] ?? '') !== 'charge' && max((float)($it['height'] ?? 0), (float)($it['width'] ?? 0)) > 0 && preg_match('/^r(unning|un|ng)?inch(es)?$/D', (string)preg_replace('/[^a-z]/', '', strtolower((string)($it['uom'] ?? '')))) === 1; }
 /* Rounds a half up after leaving out the noise of floating point (13 digits). The form does exactly the same (rnd in work-orders.js), so both always show one total. */
 function vfRound(float $x): float { return round((float)sprintf('%.12e',$x),0,PHP_ROUND_HALF_UP); }
 /* Size of the thing a task is for: a part has its own size; the only part of an item, or the whole item, has the size of the item. */
