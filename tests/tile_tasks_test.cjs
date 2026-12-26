@@ -39,7 +39,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  await go('projects.in-progress');
  // ---- In Printing: one row per project with totals; a click opens each task with who has it and its own button
  await tile('In Printing');assert.deepEqual(await heads(),['Project No','Customer Name','Job Item No.','Item','Assigned To','Total','Completed','Pending','Assign Date','Target Date','Action']);
- assert.equal(await count('In Printing'),2);assert.deepEqual((await rows()).map(r=>r.t[0]),['P13','P12']);assert.equal(await foot(),'4 tasks in 2 projects');assert.deepEqual((await of('p12')).t,['P12','ABC Ltd','3 tasks 2 open','','','15','6','9','','30/01/2027','']);
+ assert.equal(await count('In Printing'),2);assert.deepEqual((await rows()).map(r=>r.t[0]),['P13','P12']);assert.equal(await foot(),'4 tasks in 2 projects');assert.deepEqual((await of('p12')).t,['P12','ABC Ltd','3 tasks 2 open','','Machine A, Vendor B, Not assigned','15','6','9','','30/01/2027','']);assert.equal((await of('p13')).t[4],'Machine A');   // who has the tasks, each name once, also on the closed row
  await shot('tt-closed');await open('p12');let r=await rows();assert.deepEqual(r.map(x=>x.t[0]||'·'),['P13','P12','·','·','·']);
  assert.deepEqual(r.slice(2).map(x=>[x.t.slice(2).join('|'),x.b.join()]),[['456(1)|Front Sign|Machine A|4|4|0|20/12/2026 10:20|30/01/2027|Completed',''],['456(1)|Front Sign|Vendor B Vendor|6|2|4|20/12/2026 10:20|05/01/2026|Update','Update>g2'],['456(2)|Back Sign|Not assigned|5|0|5||30/01/2027|Assign','Assign>456|L2|Printing']]);assert(r[2].done&&!r[3].done);
  await open('p13');assert.equal((await rows()).filter(x=>x.kid).length,4);await shot('tt-open');
