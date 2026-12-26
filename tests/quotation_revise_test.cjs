@@ -1,4 +1,4 @@
-// Editing a quotation after it was sent or approved: back to checking, old version kept, lines of older jobs protected, jobs not held up.
+// Editing a quotation after it was sent or approved: back to checking, old version kept, older jobs hold nothing back, jobs not held up.
 const moduleRoot=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=moduleRoot?require(moduleRoot+'/playwright'):require('playwright');
 const fs=require('fs'),assert=require('assert'),path=require('path');
@@ -22,9 +22,6 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  // A reason is required.
  await go('quotations.master');await page.locator('[data-a="q-revise"]').first().click();await page.waitForTimeout(200);await page.selectOption('#um_by','u1');await modalSave();assert(await page.locator('#u-modal').isVisible(),'reason required');await page.fill('#um_reason','Customer wants 12 boards');if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/edit.png'});await modalSave();
  assert((await page.locator('#u-pform h2').innerText()).includes('Revise Quotation'));
- // The line that an older job was made from (before 26/12/2026) can't go below 6 or be removed; removing the other line keeps that job linked.
- await page.fill('[name="qi_qty_1"]','4');await save();assert((await page.locator('.mv-form-err').innerText()).includes('6 already in jobs'));
- await page.fill('[name="qi_qty_1"]','12');await page.locator('[data-a="q-del-row"][data-id="1"]').click();await page.waitForTimeout(150);await save();assert((await page.locator('.mv-form-err').innerText()).includes('already in a job'));
  await go('quotations.master');await openRev('Customer wants 12 boards');
  await page.fill('[name="qi_qty_1"]','12');await page.locator('[data-a="q-del-row"][data-id="0"]').click();await page.waitForTimeout(150);await page.locator('[data-a="q-add-row"]').click();await page.waitForTimeout(150);
  await page.selectOption('[name="qi_item_id_1"]','i3');await page.fill('[name="qi_qty_1"]','2');await page.selectOption('[name="qi_uom_1"]','Nos');await page.fill('[name="qi_rate_1"]','100');await save();

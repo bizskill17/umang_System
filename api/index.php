@@ -580,6 +580,17 @@ require __DIR__ . '/design_jobs.php'; // jobs from approved designs, their rates
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';
 require __DIR__ . '/credits.php';
+// Once only: the older jobs lose their link to the quotation (see djUnlink in design_jobs.php).
+if ($user && !document('_migrations', 'old-job-link-v1')) {
+    txBegin();
+    try {
+        if (!document('_migrations', 'old-job-link-v1')) {
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','old-job-link-v1','{}')"); $done = djUnlinkOnce(dirname(__DIR__, 2) . '/config');
+            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', 'old-job-link-v1']);
+        }
+        txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang old jobs: ' . get_class($e) . ' ' . $e->getMessage()); }
+}
 function seedLostReasons(): void {
     if (query("SELECT 1 FROM umang_documents WHERE collection_path='_migrations' AND id='lost-reasons-v1'")->fetchColumn()) return;
     $have = [];
@@ -789,7 +800,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
         if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed ? !smallQuotationChange($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0)) && !projectRevision($body, $old))
             businessError(($old['made_for'] ?? '') === 'project' ? 'This quotation has changed since you opened it. Open it again to edit.' : 'An approved quotation goes back to checking when it is changed.');
-        if ($changed) { quotationInJobs($id, $body, $old); pfQuotationGuard($id, $body, $old); }
+        if ($changed) { if (quotationInJobs($id, $body, $old) !== '') { djUnlink(jobProjects($id)); if (($no = quotationInJobs($id, $body, $old)) !== '') businessError($no); } pfQuotationGuard($id, $body, $old); }
     }
     if ($path === 'proformas') pfValidate($id, $body, $old);
     if ($path === 'invoices') { if ($old) pfInvoiceGuard($body, $old); rcInvoiceGuard($body, $old); }
@@ -811,10 +822,11 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not made from approved designs.');
     // A job has nothing to do with the quotation (owner, 26/12/2026: "No link with quotation"). Only an older job keeps what it had.
-    if ($path === 'jobs') { if (!$old) unset($body['quotation_id']); djCheckTyped($body, $old); }
+    if ($path === 'jobs') { foreach (['unlinked', 'edits'] as $k) if (isset($old[$k])) $body[$k] = $old[$k]; else unset($body[$k]); if (!$old) unset($body['quotation_id']); djCheckTyped($body, $old); }
     $fromDesign = $path === 'jobs' && djCheckJob($id, $body, $old);
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'jobs' && !$fromDesign) checkDesignLines($id, $body, $old);
+    if ($path === 'jobs' && $old) { djEditGuard($id, $body, $old); if (($body['status'] ?? '') !== 'Canceled' && ($t = djEditText($body, $old))) $body['edits'] = array_slice(array_merge((array)($old['edits'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'what' => $t]]), -200); }
     if ($path === 'project_rates') djCheckRates($id, $body, $old);
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !(document('masters/part-names/rows', $id) || ($old && document('masters/items/rows', $id)))) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'projects' && !empty($body['quotation_id']) && (!$old || ($old['quotation_id'] ?? '') !== $body['quotation_id'])) {
@@ -972,22 +984,24 @@ function projectRevision(array $body, array $old): bool {
     return (int)($body['revision'] ?? 0) === (int)($old['revision'] ?? 0) + 1 && count($now) === count($had) + 1
         && (int)($kept['rev'] ?? -1) === (int)($old['revision'] ?? 0) && (float)($kept['total'] ?? 0) === (float)($old['total'] ?? 0);
 }
-// Only for jobs made before 26/12/2026 from the items of a quotation: these lines keep their item, size and unit, and can't drop below the quantity in those jobs. No later job names a quotation.
-function quotationInJobs(string $id, array $body, array $old): void {
+function jobProjects(string $qid): array { $o = []; foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs' AND body LIKE ?", ['%"' . $qid . ':%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) $o[] = (string)(json_decode($raw, true)['project_id'] ?? ''); return $o; }
+// Only for a line that an older job is still billed from, because it is on a proforma (see djUnlink): it keeps its item, size and unit, and can't drop below the quantity in that job. Returns why the change is refused, or ''.
+function quotationInJobs(string $id, array $body, array $old): string {
     $used = [];
     foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs' AND body LIKE ?", ['%"' . $id . ':%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) {
         $job = json_decode($raw, true); if (($job['status'] ?? '') === 'Canceled') continue;
         foreach ((array)($job['items'] ?? []) as $it) { $src = explode(':', (string)($it['src'] ?? ''), 2); if ($src[0] === $id && isset($src[1])) $used['k' . $src[1]] = ($used['k' . $src[1]] ?? 0) + (float)($it['qty'] ?? 0); }
     }
-    if (!$used) return;
+    if (!$used) return '';
     $lines = function (array $doc): array { $o = []; foreach (array_values((array)($doc['items'] ?? [])) as $i => $it) $o['k' . (string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; };
     $was = $lines($old); $now = $lines($body);
     foreach ($used as $key => $qty) {
         if (!isset($was[$key])) continue;
-        if (!isset($now[$key])) businessError('An item that is already in a job can\'t be removed from the quotation. Cancel or edit the job first.');
-        foreach (['item_id', 'width', 'height', 'uom'] as $f) if (trim((string)($now[$key][$f] ?? '')) !== trim((string)($was[$key][$f] ?? ''))) businessError('The item, size and unit can\'t be changed for an item that is already in a job. Cancel or edit the job first.');
-        if ((float)($now[$key]['qty'] ?? 0) < $qty - 1e-6) businessError('The quantity can\'t be less than what is already in jobs.');
+        if (!isset($now[$key])) return 'An item that is already billed for a job can\'t be removed from the quotation. Cancel its proforma first.';
+        foreach (['item_id', 'width', 'height', 'uom'] as $f) if (trim((string)($now[$key][$f] ?? '')) !== trim((string)($was[$key][$f] ?? ''))) return 'The item, size and unit can\'t be changed for an item that is already billed for a job. Cancel its proforma first.';
+        if ((float)($now[$key]['qty'] ?? 0) < $qty - 1e-6) return 'The quantity can\'t be less than what is in the billed job. Cancel its proforma first.';
     }
+    return '';
 }
 // The project number is written on its quotation together with the project: both are saved, or neither.
 function linkQuotation(string $id, array $p): void {
@@ -1103,6 +1117,7 @@ if ($action === 'delete') {
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$path, $id, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
     if ($path === 'projects') linkQuotation($id, $body);
     if ($path === 'job_assign') osAfter($body, $old);
+    if ($path === 'proformas' && $old && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') djUnlink([(string)($body['project_id'] ?? '')]);
     if ($path === 'counters') query('UPDATE umang_leases SET expires_at=0 WHERE lease_key=?', [$path . '/' . $id]);
 }
 txCommit();

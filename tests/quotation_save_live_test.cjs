@@ -61,9 +61,12 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  assert.equal(JSON.stringify((await quote(page,'ql')).items),lead0);assert.equal(JSON.stringify((await quote(page,id)).items),proj0);
  // What an older job was made from (before 26/12/2026) stays protected in a revision. A job made now takes nothing from the quotation: it holds nothing back, also when it still names a line of it.
  const job=(n,src)=>({no:'26/27 - '+n,seq:n,fy:'26-27',date:D,customer_id:'c1',project_id:'p1',status:'In Progress',items:[{lid:'L1',src,type:'Readymade',item_id:'i1',qty:5,uom:'Nos',steps:[],parts:[]}]}),D=await page.evaluate(()=>U.today());
- fresh.older(temp,'jobs',{j1:Object.assign(job(1,id+':0'),{quotation_id:id})});assert.equal(await ask(page,id,'below'),'The quantity can\'t be less than what is already in jobs.');
+ fresh.older(temp,'jobs',{j1:Object.assign(job(1,id+':0'),{quotation_id:id})});const pf=st=>({p9:{type:'Bill',no:'PI-9',project_id:'p1',customer_id:'c1',status:st,lines:[{src:id+':0',base:10}],subtotal:10,total:11.8}});
+ // On a proforma: the line stays as it is. When that is canceled the quotation can be changed, and the job gets its own item, billed from the job.
+ fresh.older(temp,'proformas',pf('Sent'));assert.equal(await ask(page,id,'below'),'The quantity can\'t be less than what is in the billed job. Cancel its proforma first.');fresh.older(temp,'proformas',pf('Canceled'));assert.equal(await ask(page,id,'below'),'saved');
+ {const j=await page.evaluate(async()=>(await U.db.collection('jobs').doc('j1').get()).data());assert(/^J:[a-f0-9]{16}$/.test(j.items[0].src));assert.deepEqual([j.items[0].qty,j.unlinked.map(u=>[u.lid,u.was,u.now])],[5,[['L1',id+':0',j.items[0].src]]]);}
  await page.evaluate(async([j2,id])=>{await U.db.collection('jobs').doc('j1').update({status:'Canceled'});await U.db.collection('jobs').doc('j2').set(Object.assign(j2,{quotation_id:id}));},[job(2,id+':0'),id]);
- {const j=await page.evaluate(async()=>(await U.db.collection('jobs').doc('j2').get()).data());assert(/^J:[a-f0-9]{16}$/.test(j.items[0].src),j.items[0].src);assert.equal('quotation_id' in j,false);}assert.equal(await ask(page,id,'below'),'saved');
+ {const j=await page.evaluate(async()=>(await U.db.collection('jobs').doc('j2').get()).data());assert(/^J:[a-f0-9]{16}$/.test(j.items[0].src),j.items[0].src);assert.equal('quotation_id' in j,false);}
 
  // Against a lead: a change goes back to checking, as before.
  await revise(E,'ql','Client wants 12');await set(E,'qi_qty_0','12');assert.equal(await save(E),'');q=await quote(E,'ql');assert.deepEqual([q.status,q.revision,q.total,q.versions.length,q.approved_once],['Pending Checking',1,1416,1,true]);

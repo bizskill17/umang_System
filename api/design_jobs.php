@@ -3,7 +3,7 @@
    A job item made from a design row carries src "D:<design>:<row>". Item, location, size and quantity come from that row, never from the form.
    Every other item is typed by hand and has nothing to do with the quotation (owner, 26/12/2026: "No link with quotation"). It carries src "J:<its own name>", given here once and kept:
    the item numbers L1, L2 are given again while no work has started, so a rate kept by number could move to another item. Both kinds are billed from the job.
-   Only a job made before that from the items of a quotation still names them, "<quotation>:<line>", and is billed from there. A free rework job has no src and is never billed.
+   A job made before that from the items of a quotation named them, "<quotation>:<line>". Those that were not billed yet became typed items (djUnlink, owner, 26/12/2026: "Both live"); one that is on a proforma keeps the old name and is billed from there. A free rework job has no src and is never billed.
    Rates are kept for each project in project_rates: rates[src] = {rate, per: 'area' (sq. ft.), 'inch' (running inch: height or width, the higher one, x quantity x rate) or 'piece', disc, gst}. Without one, the rate of the same item in the approved quotation counts, if there is only one. */
 if (!defined('UMANG_VENDOR_FINANCE')) { http_response_code(404); exit; }
 const DJ_AREA = ['foot' => 1, 'inch' => 1 / 144, 'cm' => 1 / 900, 'metre' => 10.7639];
@@ -27,7 +27,8 @@ function djCheckTyped(array &$b, ?array $old): void {
     if (!empty($b['rework']) || ($old && !$off && ($b['items'] ?? null) == ($old['items'] ?? null))) return;
     $items = array_values((array)($b['items'] ?? [])); $now = [];
     if (!$off) foreach ($items as &$it) {
-        $s = (string)($it['src'] ?? ''); $w = $was[$s] ?? null; if (djParse($s)) { $now[$s] = $it; continue; }
+        $s = (string)($it['src'] ?? ''); if (!isset($was[$s]) && !djOwn($s) && $s !== '') foreach ((array)($old['unlinked'] ?? []) as $u) if ($u['was'] === $s && isset($was[$u['now']]) && !isset($now[$u['now']])) { $it['src'] = $s = $u['now']; break; } // a form that was open while the item got its own name
+        $w = $was[$s] ?? null; if (djParse($s)) { $now[$s] = $it; continue; }
         // An item of a quotation stays only in a job that already had it. A typed item keeps its name as long as it is the same item.
         if ($s === '' || !$w || (djTyped($s) && (isset($now[$s]) || ($w['item_id'] ?? '') !== ($it['item_id'] ?? '')))) $it['src'] = $s = 'J:' . bin2hex(random_bytes(8));
         $now[$s] = $it; if (!djTyped($s)) continue;
@@ -119,8 +120,8 @@ function djBase(array $it, array $r): float {
 }
 /* The rate of an item in the approved quotations of the project; null when it is not there or there are two different ones. A rate per running inch is only for an item in Running Inch, and such an item takes no other.
    A typed item takes a rate without a size only when it is counted in the same unit; one per Sq. Ft also for a size. */
-function djAuto(string $pid): callable {
-    $by = $unit = []; foreach (pfQuotations($pid) as $q) if (($q['status'] ?? '') === 'Approved' && ($q['mode'] ?? '') !== 'upload') foreach ((array)($q['items'] ?? []) as $it) {
+function djAuto(string $pid, bool $any = false): callable { // $any: also of a quotation that is not approved now
+    $by = $unit = []; foreach (pfQuotations($pid) as $q) if ((($q['status'] ?? '') === 'Approved' || ($any && ($q['status'] ?? '') !== 'Canceled')) && ($q['mode'] ?? '') !== 'upload') foreach ((array)($q['items'] ?? []) as $it) {
         if (($it['kind'] ?? '') === 'charge' || !((float)($it['rate'] ?? 0) > 0) || empty($it['item_id'])) continue; $run = perInch($it);
         $sized = (float)($it['width'] ?? 0) > 0 && (float)($it['height'] ?? 0) > 0 && isset(DJ_AREA[strtolower(trim((string)($it['uom'] ?? '')))]);
         $r = ['rate' => (float)$it['rate'], 'per' => $run ? 'inch' : ($sized ? 'area' : 'piece'), 'disc' => (float)($it['disc_pct'] ?? 0), 'gst' => (string)(float)($it['gst_pct'] ?? 0)]; $n = djName((string)$it['item_id']); $k = json_encode($r); $by[(int)$run][$n][$k] = $r; $unit[(int)$run][$n][$k][djCounts($it)] = 1;
@@ -129,6 +130,95 @@ function djAuto(string $pid): callable {
         $n = djName((string)($it['item_id'] ?? '')); $i = (int)perInch($it); $l = $n === '' ? [] : ($by[$i][$n] ?? []); if (count($l) !== 1) return null; $k = array_key_first($l); $r = $l[$k];
         if ($r['per'] !== 'piece' || !djTyped($src)) return $r; $u = $unit[$i][$n][$k]; $c = djCounts($it); return isset($u[$c]) ? $r : (djSized($it) && isset($u['sqft']) ? ['per' => 'area'] + $r : null);
     };
+}
+/* The items of older jobs that still name a line of a quotation get their own name and are then billed from the job, like every typed item. The amount stays the same: the rate comes from the quotation by the name of the
+   item; where it would not (two rates for one name, an old amount) the rate of that line is saved for the item. Left as they are: what is on a proforma, credited, returned or waived, jobs of a canceled order, free rework,
+   and an item whose amount could not be kept. Returns the records as they were. */
+function djUnlink(array $pids): array {
+    $save = [];
+    foreach (array_unique(array_filter(array_map('strval', $pids))) as $pid) {
+        $p = document('projects', $pid); if (!$p || !empty($p['order_canceled'])) continue; $jobs = []; $busy = null;
+        foreach (query("SELECT id FROM umang_documents WHERE collection_path='jobs' AND body LIKE ? ORDER BY id", ['%"' . $pid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $jid) {
+            $j = document('jobs', (string)$jid, true); if (!$j || ($j['project_id'] ?? '') !== $pid || ($j['status'] ?? '') === 'Canceled' || !empty($j['short_close']) || !empty($j['rework'])) continue;
+            if (array_filter((array)($j['items'] ?? []), fn($x) => ($x['src'] ?? '') !== '' && !djOwn((string)$x['src']))) $jobs[(string)$jid] = $j;
+        }
+        if (!$jobs) continue; $busy = pfBilled('"' . $pid . '"') + pfCredited($pid) + pfWaived($pid); foreach (rcLike2('sales_returns', $pid) as $r) if (($r['status'] ?? '') === 'Active') foreach ((array)($r['items'] ?? []) as $x) $busy[(string)($x['src'] ?? '')] = 1;
+        $auto = djAuto($pid, true); $rates = document('project_rates', $pid, true); $new = (array)($rates['rates'] ?? []); $Q = [];
+        foreach ($jobs as $jid => $j) {
+            $b = $j; $log = array_values((array)($j['unlinked'] ?? []));
+            foreach ((array)$j['items'] as $i => $it) {
+                $src = (string)($it['src'] ?? ''); if ($src === '' || djOwn($src) || isset($busy[$src]) || empty($it['item_id']) || !((float)($it['qty'] ?? 0) > 0)) continue;
+                [$qid, $lk] = array_pad(explode(':', $src, 2), 2, ''); $Q[$qid] ??= pfLines(document('quotations', $qid) ?? []); $l = $Q[$qid][$lk] ?? null; $own = 'J:' . bin2hex(random_bytes(8));
+                if ($l && (float)($l['base'] ?? 0) > 0 && (float)($l['qty'] ?? 0) > 0) {
+                    $want = (float)$l['base'] / (float)$l['qty'] * (float)$it['qty']; $same = fn($r) => $r && djFit($r, $it) && abs(djBase($it, $r) - $want) <= PF_TOL;
+                    if (!$same($auto($it, $own))) { $pin = null;
+                        foreach (['inch', 'area', 'piece'] as $per) { $r = ['rate' => (float)($l['rate'] ?? 0), 'per' => $per, 'disc' => (float)($l['disc_pct'] ?? 0), 'gst' => (string)(float)($l['gst_pct'] ?? 0)]; if ($r['rate'] > 0 && $same($r)) { $pin = $r; break; } }
+                        if (!$pin) { error_log('Umang: an item of job ' . $jid . ' keeps its quotation'); continue; } $new[$own] = $pin;
+                    }
+                }
+                $b['items'][$i]['src'] = $own; $log[] = ['lid' => (string)($it['lid'] ?? ''), 'was' => $src, 'now' => $own];
+            }
+            if ($b != $j) { $save[] = ['path' => 'jobs', 'id' => $jid, 'body' => $j]; $b['unlinked'] = $log; vfPut('jobs', $jid, $b); }
+        }
+        if ($new != (array)($rates['rates'] ?? [])) { $save[] = ['path' => 'project_rates', 'id' => $pid, 'body' => $rates]; vfPut('project_rates', $pid, array_merge((array)$rates, ['project_id' => $pid, 'rates' => (object)$new])); }
+    }
+    return $save;
+}
+/* Once only, for all projects. The backup is written before anything is kept. */
+function djUnlinkOnce(string $dir): array {
+    $pids = []; foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs'")->fetchAll(PDO::FETCH_COLUMN) as $raw) { $j = json_decode($raw, true); foreach ((array)($j['items'] ?? []) as $x) if (($x['src'] ?? '') !== '' && !djOwn((string)$x['src'])) $pids[(string)($j['project_id'] ?? '')] = 1; }
+    $save = djUnlink(array_map('strval', array_keys($pids))); if (!$save) return ['at' => gmdate('c'), 'jobs' => 0];
+    $file = $dir . '/umang-old-jobs-backup-' . gmdate('Ymd-His') . '.json'; $txt = ''; foreach ($save as $r) $txt .= json_encode($r, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+    if (file_put_contents($file, $txt) !== strlen($txt) || file_get_contents($file) !== $txt) throw new RuntimeException('The backup could not be saved, so no job was changed.'); @chmod($file, 0600);
+    return ['at' => gmdate('c'), 'backup' => basename($file), 'jobs' => count(array_filter($save, fn($r) => $r['path'] === 'jobs'))];
+}
+
+/* Who may change what in a job on which work has started (owner, 26/12/2026: "Admin can change anything of that job according to next step"). The form shows the same; here it is made sure.
+   Started: the quantity not below what is given or done, what has work stays. An Admin may also change the item, the size after delivery, and add steps. After Assembly or Quality Check parts and steps stay. */
+function djEditGuard(string $id, array $b, array $old): void {
+    if (($old['status'] ?? '') === 'Canceled') { if (($b['status'] ?? '') === 'Canceled' && ($b['items'] ?? null) != ($old['items'] ?? null)) businessError('A canceled job can\'t be changed.'); return; }
+    if (($b['status'] ?? '') === 'Canceled' || ($b['items'] ?? null) == ($old['items'] ?? null)) return;
+    $adm = canManageUsers(); if (!$adm && ($old['status'] ?? '') === 'Completed') businessError('Only an Admin can change a completed job.');
+    $use = $qc = $hold = $sent = []; $f = fn($x) => (float)($x ?? 0);
+    foreach (rcLike2('job_assign', $id) as $a) if (($a['job_id'] ?? '') === $id) $use[$a['lid'] ?? ''][$a['stage'] ?? ''] = ($use[$a['lid'] ?? ''][$a['stage'] ?? ''] ?? 0) + (!empty($a['closed']) ? $f($a['completed'] ?? 0) : $f($a['qty'] ?? 0));
+    foreach (rcLike2('qc', $id) as $r) if (($r['job_id'] ?? '') === $id) { $l = $r['lid'] ?? ''; $qc[$l] = ($qc[$l] ?? 0) + $f($r['passed'] ?? 0); $at = (string)($r['createdAt'] ?? ''); if ($at >= ($hold[$l][0] ?? '')) $hold[$l] = [$at, $f($r['hold'] ?? 0)]; }
+    foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === $id) $sent[$x['lid'] ?? ''] = ($sent[$x['lid'] ?? ''] ?? 0) + $f($x['qty'] ?? 0);
+    if (!$use && !$qc && !$sent) return;
+    $new = []; foreach ((array)($b['items'] ?? []) as $x) $new[(string)($x['lid'] ?? '')] = $x;
+    $parts = function (array $it): array { $o = []; if (!empty($it['parts'])) foreach ($it['parts'] as $p) $o[(string)$p['lid']] = $p; elseif (($it['type'] ?? '') === 'Production' || (!isset($it['type']) && !empty($it['steps']))) $o[(string)$it['lid']] = ['lid' => $it['lid'], 'per' => 1, 'qty' => $it['qty'] ?? 0, 'steps' => array_values(array_diff((array)($it['steps'] ?? []), ['Assembly']))]; return $o; };
+    $steps = function (array $p): array { $s = array_values((array)($p['steps'] ?? [])); sort($s); return $s; }; $num = fn($q) => rtrim(rtrim(number_format($q, 3, '.', ''), '0'), '.');
+    foreach ((array)($old['items'] ?? []) as $w) {
+        $l = (string)($w['lid'] ?? ''); $nm = (mName('items', $w['item_id'] ?? '') ?: 'An item') . ': '; $P = $parts($w); $made = max($use[$l]['Assembly'] ?? 0, ($qc[$l] ?? 0) + ($hold[$l][1] ?? 0), $sent[$l] ?? 0); $work = $made; $pu = [];
+        foreach ($P as $k => $p) { $pu[$k] = 0; foreach ($use[$k] ?? [] as $s => $q) if ($s !== 'Assembly') $pu[$k] = max($pu[$k], $q); $u = $pu[$k] / ($f($p['per'] ?? 1) ?: 1); $work = max($work, floor($f($w['qty'])) == $f($w['qty']) ? ceil($u - 1e-6) : $u); }
+        $x = $new[$l] ?? null; if ($work <= 1e-6) continue; if (!$x) businessError($nm . 'work has started on it, so it can\'t be removed.');
+        if ($f($x['qty'] ?? 0) < $work - 1e-6) businessError($nm . 'the quantity can\'t be less than the ' . $num($work) . ' already assigned or done.');
+        $typeOf = fn($i) => $i['type'] ?? (!empty($i['steps']) ? 'Production' : 'Readymade'); if ($typeOf($x) !== $typeOf($w)) businessError($nm . 'work has started on it, so its type can\'t be changed.');
+        $item = ($x['item_id'] ?? '') !== ($w['item_id'] ?? ''); $size = false; foreach (['width', 'height', 'uom'] as $k) if (trim((string)($x[$k] ?? '')) !== trim((string)($w[$k] ?? ''))) $size = true;
+        if (($w['src'] ?? '') !== '' && !djOwn((string)$w['src']) && ($item || $size)) businessError($nm . 'it is billed from the quotation, so its item, size and unit stay. Cancel that proforma first.');
+        if (!$adm && $item) businessError($nm . 'work has started on it, so only an Admin can change the item.'); if (!$adm && $size && ($sent[$l] ?? 0) > 0) businessError($nm . 'it is delivered, so only an Admin can change its size.');
+        $N = $parts($x); if ($made > 1e-6 && array_keys($N) != array_keys($P)) businessError($nm . 'Assembly or Quality Check has started, so parts can\'t be added or removed.');
+        foreach ($P as $k => $p) { $np = $N[$k] ?? null; if (!$np) { if ($pu[$k] > 1e-6) businessError($nm . 'a part with work can\'t be removed.'); continue; }
+            if ($made > 1e-6 && $steps($np) !== $steps($p)) businessError($nm . 'Assembly or Quality Check has started, so the steps can\'t be changed.'); if ($pu[$k] <= 1e-6) continue;
+            if (!$adm && $steps($np) !== $steps($p)) businessError($nm . 'work has started on this part, so only an Admin can change its steps.'); foreach ($use[$k] ?? [] as $s => $q) if ($q > 1e-6 && $s !== 'Assembly' && !in_array($s, (array)$np['steps'], true)) businessError($nm . 'work is given for ' . $s . ', so this step can\'t be taken off.');
+            if ($f($np['qty'] ?? 0) < $pu[$k] - 1e-6) businessError($nm . 'the quantity of a part can\'t be less than the ' . $num($pu[$k]) . ' already assigned.'); }
+    }
+}
+/* What was changed in a job, in words: shown in its View. Returns [] when nothing that people see has changed. */
+function djEditText(array $b, array $old): array {
+    $o = []; $nm = fn($x) => (mName('items', $x['item_id'] ?? '') ?: 'Item'); $v = fn($x) => trim((string)($x ?? '')) === '' ? 'empty' : trim((string)$x); $size = fn($x) => trim((string)($x['width'] ?? '')) === '' && trim((string)($x['height'] ?? '')) === '' ? '' : trim(($x['width'] ?? '') . ' x ' . ($x['height'] ?? ''));
+    $key = fn($x) => (string)($x['lid'] ?? ''); $was = $now = []; foreach ((array)($old['items'] ?? []) as $x) $was[$key($x)] = $x; foreach ((array)($b['items'] ?? []) as $x) $now[$key($x)] = $x;
+    // No work yet: the numbers are given again, so an item is known by its own name.
+    $byS = []; foreach ($was as $k => $x) if (!empty($x['src'])) $byS[$x['src']] = $k; $pair = []; foreach ($now as $k => $x) { $m = $byS[$x['src'] ?? ''] ?? null; if ($m !== null && !in_array($m, $pair, true)) $pair[$k] = $m; }
+    foreach ($now as $k => $x) if (!isset($pair[$k]) && isset($was[$k]) && !in_array($k, $pair, true)) $pair[$k] = $k;
+    foreach ($now as $k => $x) { $w = isset($pair[$k]) ? $was[$pair[$k]] : null; $c = []; $n = $nm($w ?? $x);
+        if (!$w) { $o[] = $n . ' added, quantity ' . (float)($x['qty'] ?? 0); continue; }
+        if (($x['item_id'] ?? '') !== ($w['item_id'] ?? '')) $c[] = 'Item ' . $n . ' to ' . $nm($x);
+        if ((float)($x['qty'] ?? 0) !== (float)($w['qty'] ?? 0)) $c[] = 'Quantity ' . (float)($w['qty'] ?? 0) . ' to ' . (float)($x['qty'] ?? 0); if ($size($x) !== $size($w)) $c[] = 'Size ' . $v($size($w)) . ' to ' . $v($size($x));
+        foreach (['uom' => 'Unit', 'type' => 'Type', 'description' => 'Description', 'location' => 'Location'] as $f => $t) if (trim((string)($x[$f] ?? '')) !== trim((string)($w[$f] ?? ''))) $c[] = $t . ' ' . $v($w[$f] ?? '') . ' to ' . $v($x[$f] ?? '');
+        $pt = fn($i) => implode('; ', array_map(fn($p) => trim((trim((string)($p['name'] ?? '')) ?: 'Part') . (trim((string)($p['width'] ?? '')) !== '' || trim((string)($p['height'] ?? '')) !== '' ? ' ' . ($p['width'] ?? '') . ' x ' . ($p['height'] ?? '') . ' ' . ($p['unit'] ?? '') : '')) . ': ' . implode(', ', (array)($p['steps'] ?? [])), (array)($i['parts'] ?? [])));
+        if (!empty($w['parts']) && $pt($x) !== $pt($w)) $c[] = 'Parts and steps ' . $v($pt($w)) . ' to ' . $v($pt($x)); if ($c) $o[] = $n . ': ' . implode(', ', $c); }
+    foreach ($was as $k => $x) if (!in_array($k, $pair, true)) $o[] = $nm($x) . ' removed'; if (($b['designer'] ?? '') !== ($old['designer'] ?? '')) $o[] = 'Designer ' . $v(mNameOf((string)($old['designer'] ?? ''))) . ' to ' . $v(mNameOf((string)($b['designer'] ?? '')));
+    return array_map(fn($t) => mb_substr($t, 0, 600), $o);
 }
 /* Quantity of each item that can be billed from its job: what is on saved delivery challans, less goods returned for credit. Installation does not hold a bill. */
 function djReady(string $pid): array {

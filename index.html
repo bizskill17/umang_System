@@ -4782,20 +4782,6 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.qKey = function (it, i) { return it && it.lk != null && it.lk !== "" ? String(it.lk) : String(i); };
   U.qLine = function (q, key) { return ((q && q.items) || []).find(function (it, i) { return U.qKey(it, i) === String(key); }); };
   U.qRevising = function (q) { return !!(q && q.approved_once && q.status !== "Approved" && q.status !== "Canceled"); };
-  // Quantity of each line in the jobs made from it before 26/12/2026, by line key; no later job names a quotation. Empty when this user can't open jobs (the server checks it too).
-  function inJobs(qid) { var o = {}; U.rows("jobs").forEach(function (j) { if (j.status === "Canceled") return; (j.items || []).forEach(function (x) { var a = String(x.src || "").split(":"); if (a[0] === qid && a.length > 1) o[a[1]] = (o[a[1]] || 0) + (Number(x.qty) || 0); }); }); return o; }
-  function jobClash(q, items, mode) {
-    var used = inJobs(q.id), keys = Object.keys(used), same = function (a, b) { return String(a == null ? "" : a).trim() === String(b == null ? "" : b).trim(); };
-    if (keys.length && mode === "upload") return "This quotation has items in jobs, so it can’t be changed to an uploaded file.";
-    for (var i = 0; i < keys.length; i++) {
-      var was = U.qLine(q, keys[i]), now = (items || []).find(function (x) { return String(x.lk) === keys[i]; }); if (!was) continue;
-      var nm = U.nm("items", was.item_id) || was.description || "An item";
-      if (!now) return nm + " is already in a job, so it can’t be removed. Cancel or edit the job first.";
-      if (!same(now.item_id, was.item_id) || !same(now.width, was.width) || !same(now.height, was.height) || !same(now.uom, was.uom)) return nm + " is already in a job, so its item, size and unit can’t be changed. Cancel or edit the job first.";
-      if ((parseFloat(now.qty) || 0) < used[keys[i]] - 1e-6) return nm + ": quantity can’t be less than the " + U.num(used[keys[i]]) + " already in jobs.";
-    }
-    return "";
-  }
   function addDays(iso, n) { var d = new Date(iso + "T00:00:00"); d.setDate(d.getDate() + n); return d.toISOString().slice(0, 10); }
   function money(n) { return "₹" + (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
   U.money = money;
@@ -5040,12 +5026,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           else if (!perInch(it) && (it.width !== "" || it.height !== "") && !(it.width !== "" && it.height !== "")) return n + ": enter both width and height, or neither.";
         }
         if (v.expiry < v.date) return "The expiry date can’t be before the quotation date.";
-        return cur ? jobClash(cur, items, v.mode) || null : null;
+        return null;
       },
       save: async function (v) {
         var was = v._id && U.get("quotations", v._id);
         if (was && was.no && REV.indexOf(was.status) !== -1 && !v._rev) return Promise.reject(U.fail ? U.fail("This quotation has changed since you opened it. Open it again to edit.") : new Error("changed"));
-        if (was && v.mode === "upload" && was.mode !== "upload") { var clash = jobClash(was, [], "upload"); if (clash) throw U.fail(clash); }
+        
         if (was && v._rev && was.firm_id && v.firm_id !== was.firm_id) throw U.fail("The firm can’t be changed on a quotation that was already sent. Make a new quotation instead.");
         if (v.mode === "upload") v.items = [];
         for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } line.photo = linePhoto(line); }
@@ -6355,12 +6341,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return '<div class="qi-wrap" id="ji-wrap"><div class="qi-head"><span class="mf-legend">' + many(v.jitems.length, "design") + ' in this job</span></div><div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table jd-table"><thead><tr><th>No.</th><th>Item Name</th><th>Design Description</th><th>Location</th><th>Size</th><th>Quantity</th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>' +
       v.jitems.map(function (it, i) { fillParts(it); var a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lk = it._lock > 0;
         return '<tr class="ji-tr" data-i="' + i + '">' + ro(i + 1, "dim") + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + ro(U.dsize(it), "nowrap") + ro("<b>" + U.num(it.qty) + "</b>", "numcell") + ro(a === "" ? "" : U.num(a), "numcell") +
-          '<td class="qc-act"><button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Leave this design out" aria-label="Leave design ' + (i + 1) + ' out of this job"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + '</button></td></tr><tr class="ji-parts-tr"><td colspan="8">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
+          '<td class="qc-act"><button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Leave this design out" aria-label="Leave design ' + (i + 1) + ' out of this job"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + '</button></td></tr><tr class="ji-parts-tr"><td colspan="8">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
   }
   // Another item in a row: what is typed stays, the parts come from the item's template when it has one. It is a new item for the bill, so it gets a new name; the saved item chosen again (_was) keeps its own, and so its rate.
   function jiPick(it, val) {
     if (val === it._sel) return it; var item = val.indexOf("I:") === 0 ? val.slice(2) : "", tp = tplOf(item), was = it._was;
-    return Object.assign({}, it, { src: was && was[1] === item ? was[0] : "", item_id: item, type: it.type || (tp ? "Production" : ""), parts: tp || it._tpl ? null : it.parts, _sel: val });
+    return Object.assign({}, it, { src: was && was[1] === item ? was[0] : "", item_id: item, type: it.type || (tp ? "Production" : ""), parts: it._lock > 0 ? it.parts : tp || it._tpl ? null : it.parts, _sel: val });
   }
   function jiSel(it) { return it.item_id ? "I:" + it.item_id : ""; }
   var PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
@@ -6370,20 +6356,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table"><thead><tr><th>Particular <span class="req">*</span></th><th>Item Type <span class="req">*</span></th><th>Description</th><th>Width</th><th>Height</th><th>Location</th><th>Quantity <span class="req">*</span></th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>';
     v.jitems.forEach(function (it, i) {
       fillParts(it);
-      var sel = jiSel(it), old = isQ(it.src), lk = it._lock > 0, fix = old || it._sent > 0, a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lab = function (t) { return ' aria-label="' + esc(t + " for job " + (i + 1)) + '"'; }, why = lk ? "Work has started on this item, so it can\u2019t be changed." : "This item came from a quotation, so it stays.", whyS = old ? "This size came from a quotation, so it stays." : "This item is delivered, so its size can\u2019t be changed.";
+      var sel = jiSel(it), old = isQ(it.src), lk = it._lock > 0, bl = onPf(v, it.src), stay = bl || (lk && !v._adm), fix = old || bl || (it._sent > 0 && !v._adm), a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lab = function (t) { return ' aria-label="' + esc(t + " for job " + (i + 1)) + '"'; }, why = bl || old ? "This item is on a proforma, so it stays. Cancel that proforma first." : "Work has started on this item, so only an Admin can change it.", whyS = bl || old ? "This item is on a proforma, so its size stays. Cancel that proforma first." : "This item is delivered, so only an Admin can change its size.";
       var o = '<option value="">Select Item</option>' + (long || old ? [U.item(it.item_id)].filter(Boolean) : it.item_id ? U.goods(it.item_id) : goods).map(function (x) { return '<option value="I:' + esc(x.id) + '"' + ("I:" + x.id === sel ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("");
-      var pSel = '<select name="ji_src_' + i + '"' + lab("Particular") + (lk || old ? ' disabled title="' + why + '"' : (long ? ' data-lazy="goods" data-pre="I:"' : "") + ' data-onchange="ji-pick"') + ">" + o + "</select>";
-      if (!lk && !old && !ro && U.mayAdd("part-names")) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '">' + PLUS + "</button></div>";
+      var pSel = '<select name="ji_src_' + i + '"' + lab("Particular") + (stay || old ? ' disabled title="' + why + '"' : (long ? ' data-lazy="goods" data-pre="I:"' : "") + ' data-onchange="ji-pick"') + ">" + o + "</select>";
+      if (!stay && !old && !ro && U.mayAdd("part-names")) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '">' + PLUS + "</button></div>";
       var fixed = function (c, k, name) { return '<input type="text" class="erp-ro' + c + '" value="' + esc(it[k]) + '" readonly tabindex="-1" title="' + whyS + '"' + lab(name) + ">"; }, dim = function (k, name) { return fix ? fixed("", k, name) : '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '"' + lab(name) + ' data-oninput="ji-calc">'; };
       var words = function (k, key, name, hint) { return '<td class="qc-description"><textarea class="ji-loc" name="ji_' + k + "_" + i + '" rows="1" placeholder="' + hint + '"' + lab(name) + ' data-oninput="ji-grow">' + esc(it[key]) + "</textarea></td>"; };
-      h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id">' + pSel + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + "</td>" +
+      h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id">' + pSel + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + (bl ? '<span class="dim ji-lock">On a proforma: item and size stay</span>' : v._adm && it._sent > 0 ? '<span class="dim ji-lock">Delivered ' + U.num(it._sent) + ". If you change the item or size, the challan already given to the client may not match.</span>" : "") + "</td>" +
         '<td class="qc-type"><select name="ji_type_' + i + '"' + lab("Item Type") + (lk ? " disabled" : ' data-onchange="ji-pick"') + '><option value="">Choose</option>' + ITYPES.map(function (t) { return "<option" + (it.type === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select></td>" +
         words("desc", "description", "Description", "Optional") + '<td class="qc-width">' + dim("width", "Width") + '</td><td class="qc-height">' + dim("height", "Height") + "</td>" + words("loc", "location", "Location", "Enter Location") +
         '<td class="qc-qty"><input type="number" name="ji_qty_' + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it.qty) + '"' + (it.max < Infinity ? ' max="' + esc(it.max) + '" title="Up to ' + esc(U.num(it.max)) + '"' : "") + lab("Quantity") + ' data-oninput="ji-calc"></td>' +
         '<td class="qc-uom">' + (fix && it.uom ? fixed(" ji-uom-ro", "uom", "Unit") : '<select name="ji_uom_' + i + '"' + lab("Unit") + ' data-onchange="ji-calc"><option value="">Select Unit</option>' + sizeUnits(it.uom).map(function (x) { return "<option" + (x === it.uom ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select>") + "</td>" +
         '<td class="qc-out"><output id="ji_area_' + i + '">' + (a === "" ? "\u2014" : U.num(a)) + "</output></td>" +
         '<td class="qc-act"><span class="ji-acts">' + (ro ? "" : '<button type="button" class="ji-copy" data-a="ji-copy" data-id="' + i + '" title="Copy row" aria-label="Copy row ' + (i + 1) + '">' + JCOPY + "</button>") + '<button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Remove job item" aria-label="Remove job item ' + (i + 1) + '"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + "</button></span></td></tr>";
-      if (it.type === "Production") h += '<tr class="ji-parts-tr"><td colspan="10">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>";
+      if (it.type === "Production") h += '<tr class="ji-parts-tr"><td colspan="10">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>";
     });
     return h + "</tbody></table></div></div>";
   }
@@ -6392,12 +6378,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var on = steps(), T = i === "t", h = '<div class="pt-wrap"><div class="pt-head"><b>Parts and steps</b>' + (o.tpl ? '<span class="qi-tag">Filled from template</span>' : "") + '<span class="qi-tools">' + (!T && !o.lock && tplOf(o.item) && !o.tpl ? '<button type="button" class="mv-btn ghost sm" data-a="pt-use" data-id="' + i + '">Use template</button>' : "") + (!T && o.item && P.cur !== "design.add-job" ? '<button type="button" class="mv-btn ghost sm" data-a="pt-save" data-id="' + i + '">Save as template</button>' : "") + (o.lock ? "" : '<button type="button" class="mv-btn ghost sm" data-a="pt-add" data-id="' + i + '">＋ Add Part</button>') + "</span></div>";
     var cols = T ? 6 : 9;
     h += '<table class="pt-table"><thead><tr><th>Part</th><th>Part Name</th>' + (T ? "" : "<th>Unit</th><th>Width</th><th>Height</th>") + (T ? '<th>Qty in 1 Piece</th>' : '<th>Qty</th><th>Area (Sq. Ft)</th>') + '<th>Details</th><th></th></tr></thead><tbody>';
-    ps.forEach(function (p, k) { var id = i + "_" + k, lk = o.lock || p._lock > 0, who = T ? "part " + (k + 1) : "job " + (i + 1) + ", part " + (k + 1), list = on.concat(Object.keys(p.steps).filter(function (s) { return p.steps[s] && on.indexOf(s) === -1; }));
+    ps.forEach(function (p, k) { var id = i + "_" + k, lk = o.lock || p._lock > 0, lkS = function (s) { return o.lock || (p._lock > 0 && (!o.adm || (p._su || {})[s])); }, who = T ? "part " + (k + 1) : "job " + (i + 1) + ", part " + (k + 1), list = on.concat(Object.keys(p.steps).filter(function (s) { return p.steps[s] && on.indexOf(s) === -1; }));
       var nos = ptUnit(p, o) === "Nos", dimIn = function (key, lab, ph) { return '<td class="pt-dim"><input type="number" name="ji_p' + key + "_" + id + '" min="0" step="any" inputmode="decimal" value="' + (nos ? "" : esc(p[key === "w" ? "width" : "height"] || "")) + '" placeholder="' + (nos ? "" : esc(ph || "")) + '"' + (nos ? " disabled" : "") + ' aria-label="' + lab + " for " + who + '" data-oninput="ji-calc"></td>'; };
       h += '<tr class="pt-main"><td class="pt-no" rowspan="2">' + (k + 1) + '</td><td class="pt-name">' + pnSelect(p, id, ps.length, who, lk) + '</td>' + (T ? "" : '<td class="pt-unit"><select name="ji_pu_' + id + '" aria-label="Size unit for ' + who + '" data-onchange="ji-calc">' + PT_UNITS.map(function (x) { return "<option" + (x === ptUnit(p, o) ? " selected" : "") + ">" + x + "</option>"; }).join("") + "</select></td>" + dimIn("w", "Width", ps.length === 1 ? o.width : "") + dimIn("h", "Height", ps.length === 1 ? o.height : "")) +
         (T ? '<td class="pt-per"><input type="number" name="ji_pp_' + id + '" min="0" step="any" inputmode="decimal" value="' + esc(p.per) + '" aria-label="Quantity in one piece for ' + who + '"' + (lk ? " disabled" : "") + '></td>' : '<td class="pt-per"><input type="number" name="ji_pq_' + id + '" min="0" step="any" inputmode="decimal" value="' + esc(p.aqty || "") + '" placeholder="' + esc(U.num(ptQty(Object.assign({}, p, { aqty: "" }), o.qty))) + '" aria-label="Quantity for ' + who + '"' + (lk ? " disabled" : "") + ' data-oninput="ji-calc"></td><td class="qc-out"><output id="ji_pa_' + id + '">' + ptArea(p, o, ps.length) + "</output></td>") +
         '<td><input type="text" name="ji_pd_' + id + '" maxlength="120" value="' + esc(p.note) + '" placeholder="Optional" aria-label="Details for ' + who + '"></td><td rowspan="2" class="pt-delcell"><button type="button" class="qi-del" data-a="pt-del" data-id="' + i + "|" + k + '" title="Remove part" aria-label="Remove ' + who + '"' + (ps.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + "</button></td></tr>" +
-        '<tr class="pt-steps-tr"><td colspan="' + (cols - 2) + '"><div class="pt-steps"><span class="pt-steps-l">Steps <span class="req">*</span></span><div class="ji-stg">' + list.map(function (s) { return '<label class="mf-check"><input type="checkbox" name="ji_st_' + SP.slug(s) + "_" + id + '"' + (p.steps[s] ? " checked" : "") + (lk ? " disabled" : "") + "> " + esc(s) + "</label>"; }).join("") + "</div></div></td></tr>"; });
+        '<tr class="pt-steps-tr"><td colspan="' + (cols - 2) + '"><div class="pt-steps"><span class="pt-steps-l">Steps <span class="req">*</span></span><div class="ji-stg">' + list.map(function (s) { return '<label class="mf-check"><input type="checkbox" name="ji_st_' + SP.slug(s) + "_" + id + '"' + (p.steps[s] ? " checked" : "") + (lkS(s) ? " disabled" : "") + "> " + esc(s) + "</label>"; }).join("") + "</div></div></td></tr>"; });
     return h + "</tbody></table>" + (ps.length > 1 ? '<p class="mf-hint">Assembly comes by itself after all ' + ps.length + " parts are ready. Quality Check opens after Assembly.</p>" : "") + (o.lock ? '<p class="mf-hint">Assembly or Quality Check has started, so parts can\u2019t be added or removed.</p>' : "") + "</div>";
   }
   // Area of one part line: its own size (or the item's size when there is one part) x qty in one piece x job qty.
@@ -6468,7 +6454,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var id = hit ? hit.id : (await U.add(U.m("part-names"), Object.assign({ name: name, status: "Active" }, m.photo ? { photo: m.photo } : {}))).id;
       for (var w = 0; w < 40 && !U.mact("part-names").some(function (x) { return x.id === id; }); w++) await new Promise(function (r) { setTimeout(r, 100); });
       var st = P.forms["projects.add-job"], it = st && st.v.jitems[+i];
-      if (it && !(it._lock > 0)) { it._sel = jiSel(it); st.v.jitems[+i] = jiPick(it, "I:" + id); }
+      if (it && (!(it._lock > 0) || st.v._adm)) { it._sel = jiSel(it); st.v.jitems[+i] = jiPick(it, "I:" + id); }
       U.paint();
       return hit ? "\u201c" + hit.name + "\u201d already exists, so it was selected." : "Item created.";
     } });
@@ -6482,11 +6468,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   U.act("ji-add", function () { U.render(); P.forms["projects.add-job"].v.jitems.push(jiBlank()); U.paint(); });
   U.act("ji-del", function (i) { U.render(); var l = P.forms["projects.add-job"].v.jitems; if (l.length > 1 && !(l[+i]._lock > 0)) l.splice(+i, 1); U.paint(); });
+  // "2 in one piece" follows the quantity of the item when that is changed; an uneven one keeps the quantity that was typed.
+  function evenPer(x) { return Math.abs(n(x) * 1000 - Math.round(n(x) * 1000)) < 1e-6; }
+  // An item that is on a proforma keeps its item, size and unit, for an Admin too.
+  function onPf(v, src) { return !!src && !!v._id && U.by("proformas", "project_id", v.project_id).some(function (p) { return p.project_id === v.project_id && p.type === "Bill" && p.status !== "Canceled" && (p.lines || []).some(function (l) { return l.src === src; }); }); }
   U.act("j-edit", function (id) {
     var j = U.get("jobs", id); if (!j) return;
-    var v = { _id: id, date: j.date, project_id: j.project_id, designer: j.designer || "", rework: j.rework || null, dlines: (j.design_lines || []).slice() }; if (byDesign(j)) { v._d = true; v._made = U.jobDesigner(j); }
+    U.watch("proformas"); U.watch("work_orders");
+    var v = { _id: id, _adm: jAdmin(), _back: P.cur === "projects.jobs-master" ? "projects.jobs-master" : "", date: j.date, project_id: j.project_id, designer: j.designer || "", rework: j.rework || null, dlines: (j.design_lines || []).slice() }; if (byDesign(j)) { v._d = true; v._made = U.jobDesigner(j); }
     v.jitems = (j.items || []).map(function (it) {
-      return { src: it.src || "", _was: isJ(it.src) ? [it.src, it.item_id] : null, item_id: it.item_id || "", description: it.description || "", width: it.width, height: it.height, uom: it.uom || "", max: isQ(it.src) ? maxOf(it.src, id) : Infinity, lid: it.lid, qty: String(it.qty), location: it.location || "", type: itType(it), part_seq: it.part_seq || 0, _lock: workDone(id, it), _made: itemMade(id, it), _sent: dispatched(id, it.lid), parts: partsOf(it).map(function (p) { return { lid: p.lid, name: p.name || "", width: p.width || "", height: p.height || "", unit: p.unit || "", aqty: p.qty != null && p.qty !== "" ? String(p.qty) : "", per: String(p.per || 1), note: p.note || "", steps: stepMap(p.steps), _lock: partUsed(id, p) }; }) };
+      return { src: it.src || "", _was: isJ(it.src) ? [it.src, it.item_id] : null, item_id: it.item_id || "", description: it.description || "", width: it.width, height: it.height, uom: it.uom || "", max: isQ(it.src) ? maxOf(it.src, id) : Infinity, lid: it.lid, qty: String(it.qty), location: it.location || "", type: itType(it), part_seq: it.part_seq || 0, _lock: workDone(id, it), _made: itemMade(id, it), _sent: dispatched(id, it.lid), parts: partsOf(it).map(function (p) { return { lid: p.lid, name: p.name || "", width: p.width || "", height: p.height || "", unit: p.unit || "", aqty: p.qty != null && p.qty !== "" && !evenPer(p.per || 1) && !(partUsed(id, p) > 0 || itemMade(id, it) > 0) ? String(p.qty) : "", per: String(p.per || 1), note: p.note || "", steps: stepMap(p.steps), _lock: partUsed(id, p), _su: (p.steps || []).reduce(function (o, s) { if (used(id, p.lid, s) > 0) o[s] = 1; return o; }, {}) }; }) };
     });
     P.forms["projects.add-job"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "projects.add-job";
   });
@@ -6546,7 +6537,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if (it._lock > 0 && n(it.qty) < it._lock - 1e-6) return nm + ": quantity can\u2019t be less than the " + U.num(it._lock) + " already assigned or done.";
           if (!it.uom && !isD(it.src)) return nm + ": select a unit.";
           if (!v._d && !v.rework && !isQ(it.src)) { if (U.runInch(it.uom)) { if (!(n(it.height) > 0)) return nm + ": enter the Height or the Width. With the unit Running Inch the higher one counts."; } else if ((n(it.width) > 0) !== (n(it.height) > 0)) return nm + ": enter both Width and Height, or none."; else if (n(it.width) > 0 && !sized(it)) return nm + ": with a Width and Height the unit is Foot, Inch, cm or Metre."; }
-          if (it.type === "Production") { fillParts(it); var pb = ptCheck(it.parts, nm); if (pb) return pb; }
+          if (it.type === "Production") { fillParts(it); var pb = ptCheck(it.parts, nm); if (pb) return pb; for (var pk = 0; pk < it.parts.length; pk++) if (it.parts[pk]._lock > 0 && ptQty(it.parts[pk], it.qty) < it.parts[pk]._lock - 1e-6) return nm + ", part " + (pk + 1) + ": quantity can\u2019t be less than the " + U.num(it.parts[pk]._lock) + " already assigned."; }
           if (isQ(it.src) && sum[it.src] > it.max + 1e-6) return nm + ": this job was made from a quotation, and only " + U.num(it.max) + " of this item are left there" + (sum[it.src] > n(it.qty) ? " (all rows together: " + U.num(sum[it.src]) + ")" : "") + ". Put the rest in a new job."; }
         return null;
       },
@@ -6562,7 +6553,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         });
         // A typed item gets its own name from the server (see djCheckTyped in api/design_jobs.php); without a server, in the offline preview, here.
         items.forEach(function (it) { it.src = it.src || (v.rework || window.UmangServer ? "" : "J:" + [].map.call(window.crypto.getRandomValues(new Uint8Array(8)), function (b) { return ("0" + b.toString(16)).slice(-2); }).join("")); }); var dl = v._d ? [] : formTicked(v), dsg = dl.length ? dl[0].d.designer || "" : v.designer || "", ids = dl.map(function (x) { return x.id; });
-        if (v._id) { var oj = U.get("jobs", v._id); await U.upd("jobs", v._id, Object.assign({ date: v.date, designer: dsg, items: items, lid_seq: nx }, !v._d && (ids.length || oj.design_lines) ? { design_lines: ids } : {})); await syncJob(v._id); return { go: "projects.jobs-in-progress", msg: "Job " + oj.no + " saved." }; }
+        if (v._id) { var oj = U.get("jobs", v._id); await U.upd("jobs", v._id, Object.assign({ date: v.date, designer: dsg, items: items, lid_seq: nx }, !v._d && (ids.length || oj.design_lines) ? { design_lines: ids } : {})); await syncJob(v._id);
+          var pj = proj(v.project_id), more = "";
+          // More to make in a finished project: the project is open again, as with a free rework job.
+          if (pj.status === "Completed" && !jobDone({ id: v._id, items: items })) { await U.upd("projects", pj.id, { status: "In Progress", reopened: (pj.reopened || []).concat([{ at: U.now(), by: U.meId() || "", reason: "Job " + oj.no + " changed", completion: pj.completion || null }]) }); more = " Project " + pj.no + " is In Progress again."; }
+          return { go: v._back || "projects.jobs-in-progress", msg: "Job " + oj.no + " saved." + more + jobOrders(oj, items) }; }
         v.date = U.today(); // a new job is always dated today
         var p = proj(v.project_id); // the job number is given by the server in the same save, so there are no duplicates and none goes missing
         var body = { date: v.date, designer: dsg, owner: p.owner || "", project_id: v.project_id, customer_id: p.customer_id, items: items, lid_seq: nx, status: "Pending" };
@@ -6577,6 +6572,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       }
     });
   });
+  // Work Orders already given to a vendor keep what was printed on them: says which ones to revise after an item was changed.
+  function jobOrders(oj, items) {
+    var ch = {}, sig = function (x) { return JSON.stringify([x.item_id, x.qty, x.width || "", x.height || "", x.uom || "", x.description || "", (x.parts || []).map(function (p) { return [p.name, p.qty, p.width || "", p.height || "", p.unit || ""]; })]); };
+    (oj.items || []).forEach(function (x) { var y = items.find(function (z) { return z.lid === x.lid; }); if (!y || sig(x) !== sig(y)) { ch[x.lid] = 1; partsOf(x).forEach(function (p) { ch[p.lid] = 1; }); } });
+    var as = {}; U.by("job_assign", "job_id", oj.id).forEach(function (a) { if (a.job_id === oj.id && ch[a.lid]) as[a.id] = 1; });
+    var nos = U.rows("work_orders").filter(function (w) { return w.status === "Issued" && (w.lines || []).some(function (l) { return l.kind === "job_assign" && as[l.id]; }); }).map(function (w) { return w.no; });
+    return nos.length ? " Work Order " + nos.join(", ") + " is already given and did not change: revise it." : "";
+  }
   function typePill(it) { var t = itType(it); return '<span class="ji-type ji-type-' + t.toLowerCase() + '">' + t + "</span>"; }
   function jobView(j) {
     var cols = usedSteps(j.items || []), h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Item No.</th><th>Item</th><th class="numcell">Qty</th>' + cols.map(function (s) { return '<th class="numcell">' + esc(s) + "</th>"; }).join("") + '<th class="numcell">QC passed</th><th class="numcell">On hold</th><th class="numcell">Delivered</th></tr></thead><tbody>';
@@ -6587,6 +6590,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }); });
     var dl = (j.design_lines || []).map(lineById).filter(Boolean); h += "</tbody></table></div>" + (j.remarks ? '<p class="mf-hint">Remarks: ' + esc(j.remarks) + "</p>" : "");
     if (dl.length) h += pTable("Approved designs", ["Item Name", "Designs Approved", "Approved On", "Designer", "Remarks", "Design No"], dl.map(function (x) { return [esc(lineItem(x)), "<b>" + U.num(x.n) + "</b>", U.dmyt(x.u.createdAt), esc(madeBy(x.k)), lineNote(x), esc(x.d.no)]; }));
+    if ((j.edits || []).length) h += pTable("Changes", ["When", "By", "What was changed"], j.edits.slice().reverse().map(function (e) { return ['<span class="nowrap">' + U.dmyt(e.at) + "</span>", esc(U.user(e.by) || "Administrator"), (e.what || []).map(esc).join("<br>")]; }));
     return h;
   }
   U.jobView = jobView; U.jobDesigner = function (j) { var ds = {}; (j.items || []).forEach(function (x) { if (isD(x.src)) { var d = U.get("designs", x.src.split(":")[1]), t = d && (d.designer ? U.user(d.designer) : U.nm("vendors", d.vendor_id)); if (t) ds[t] = 1; } }); if (Object.keys(ds).length) return Object.keys(ds).join(", "); return madeByAll((j.design_lines || []).map(lineById).filter(Boolean)) || U.user(j.designer); };
@@ -6627,7 +6631,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return U.bar(st, [], true) + U.table(c, rows, function () { return "click-row j-row"; }, U.rows("jobs").length ? "No jobs match." : "No jobs yet.") + U.count(rows.length, "job");
   }
   U.page("projects.jobs-in-progress", function () { healJobs(); return jlist(function (j) { return j.status === "Pending" || j.status === "In Progress"; }, JPLUG, function (j) { return U.btn("j-edit", j.id, "Edit") + U.btn("j-cancel", j.id, "Cancel"); }); });
-  U.page("projects.jobs-master", function () { return jlist(function () { return true; }, JPLUG); });
+  // Admin may change every job that is not canceled, also a completed one (owner, 26/12/2026). What stays depends on how far each item is: djEditGuard in api/design_jobs.php makes sure of it.
+  function jAdmin() { return !!(U.isAdmin && U.isAdmin()); }
+  U.page("projects.jobs-master", function () { return jlist(function () { return true; }, JPLUG, function (j) { return j.status !== "Canceled" && jAdmin() ? U.btn("j-edit", j.id, "Edit") : ""; }); });
   U.page("projects.completed-jobs", function () { healJobs(); return jlist(function (j) { return j.status === "Completed"; }, JPLUG); });
   U.page("projects.canceled-jobs", function () { return jlist(function (j) { return j.status === "Canceled"; }, JPLUG.concat(["reason"])); });
   U.page("projects.job-items-master", function () {
