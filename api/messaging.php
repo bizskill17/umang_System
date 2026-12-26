@@ -18,8 +18,8 @@ const MSG_EVENTS = [
     'quotation_sent' => ['instant', 'Quotation Sent', false], 'quotation_status' => ['instant', 'Quotation Status Updated', false],
     'follow_up' => ['instant', 'Follow Up Done', false], 'lead_canceled' => ['instant', 'Lead Canceled', false],
     'project_created' => ['instant', 'New Project', true], 'project_canceled' => ['instant', 'Project Canceled', true], 'project_completed' => ['instant', 'Project Completed', true, 'all'],
-    'job_created' => ['instant', 'Job Created', true], 'job_printing' => ['instant', 'Job Created – Printing', false], 'job_laser' => ['instant', 'Job Created – Laser', false],
-    'job_fabrication' => ['instant', 'Job Created – Fabrication', false], 'job_cutting' => ['instant', 'Job Created – Cutting / CNC', false],
+    'job_created' => ['instant', 'Job Created', true, 'all'], 'job_printing' => ['instant', 'Job Created – Printing', false, 'all'], 'job_laser' => ['instant', 'Job Created – Laser', false, 'all'],
+    'job_fabrication' => ['instant', 'Job Created – Fabrication', false, 'all'], 'job_cutting' => ['instant', 'Job Created – Cutting / CNC', false, 'all'],
     'delivery_created' => ['instant', 'Delivery Challan', false], 'installation_done' => ['instant', 'Installation Completed', false, 'all'],
     'invoice_created' => ['instant', 'Invoice Created', true, 'person'],
     'complaint_logged' => ['instant', 'Complaint Logged', false, 'all'], 'complaint_assigned' => ['instant', 'Complaint Assigned', true, 'all'], 'complaint_updated' => ['instant', 'Complaint Updated', false, 'all'],
@@ -40,6 +40,7 @@ function msgSettings(): array {
 }
 function msgEventCfg(array $s, string $ev): array {
     $c = $s['events'][$ev] ?? [];
+    if (str_starts_with($ev, 'job_') && empty($s['job_pdf'])) unset($c['attach']); // settings saved before the job PDF existed say "none" without anybody having chosen it
     return ['on' => !array_key_exists('on', $c) || !empty($c['on']), 'groups' => array_values(array_filter((array)($c['groups'] ?? []), 'is_string')),
         'person' => array_key_exists('person', $c) ? !empty($c['person']) : MSG_EVENTS[$ev][2], 'time' => preg_match('/^\d\d:\d\d$/', (string)($c['time'] ?? '')) ? $c['time'] : '09:30',
         'days' => is_array($c['days'] ?? null) ? array_map('intval', $c['days']) : [1, 2, 3, 4, 5, 6],
@@ -90,8 +91,8 @@ function msgFirstFile($v) { if (is_array($v) && isset($v['id'])) return $v; if (
 
 /* ---------- queue ---------- */
 $MSG_PENDING = false;
-function msgQueue(string $ev, string $text, ?string $personId = null, string $ref = '', $file = null): void {
-    global $MSG_PENDING;
+function msgQueue(string $ev, string $text, ?string $personId = null, string $ref = '', $file = null, bool $wait = false): void {
+    global $MSG_PENDING, $user;
     $s = msgSettings(); $c = msgEventCfg($s, $ev); if (!$c['on']) return;
     $groups = [];
     foreach ((array)($s['groups'] ?? []) as $g) if (in_array($g['key'] ?? '', $c['groups'], true) && !empty($g['gid']) && (!isset($g['active']) || $g['active'])) $groups[] = $g;
@@ -102,8 +103,10 @@ function msgQueue(string $ev, string $text, ?string $personId = null, string $re
     foreach ($targets as $t) {
         $id = gmdate('YmdHis') . '-' . bin2hex(random_bytes(5));
         $doc = ['event' => $ev, 'title' => MSG_EVENTS[$ev][1], 'ref' => $ref, 'to_type' => $t['type'], 'to' => $t['to'], 'to_name' => $t['name'], 'text' => $text, 'file_url' => $t['file'], 'file_name' => $t['file'] ? (string)($file['name'] ?? 'file') : '', 'status' => 'queued', 'attempts' => 0, 'created_at' => $at];
+        // The job PDF is made by the browser right after the job is saved (action=jobpdf); the message waits for it, 2 minutes at most.
+        $hold = $wait && ($t['type'] === 'group' ? $c['attach'] === 'all' : $c['attach'] !== 'none'); if ($hold) $doc += ['wait_file' => 1, 'by_id' => (string)($user['id'] ?? '')];
         query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_log', $id, json_encode($doc, JSON_UNESCAPED_UNICODE)]);
-        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, '{}']);
+        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, $hold ? json_encode(['after' => time() + 120]) : '{}']);
         $MSG_PENDING = true;
     }
 }
@@ -132,7 +135,7 @@ function msgProcess(int $limit = 25): void {
     $acc = msgAccount(); $s = msgSettings();
     if (empty($acc['username']) || empty($acc['password'])) return;
     if (msgQuiet($s)) return;
-    $ids = query("SELECT id FROM umang_documents WHERE collection_path='message_queue' ORDER BY id LIMIT " . (int)$limit)->fetchAll(PDO::FETCH_COLUMN);
+    $ids = []; foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='message_queue' ORDER BY id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $q) if ((int)(json_decode($q['body'], true)['after'] ?? 0) <= time()) { $ids[] = $q['id']; if (count($ids) >= $limit) break; }
     foreach ($ids as $id) {
         $doc = document('message_log', (string)$id);
         if (!$doc || ($doc['status'] ?? '') !== 'queued') { query("DELETE FROM umang_documents WHERE collection_path='message_queue' AND id=?", [$id]); continue; }
@@ -221,8 +224,8 @@ function msgOnWrite(string $path, string $id, ?array $old, array $new): void {
         $lines = [];
         foreach ((array)($j['items'] ?? []) as $i => $it) { foreach ((array)($it['steps'] ?? []) as $s) $steps[$s] = 1; $lines[] = ($i + 1) . '. ' . trim(($it['description'] ?? '') ?: mName('items', $it['item_id'] ?? '')) . ' × ' . ($it['qty'] ?? '') . (!empty($it['steps']) ? ' (' . implode(', ', (array)$it['steps']) . ')' : ''); }
         $text = mLines('Job Created', ['Job Date' => msgDmy($j['date'] ?? ''), 'Job No.' => $j['no'] ?? '', 'Customer' => mName('customers', $j['customer_id'] ?? ''), 'Prepared By' => mName('users', $user['id'] ?? ''), 'Project No.' => $p['no'] ?? '', 'Work' => implode(', ', array_keys($steps))]) . ($lines ? "\n\n*Items:*\n" . implode("\n", $lines) : '');
-        msgQueue('job_created', $text, $p['controller'] ?? null, "jobs/$id");
-        foreach (['Printing' => 'job_printing', 'Laser' => 'job_laser', 'Fabrication' => 'job_fabrication', 'Cutting' => 'job_cutting'] as $s => $ev) if (!empty($steps[$s])) msgQueue($ev, $text, null, "jobs/$id");
+        msgQueue('job_created', $text, $p['controller'] ?? null, "jobs/$id", null, true);
+        foreach (['Printing' => 'job_printing', 'Laser' => 'job_laser', 'Fabrication' => 'job_fabrication', 'Cutting' => 'job_cutting'] as $s => $ev) if (!empty($steps[$s])) msgQueue($ev, $text, null, "jobs/$id", null, true);
         return;
     }
     if ($path === 'dispatches') {
@@ -350,6 +353,29 @@ if ($action === 'msgtick') {
     if (is_file($f) && filemtime($f) > time() - 50) reply(['ok' => true, 'skipped' => 'recent']);
     @touch($f);
     reply(['ok' => true, 'ran' => msgTick()]);
+}
+/* The PDF of a job just made: goes with the messages of that job that are still waiting for it, and only from the person who made the job. Without a file they go as text. */
+if ($action === 'jobpdf') {
+    if (!$user) reject('Sign in first.', 401, 'unauthenticated');
+    $job = (string)($_POST['id'] ?? $input['id'] ?? ''); if (!preg_match('/^[A-Za-z0-9_-]{1,80}$/', $job)) reject('Job not found.', 404);
+    $docs = []; foreach (query("SELECT q.id,l.body FROM umang_documents q JOIN umang_documents l ON l.collection_path='message_log' AND l.id=q.id WHERE q.collection_path='message_queue'")->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $d = json_decode($r['body'], true); if (($d['ref'] ?? '') === "jobs/$job" && !empty($d['wait_file']) && ($d['status'] ?? '') === 'queued' && empty($d['file_url']) && ($d['by_id'] ?? '') === (string)$user['id']) $docs[$r['id']] = $d; }
+    $url = $name = ''; $file = $_FILES['file'] ?? null;
+    if ($docs && $file && $file['error'] === UPLOAD_ERR_OK) {
+        $size = (int)filesize($file['tmp_name']); if ($size < 1 || $size > 20 * 1024 * 1024) reject('Files can be up to 20 MB.', 413, 'too_large');
+        if ((new finfo(FILEINFO_MIME_TYPE))->file($file['tmp_name']) !== 'application/pdf') reject('This is not a PDF.', 400, 'unsupported_type');
+        if (!is_dir($privateStorage) && !mkdir($privateStorage, 0700, true)) throw new RuntimeException('storage');
+        $fid = bin2hex(random_bytes(16)); $name = 'Job-Order-' . preg_replace('/[^A-Za-z0-9]+/', '-', (string)(document('jobs', $job)['no'] ?? '')) . '.pdf';
+        if (!move_uploaded_file($file['tmp_name'], $privateStorage . '/' . $fid)) throw new RuntimeException('upload'); chmod($privateStorage . '/' . $fid, 0600);
+        try { query('INSERT INTO umang_files(id,name,mime,size,owner_id) VALUES(?,?,?,?,?)', [$fid, $name, 'application/pdf', $size, $user['id']]); } catch (Throwable $e) { unlink($privateStorage . '/' . $fid); throw $e; }
+        $url = msgFileUrl(['id' => $fid]) . '&name=' . $name; // the link ends in the file name, so WhatsApp shows it as a PDF
+    }
+    foreach ($docs as $mid => $d) {
+        if ($url !== '') { $d['file_url'] = $url; $d['file_name'] = $name; } unset($d['wait_file']);
+        query("UPDATE umang_documents SET body=? WHERE collection_path='message_log' AND id=?", [json_encode($d, JSON_UNESCAPED_UNICODE), $mid]);
+        query("UPDATE umang_documents SET body='{}' WHERE collection_path='message_queue' AND id=?", [$mid]); $MSG_PENDING = true;
+    }
+    reply(['ok' => true, 'messages' => count($docs), 'pdf' => $url !== '']);
 }
 if ($user && $action !== 'msg') msgMaybeTick();
 if ($action !== 'msg') return;

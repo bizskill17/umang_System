@@ -119,6 +119,7 @@
       else if (!pollTimer) schedule(POLL_MS);
     }
   }
+  server.jobPdf = function(id, bytes) { if (!bytes) return request('jobpdf', { id: id }); var f = new FormData(); f.append('id', id); f.append('file', new Blob([bytes], { type: 'application/pdf' }), 'job.pdf'); return request('jobpdf', f); };
   server.msg = function(payload) { return request('msg', payload); };
   server.migrate = async function(payload) { var r = await request('migrate', payload); if (payload && payload.cmd === 'import') schedule(0); return r; };
   server.ims = async function(payload) { var r = await request('ims', payload); if (payload && payload.cmd !== 'masters') schedule(0); return r; };

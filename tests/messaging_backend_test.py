@@ -117,9 +117,28 @@ def main():
                 # A job needs an approved quotation
                 put('quotations', 'q9', {'no': 'Q-9', 'status': 'Approved', 'mode': 'upload', 'project_id': 'p1', 'customer_id': 'c1', 'total': 100}); time.sleep(.3)
                 SENT.clear(); put('jobs', 'j1', {'quotation_id': 'q9', 'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.3)
+                assert not SENT, 'the messages wait for the job PDF'
+                def pdf(cl, job, data=None, expected=200):
+                    if data is None: return cl.call('jobpdf', {'id': job}, expected=expected)
+                    b = '----jobpdf'; raw = ('--%s\r\nContent-Disposition: form-data; name="id"\r\n\r\n%s\r\n--%s\r\nContent-Disposition: form-data; name="file"; filename="job.pdf"\r\nContent-Type: application/pdf\r\n\r\n' % (b, job, b)).encode() + data + ('\r\n--%s--\r\n' % b).encode()
+                    return cl.call('jobpdf', raw=raw, content_type='multipart/form-data; boundary=' + b, expected=expected)
+                assert pdf(st3, 'j1', b'%PDF-1.4\n%other\n')['messages'] == 0, 'only the person who made the job'
+                pdf(c, 'j1', b'<html>no pdf</html>', 400); time.sleep(.2); assert not SENT
+                assert pdf(c, 'j1', b'%PDF-1.4\n%job\n') == {'ok': True, 'messages': 3, 'pdf': True}; time.sleep(.4)
                 to = sorted((x['body'].get('recipientIds') or [x['body'].get('receiverMobileNo')])[0] for x in SENT)
                 assert to == ['120363000000001@g.us', '120363PRINT@g.us', '9123456780'], to
                 assert '*Job Created*' in SENT[0]['body']['message'][0] and 'Glow sign × 2 (Printing)' in SENT[0]['body']['message'][0]
+                links = [x['body']['filePathUrl'][0] for x in SENT]; assert len(links) == 3 and all(l.endswith('&name=Job-Order-26-27-1.pdf') for l in links), links
+                assert urllib.request.urlopen(f'http://127.0.0.1:{port}/api/index.php?' + links[0].split('?', 1)[1], timeout=10).read().startswith(b'%PDF')
+                SENT.clear(); assert pdf(c, 'j1', b'%PDF-1.4\n%again\n')['messages'] == 0; time.sleep(.2); assert not SENT, 'never twice'
+                job = lambda n: put('jobs', 'j%d' % n, {'quotation_id': 'q9', 'no': '26-27 - %d' % n, 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]})
+                job(2); assert pdf(c, 'j2')['pdf'] is False; time.sleep(.4); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT), 'text only when no PDF can be made'
+                # Nobody sends a PDF (page closed): after two minutes the text goes by itself
+                SENT.clear(); job(3); time.sleep(.3); assert not SENT; import sqlite3, glob; dbf = [f for f in glob.glob(str(root) + '/**/*', recursive=True) if os.path.isfile(f) and open(f, 'rb').read(15) == b'SQLite format 3']; con = sqlite3.connect(dbf[0]); con.execute("UPDATE umang_documents SET body='{\"after\":1}' WHERE collection_path='message_queue'"); con.commit(); con.close()
+                tick = root/'config/umang-whatsapp.tick'; tick.unlink(missing_ok=True); c.call('msgtick'); time.sleep(.3); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT), SENT
+                # "No file" chosen after the change: text at once
+                for k in ('job_created', 'job_printing'): ev[k]['attach'] = 'none'
+                upd('app_settings', 'ms', {'events': ev, 'job_pdf': 1}); SENT.clear(); job(4); time.sleep(.4); assert len(SENT) == 3 and not any('filePathUrl' in x['body'] for x in SENT)
                 print('Messaging backend passed: account kept private, instant group and personal messages, switched-off events, retries and failure log, resend, daily summary once per day, test sends, write protection.')
             finally:
                 proc.terminate(); proc.wait(5); fake.shutdown()

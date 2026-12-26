@@ -120,7 +120,7 @@ if ($method === 'POST') {
     if (!hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) reject('Session expired. Reload the page.', 403, 'csrf');
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? '')) reject('Cross-origin requests are not allowed.', 403);
-    if ($action !== 'upload') {
+    if ($action !== 'upload' && !($action === 'jobpdf' && $_FILES)) {
         $raw = file_get_contents('php://input');
         if (strlen($raw) > ($action === 'migrate' ? 20 : 2) * 1024 * 1024) reject('The record is too large.', 413, 'too_large');
         try { $input = json_decode($raw, true, 64, JSON_THROW_ON_ERROR); } catch (JsonException $e) { reject('Invalid JSON.'); }

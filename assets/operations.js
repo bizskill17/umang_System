@@ -249,7 +249,7 @@
     });await U.savePdf(bytes,(sheetOnly?'Project-Sheet-':'Project-')+p.no.replace(/[\/\\]/g,'-')+'.pdf');
   }
   // Job Order: the old AppSheet layout, with each job item on a grey line and its parts and steps below it.
-  async function jobPdf(id) {var j=U.get('jobs',id);if(!j)return;var p=U.get('projects',j.project_id)||{},fm=U.get(U.m('firm'),p.firm_id)||{},cu=U.get(U.m('customers'),j.customer_id||p.customer_id)||{};
+  async function jobBytes(id) {var j=U.get('jobs',id);if(!j)return null;var p=U.get('projects',j.project_id)||{},fm=U.get(U.m('firm'),p.firm_id)||{},cu=U.get(U.m('customers'),j.customer_id||p.customer_id)||{};
     var bytes=await U.makePdf(function(c){var X=c.M,TW=c.W-2*c.M,PAD=4,S=8.5,cx=function(t,f,s){return X+(TW-f.widthOfTextAtSize(t,s))/2;};
       c.need(120);c.text('JOB ORDER',cx('JOB ORDER',c.B,16),{size:16,bold:1});c.y-=18;
       if(fm.cin)c.text('CIN: '+fm.cin,X,{size:8,bold:1});if(fm.gst)c.text('GST: '+fm.gst,X+TW,{size:8,bold:1,right:1});c.y-=17;
@@ -270,8 +270,13 @@
           row([(i+1)+'.'+(ps.length+1),'Assembly','','',U.num(it.qty),'','Assembly']);}
       });
       c.need(40);c.y-=22;var sg='Signature';c.text(sg,X+TW,{size:10,bold:1,right:1});c.hline(X+TW-c.B.widthOfTextAtSize(sg,10),X+TW,c.y-2,0.7);c.y-=10;
-    });await U.savePdf(bytes,'Job-Order-'+String(j.no||'').replace(/[\/\\\s]+/g,'-')+'.pdf');}
+    });return bytes;}
+  async function jobPdf(id) {var j=U.get('jobs',id),bytes=await jobBytes(id);if(bytes)await U.savePdf(bytes,'Job-Order-'+String(j.no||'').replace(/[\/\\\s]+/g,'-')+'.pdf');}
   U.jobPdf = jobPdf;
+  // After a job is made its PDF goes with the "Job Created" WhatsApp messages (owner, 26/12/2026). It runs behind the screen; if it can't be made, the messages go as text.
+  U.jobToWhatsApp = async function(id) {var S=window.UmangServer;if(!S||!S.jobPdf)return;var bytes=null;
+    try{var need=['jobs','projects'].concat(['firm','customers','users','items','part-names'].map(U.m));need.forEach(U.watch);for(var i=0;i<100&&!(U.has.apply(U,need)&&U.get('jobs',id));i++)await new Promise(function(r){setTimeout(r,200);});bytes=await jobBytes(id);}catch(e){bytes=null;}
+    for(var k=0;k<3;k++){try{await S.jobPdf(id,bytes);return;}catch(e){if(e&&e.code!=='unavailable')bytes=null;await new Promise(function(r){setTimeout(r,2000);});}}};
 
   U.page('projects.pending-delivery',function(){
     if(!U.base(['jobs','qc','dispatches',U.m('items')]))return U.loading;
