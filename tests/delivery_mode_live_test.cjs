@@ -31,6 +31,10 @@ try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?action=session');
  await go('projects.delivered');assert.deepEqual(await col('#mod-live','Mode'),WANT);await go('projects.delivery-items');assert.deepEqual(await col('#mod-live','Mode'),WANT);await page.evaluate(()=>U.P.acts['p-view']('p1'));await wait(500);assert.deepEqual(await col('#u-modal','Mode'),WANT);await page.evaluate(()=>U.closeModal());
  assert.deepEqual(await page.evaluate(()=>U.outsourceRows().filter(r=>r.source==='Delivery').map(r=>r.vendor)),['v1']);
 
+ // ---- the screen of the master is not in the menus nor in the rights table of Users (owner, 26/12/2026: "Under master now hide view - delivery mode"); the form above still reads it
+ for(const s of['masters.m-vehicles','projects.m-vehicles']){await go(s);assert.deepEqual(await page.evaluate(()=>[...document.querySelectorAll('#side-nav a.nav-item')].filter(a=>!a.closest('li[hidden]')).map(a=>a.getAttribute('href').slice(1)).filter(t=>/m-(vehicles|delivery-modes)$/.test(t))),[s]);}
+ assert.deepEqual(await page.evaluate(()=>UmangPermKeys().filter(k=>/m-(vehicles|delivery-modes)$/.test(k))),['master:m-vehicles']);
+
  // ---- a mode made Inactive in the master goes from the form too
  await page.evaluate(()=>U.db.collection(U.m('delivery-modes')).doc('m2').update({status:'Inactive'}));await fresh(page);await form();assert.deepEqual(await offered(),['Client Pickup','Inhouse']);
  assert.deepEqual(errors,[]);console.log('Delivery mode checks passed: the modes of the master, user for In House, vendor for Outsource, nobody for Client Pickup, lists and older deliveries.');

@@ -1460,7 +1460,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["m-stores", "Stores", "Stores and godowns material is issued from, by firm.", 1],
       ["m-transporters", "Transporters/Courier", "Transporters and couriers used for dispatch.", 1],
       ["m-vehicles", "Vehicles", "Vehicles used for delivery.", 1],
-      ["m-delivery-modes", "Delivery Modes", "Ways goods are delivered.", 1]
+      ["m-delivery-modes", "Delivery Modes", "Ways goods are delivered.", 1, true]
     ]},
     invoices: { name: "Invoices", add: ["add-proforma", "Add Proforma", "Bill goods and charges of an approved quotation, or ask for an advance."], start: "pending-billing", items: [
       ["dashboard", "Invoice Dashboard", "Billing, receivables, ageing and collections at a glance."],
@@ -1503,8 +1503,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     ]}
   };
 
-  MENUS.masters = { name: "Master Data", start: "m-firm", items: [["label:Leads"]].concat(MENUS.leads.items.filter(function (it) { return it[0].indexOf("m-") === 0; }).map(function (it) { return [it[0], it[1], it[2]]; }),
-    [["label:Projects"]], MENUS.projects.items.filter(function (it) { return it[0].indexOf("m-") === 0; }).map(function (it) { return [it[0], it[1], it[2]]; }),
+  // A master with true after its depth is not in the menus nor in the rights table of Users (Delivery Modes, owner, 26/12/2026); the forms still read its entries.
+  MENUS.masters = { name: "Master Data", start: "m-firm", items: [["label:Leads"]].concat(MENUS.leads.items.filter(function (it) { return it[0].indexOf("m-") === 0; }).map(function (it) { return [it[0], it[1], it[2], 0, it[4]]; }),
+    [["label:Projects"]], MENUS.projects.items.filter(function (it) { return it[0].indexOf("m-") === 0; }).map(function (it) { return [it[0], it[1], it[2], 0, it[4]]; }),
     [["label:WhatsApp Messages"], ["message-settings", "Message Settings", "WhatsApp account, department groups, and which messages and daily summaries are sent."], ["message-log", "Message Log", "Every WhatsApp message the system sent or tried to send."], ["label:Data"], ["data-migration", "Data Migration", "Back up the masters and import master data from the old sheets."], ["speed-check", "Speed Check", "How long loading and showing screens takes on this device."]]) };
   /* Outsource item: [key, menu title, description, depth, hidden, page title]. Hidden views stay reachable from buttons and links. */
   MENUS.outsource = { name: "Outsource", start: "make-department", items: [
@@ -2020,7 +2021,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       });
       out.push({ name: m.name, slug: slug, items: items });
     });
-    if (M.masters) out.push({ name: "Master Data", slug: "masters", items: M.masters.items.filter(function (it) { return it[0].indexOf("label:") !== 0; }).map(function (it) { return [it[0].indexOf("m-") === 0 ? "master:" + it[0] : "masters." + it[0], it[1]]; }) });
+    if (M.masters) out.push({ name: "Master Data", slug: "masters", items: M.masters.items.filter(function (it) { return it[0].indexOf("label:") !== 0 && it[4] !== true; }).map(function (it) { return [it[0].indexOf("m-") === 0 ? "master:" + it[0] : "masters." + it[0], it[1]]; }) });
     return out;
   }
   window.UmangPermKeys = function () { var o = []; permGroups().forEach(function (g) { g.items.forEach(function (it) { if (!it[2]) o.push(it[0]); }); }); return o; };
