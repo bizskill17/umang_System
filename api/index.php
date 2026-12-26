@@ -884,8 +884,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/job-steps/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) if ($r['id'] !== $id && stepSlug((string)(json_decode($r['body'], true)['name'] ?? '')) === $slug) businessError('This step is already there.');
         $body['name'] = $name;
     }
-    if ($path === 'jobs') { unset($body['need_outsource']); if (!empty($old['need_outsource'])) $body['need_outsource'] = $old['need_outsource']; } // changed only by jobtasks
-    if ($path === 'job_assign') osGuard($body, $old);
+    if ($path === 'jobs') foreach (['need_outsource', 'installer'] as $k) { unset($body[$k]); if (!empty($old[$k])) $body[$k] = $old[$k]; } // changed only by jobtasks
+    if ($path === 'job_assign') { fabGuard($body, $old); osGuard($body, $old); }
     if ($path === 'jobs' && !$old) yearNumber($body, 'jobs', 'job', 'Job number');
     if ($path === 'dispatches' && !$old) yearNumber($body, 'dispatches', 'dc', 'DC No.');
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
@@ -1145,6 +1145,7 @@ if ($action === 'delete') {
     if ($path === 'counters') { txRollback(); reject('Counters cannot be deleted.'); }
     if ($path === 'proformas' || ($path === 'invoices' && (!empty($old['proforma_ids']) || !empty($old['opening']) || (float)($old['paid'] ?? 0) > 0)) || ($path === 'payments' && (float)($old['amount'] ?? 0) > 0)) businessError('This record can\'t be deleted. Cancel it instead.');
     if ($path === 'masters/job-steps/rows') businessError('A step can\'t be deleted, because old jobs use its name. Make it inactive instead.');
+    if ($path === 'job_assign' && ($old['stage'] ?? '') === 'Fabrication' && !fabMay(fabProject($old))) businessError(FAB_NO);
     // A recce is deleted only by an Admin and never while a Work Order that is not cancelled has it. Everything against it goes too, and no copy is kept.
     if ($path === 'recce' && $old) {
         if (!canManageUsers()) businessError('Only an Admin can delete a recce.');
@@ -1187,6 +1188,7 @@ if ($action === 'delete') {
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$path, $id, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
     if ($path === 'projects') linkQuotation($id, $body);
     if ($path === 'job_assign') osAfter($body, $old);
+    if ($path === 'dispatches' && !$old) instAuto($id, $body);
     if ($path === 'proformas' && $old && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') djUnlink([(string)($body['project_id'] ?? '')]);
     if ($path === 'counters') query('UPDATE umang_leases SET expires_at=0 WHERE lease_key=?', [$path . '/' . $id]);
 }

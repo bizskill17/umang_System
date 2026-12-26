@@ -311,6 +311,7 @@ const OS_NO = 'You may give this work in house only. For a vendor, tick Required
 /* A new vendor on an assignment, from any screen. */
 function osGuard(array $b, ?array $old): void {
     $v = (string)($b['vendor_id'] ?? ''); if ($v === '' || $v === (string)($old['vendor_id'] ?? '')) return;
+    if (($old['stage'] ?? $b['stage'] ?? '') === 'Fabrication' && ($old || !empty($b['from'])) && fabMay(fabProject($b))) return; // whoever may change the assignee of Fabrication may choose a vendor there
     if (!osMay((string)((document('jobs', (string)($b['job_id'] ?? '')) ?? [])['project_id'] ?? ''))) businessError(OS_NO);
 }
 function osUnit(array $j, string $lid): ?array {
@@ -324,6 +325,64 @@ function osAfter(array $a, ?array $old): void {
     $n = (float)$j['need_outsource'][$k]['qty']; if (!$old && !empty($a['vendor_id']) && empty($a['from'])) $n -= (float)($a['qty'] ?? 0);
     $n = min($n, (float)((osUnit($j, (string)$a['lid']) ?? [])['qty'] ?? 0) - (osUsed($jid)[$k] ?? 0)); if (abs($n - (float)$j['need_outsource'][$k]['qty']) < 1e-6) return;
     osSet($j, $k, $n); vfPut('jobs', $jid, $j);
+}
+/* Change Assignee – Fabrication (owner, 26/12/2026): only the Admin, the Project Owner and Project Controller of that project, and a person with the tick of that name in Users
+   (a field of its own; all screens ticked does not give it). The first assignment and the other steps are as before. The app has the same rule: U.mayFab. */
+const FAB_NO = 'Only the Admin, the Project Owner or Project Controller, or a person with the right "Change Assignee – Fabrication" can change this.';
+function fabProject(array $a): string { return (string)((document('jobs', (string)($a['job_id'] ?? '')) ?? [])['project_id'] ?? ''); }
+function fabMay(string $pid): bool { global $user; return !empty($user['owner']) || ($user['change_fabrication'] ?? null) === true || canManageUsers() || osOwn($pid); }
+/* The same for a change that comes from any other place: who has the work, and the rest of an assignment that goes to somebody else ("from"). */
+function fabGuard(array $b, ?array $old): void {
+    if (($old['stage'] ?? $b['stage'] ?? '') !== 'Fabrication') return; $k = ['machine_id', 'vendor_id', 'assignee']; $who = fn(array $x) => array_map(fn($f) => (string)($x[$f] ?? ''), $k);
+    if (($old ? $who($b) !== $who($old) : !empty($b['from'])) && !fabMay(fabProject($b))) businessError(FAB_NO);
+}
+/* The item a part belongs to: "L1.2" is a part of "L1". */
+function itemOfPart(array $j, string $lid): string { foreach ((array)($j['items'] ?? []) as $it) if ($it['lid'] === $lid || in_array($lid, array_column((array)($it['parts'] ?? []), 'lid'), true)) return (string)$it['lid']; return ''; }
+/* The form Change Assignee – Fabrication, in one save: another team or vendor for what is pending (machine_id or vendor_id), the Installation Person & PPT of the item ("u:<user>", "v:<vendor>" or "" for nobody), or both.
+   installer of the job, "<item>" => assignee or vendor_id, by, at. Only this changes it. */
+if ($action === 'jobtasks' && isset($input['change'])) {
+    $aid = (string)$input['change']; $me = (string)$user['id']; $now = gmdate('Y-m-d\TH:i:s.v\Z'); $note = mb_substr(trim((string)($input['remarks'] ?? '')), 0, 2000); $did = false;
+    txBegin(); $a = document('job_assign', $aid, true); $jid = (string)($a['job_id'] ?? ''); $j = $a ? document('jobs', $jid, true) : null;
+    if (!$j || ($a['stage'] ?? '') !== 'Fabrication' || ($j['status'] ?? '') === 'Canceled') vfFail('This work is not there any more. Refresh the page.');
+    if (!fabMay((string)($j['project_id'] ?? ''))) { txRollback(); reject(FAB_NO, 403); }
+    $m = (string)($input['machine_id'] ?? ''); $v = $m !== '' ? '' : (string)($input['vendor_id'] ?? '');
+    if (($m !== '' || $v !== '') && ($m !== (string)($a['machine_id'] ?? '') || $v !== (string)($a['vendor_id'] ?? '') || !empty($a['assignee']))) {
+        if ($m !== '' && ((document('masters/machines/rows', $m) ?? [])['job_step'] ?? '') !== 'Fabrication') vfFail('Choose In House from the list.');
+        if ($v !== '' && !document('masters/vendors/rows', $v)) vfFail('Choose a vendor from the list.');
+        $done = round((float)($a['completed'] ?? 0), 3); $left = round((float)$a['qty'] - $done, 3); if ($left <= 1e-6 || !empty($a['closed'])) vfFail('No pending quantity to reassign. Refresh the page.');
+        $name = fn(array $x) => !empty($x['machine_id']) ? mName('machines', $x['machine_id']) : (!empty($x['vendor_id']) ? mName('vendors', $x['vendor_id']) : mName('users', (string)($x['assignee'] ?? ''))); $to = ['machine_id' => $m, 'vendor_id' => $v, 'assignee' => ''];
+        $o = array_merge($a, ['updatedAt' => $now, 'upd_by' => $me, 'upd_at' => $now], $done > 0 ? ['qty' => $done, 'closed' => true] : $to + ['remarks' => trim(($a['remarks'] ?? '') . ($note !== '' ? "\nReassigned: " . $note : '')), 'reassigned' => array_merge((array)($a['reassigned'] ?? []), [['at' => $now, 'from' => $name($a), 'to' => $name($to), 'remarks' => $note]])]);
+        validateOperations('job_assign', $aid, $o, $a); vfPut('job_assign', $aid, $o); osAfter($o, $a);
+        if ($done > 0) { // what is made stays with the one who made it, the rest goes on with the other
+            $n = ['job_id' => $jid, 'lid' => $a['lid'], 'stage' => 'Fabrication', 'qty' => $left, 'date' => (new DateTimeImmutable('now', new DateTimeZone('Asia/Kolkata')))->format('Y-m-d')] + $to + ['target' => $a['target'] ?? '', 'remarks' => $note, 'completed' => 0, 'closed' => false, 'log' => [], 'from' => $aid, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $me, 'rec_at' => $now];
+            $nid = bin2hex(random_bytes(12)); validateOperations('job_assign', $nid, $n, null); vfPut('job_assign', $nid, $n); osAfter($n, null);
+        }
+        $did = true;
+    }
+    if (array_key_exists('inst', $input)) {
+        $j = document('jobs', $jid, true); $k = itemOfPart($j, (string)$a['lid']); $x = (string)$input['inst']; $was = $j['installer'][$k] ?? []; if ($k === '') vfFail('This item is not in the job any more. Refresh the page.');
+        if ($x !== (!empty($was['vendor_id']) ? 'v:' . $was['vendor_id'] : (!empty($was['assignee']) ? 'u:' . $was['assignee'] : ''))) {
+            [$t, $id2] = [substr($x, 0, 2), substr($x, 2)]; $row = $x === '' ? null : document($t === 'v:' ? 'masters/vendors/rows' : 'masters/users/rows', $id2);
+            if ($x !== '' && (!in_array($t, ['u:', 'v:'], true) || !$row || ($row['status'] ?? '') === 'Inactive')) vfFail('Choose a user or vendor from the list.');
+            if ($x === '') unset($j['installer'][$k]); else $j['installer'][$k] = ['assignee' => $t === 'u:' ? $id2 : '', 'vendor_id' => $t === 'v:' ? $id2 : '', 'by' => $me, 'at' => $now];
+            if (empty($j['installer'])) unset($j['installer']); $j['updatedAt'] = $now; vfPut('jobs', $jid, $j); $did = true;
+        }
+    }
+    if (!$did) vfFail('Choose In House, a vendor or the Installation Person & PPT.');
+    txCommit(); reply(['ok' => true]);
+}
+/* A delivery challan with Installation Required gives the installation of an item to its Installation Person & PPT by itself. Items without one wait in Assign Installation, as before.
+   The target date is that of the project, but never before the challan. */
+function instAuto(string $did, array $d): void {
+    global $user; if (empty($d['installation'])) return; $sum = []; $p = null; $now = gmdate('Y-m-d\TH:i:s.v\Z'); $date = (string)($d['date'] ?? '');
+    foreach ((array)($d['items'] ?? []) as $x) if (($x['install'] ?? true) !== false && (float)($x['qty'] ?? 0) > 0) { $k = ($x['job_id'] ?? '') . '|' . ($x['lid'] ?? ''); $sum[$k] = round(($sum[$k] ?? 0) + (float)$x['qty'], 3); }
+    foreach ($sum as $k => $q) {
+        [$jid, $lid] = explode('|', $k, 2); $w = (document('jobs', $jid) ?? [])['installer'][$lid] ?? []; $v = (string)($w['vendor_id'] ?? ''); $u = $v === '' ? (string)($w['assignee'] ?? '') : ''; if ($v === '' && $u === '') continue;
+        $row = document($v !== '' ? 'masters/vendors/rows' : 'masters/users/rows', $v !== '' ? $v : $u); if (!$row || ($row['status'] ?? '') === 'Inactive') continue; // somebody who has left: it waits in Assign Installation
+        $p ??= document('projects', (string)($d['project_id'] ?? '')) ?? [];
+        $b = ['dispatch_id' => $did, 'job_id' => $jid, 'lid' => $lid, 'project_id' => $d['project_id'] ?? '', 'customer_id' => ($d['customer_id'] ?? '') ?: ($p['customer_id'] ?? ''), 'qty' => $q, 'done' => 0, 'closed' => false, 'assignee' => $u, 'vendor_id' => $v, 'date' => $date, 'target' => max($date, (string)($p['due'] ?? '')), 'remarks' => '', 'log' => [], 'by_itself' => true, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
+        $iid = bin2hex(random_bytes(12)); checkInstallation($iid, $b, null); vfPut('installations', $iid, $b);
+    }
 }
 /* Tasks Pending Assigning: many tasks are given to one machine or one vendor in one save, or marked Required Outsource (outsource), or taken back from there (take_back). */
 if ($action === 'jobtasks') {

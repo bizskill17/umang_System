@@ -113,6 +113,7 @@ jobs:
           python3 tests/job_delete_backend_test.py
           python3 tests/design_jobs_backend_test.py
           python3 tests/job_billing_backend_test.py
+          python3 tests/fab_change_backend_test.py
           python3 tests/work_order_backend_test.py
           python3 tests/messaging_backend_test.py
           php -l api/migrate.php
@@ -150,7 +151,7 @@ jobs:
           - live_fixes add_job_form work_order_ui work_order_club perm_table installation_section
           - parts job_types project_sheet quotation_save_live quote_photo_live running_inch quote_order typed_jobs_live filter_choices job_edit_live purpose_live
           - lead_subs returns receipts list_tools requisition pending_quotation employee
-          - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview delivery_mode_live
+          - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview delivery_mode_live fab_change_live
           - quotation_revise mobile migration_ui pager spinner design_jobs design_rights search_visible connection
     steps:
       - uses: actions/checkout@v4
