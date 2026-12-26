@@ -1,7 +1,7 @@
 <?php
 /* Goods returned, credit notes and order cancellation.
    sales_returns   goods that came back on a challan: made again free of cost (Rework) or not to be paid for (Credit)
-   bill_waivers    part of a quotation line that will never be billed, because it was returned or the order was canceled
+   bill_waivers    part of an item or charge that will never be billed, because it was returned or the order was canceled
    credit_notes    reduce a tax invoice; they count only after posting in Tally, then the value is adjusted on the invoice
                    and anything more becomes the client's advance (kept as a receipt of type Credit). */
 if (!defined('UMANG_VENDOR_FINANCE')) exit;
@@ -15,13 +15,12 @@ $date = vfDate($input['date'] ?? $today); if ($date > $today) reject('The date c
 $reason = trim((string)($input['reason'] ?? '')); if (mb_strlen($reason) > 1000) reject('The reason is too long.');
 $like = function (string $path, string $id): array { return $id === '' ? [] : rcLike($path, $id); };
 $notes = fn(string $inv): array => array_filter($like('credit_notes', $inv), fn($c) => ($c['invoice_id'] ?? '') === $inv && ($c['status'] ?? '') !== 'Canceled');
-/* Amount before GST of each quotation line on one tax invoice, less what is already credited. */
+/* Amount before GST of each item or charge on one tax invoice, less what is already credited. */
 $onInvoice = function (array $i, string $except = '') use ($notes): array {
     $o = []; foreach ((array)($i['proforma_ids'] ?? []) as $pid) { $p = document('proformas', (string)$pid); foreach ((array)($p['lines'] ?? []) as $l) { $s = (string)$l['src']; $o[$s] ??= ['base' => 0, 'l' => $l]; $o[$s]['base'] += (float)$l['base']; } }
     foreach ($notes($i['id']) as $c) if ($c['id'] !== $except) foreach ((array)$c['lines'] as $l) if (isset($o[$l['src'] ?? ''])) $o[$l['src']]['base'] -= (float)$l['base']; return $o;
 };
 $projInvoices = fn(string $pid): array => array_filter($like('invoices', $pid), fn($i) => ($i['project_id'] ?? '') === $pid && ($i['status'] ?? '') === 'Active');
-$credited = function (string $pid) use ($like): array { $o = []; foreach ($like('credit_notes', $pid) as $c) if (($c['project_id'] ?? '') === $pid && $c['status'] !== 'Canceled') foreach ((array)$c['lines'] as $l) $o[$l['src'] ?? ''] = ($o[$l['src'] ?? ''] ?? 0) + (float)$l['base']; return $o; };
 /* Makes credit notes for the given amounts, latest invoice first, one note for each invoice. */
 $makeNotes = function (string $pid, array $want, string $kind, string $ref, string $why) use ($projInvoices, $onInvoice, $date, $by, $now, $user): array {
     $inv = $projInvoices($pid); uasort($inv, fn($a, $b) => strcmp((string)$b['date'], (string)$a['date'])); $made = [];
@@ -35,13 +34,15 @@ $makeNotes = function (string $pid, array $want, string $kind, string $ref, stri
     return $made;
 };
 $waive = function (string $pid, string $src, float $base, string $kind, string $ref, string $why) use ($by, $now): void { if ($base <= 0.005) return; vfPut('bill_waivers', bin2hex(random_bytes(16)), ['project_id' => $pid, 'src' => $src, 'base' => round($base, 2), 'kind' => $kind, 'ref_id' => $ref, 'reason' => $why, 'status' => 'Active', 'by' => $by, 'createdAt' => $now, 'updatedAt' => $now]); };
-/* Delivered quantity by quotation line, less goods returned for credit. */
+/* Delivered quantity by item (the src of the job item), less goods returned for credit. */
 $delivered = function (string $pid) use ($like): array {
     $o = []; $jobs = []; foreach ($like('dispatches', $pid) as $d) if (($d['project_id'] ?? '') === $pid) foreach ((array)$d['items'] as $x) { $j = $jobs[$x['job_id']] ??= document('jobs', (string)$x['job_id']) ?? []; foreach ((array)($j['items'] ?? []) as $it) if ($it['lid'] === $x['lid'] && !empty($it['src'])) $o[$it['src']] = ($o[$it['src']] ?? 0) + (float)$x['qty']; }
     foreach ($like('sales_returns', $pid) as $r) if (($r['project_id'] ?? '') === $pid && $r['status'] === 'Active' && $r['outcome'] === 'Credit') foreach ($r['items'] as $x) if (!empty($x['src'])) $o[$x['src']] = ($o[$x['src']] ?? 0) - (float)$x['qty']; return $o;
 };
 $projLines = function (string $pid): array { $o = []; foreach (pfQuotations($pid) as $qid => $q) { if (($q['status'] ?? '') === 'Canceled' || ($q['mode'] ?? '') === 'upload') continue; if (($q['status'] ?? '') !== 'Approved') vfFail('Quotation ' . ($q['no'] ?? '') . ' is not approved now. Approve or cancel it first.'); foreach (pfLines($q) as $lk => $it) if ($it = djQuoteLine($pid, $qid . ':' . $lk, $it)) $o[$qid . ':' . $lk] = $it; } return $o + djLines($pid); };
-$billedOf = function (array $srcs, bool $posted): array { $o = []; foreach (array_unique(array_map(fn($s) => explode(':', $s)[0], $srcs)) as $q) $o += pfBilled($q . ':', '', $posted); return $o; };
+$billedOf = fn(string $pid, bool $posted): array => pfBilled('"' . $pid . '"', '', $posted);
+/* An item of a job whose rate nobody has filled yet has no value, so what the client pays or gets back for it can't be worked out. */
+$norate = fn(array $it): bool => isset($it['rated']) && !$it['rated'];
 
 txBegin();
 query('INSERT IGNORE INTO umang_leases(lease_key,holder,expires_at) VALUES(?,?,0)', ['client-receipts', '']); query('SELECT holder FROM umang_leases WHERE lease_key=? FOR UPDATE', ['client-receipts'])->fetchColumn();
@@ -56,8 +57,8 @@ if ($cmd === 'return') {
     if (!$items) vfFail('Enter the returned quantity of at least one item.'); $id = bin2hex(random_bytes(16)); [$no, $seq] = vfNumber('SR', (string)($p['firm_id'] ?? ''), $date); $made = []; $hand = false;
     if ($out === 'Credit') {
         $sum = []; foreach ($items as $x) { if ($x['src'] === '') $hand = true; else $sum[$x['src']] = ($sum[$x['src']] ?? 0) + $x['qty']; }
-        if ($sum) { $L = $projLines($pid); $all = $billedOf(array_keys($sum), false); $wv = pfWaived($pid); $cr = $credited($pid); $del = $delivered($pid); $want = [];
-            foreach ($sum as $src => $q) { $it = $L[$src] ?? null; if (!$it || !((float)$it['qty'] > 0)) { $hand = true; continue; } $tot = (float)$it['base']; $this1 = $tot * $q / (float)$it['qty']; $open = max(0, $tot * min(1, ($del[$src] ?? 0) / (float)$it['qty']) - (($all[$src] ?? 0) - ($cr[$src] ?? 0))); $w = min($this1, $open, max(0, $tot - ($all[$src] ?? 0) - ($wv[$src] ?? 0))); $waive($pid, $src, $w, 'return', $id, 'Returned ' . $no); $want[$src] = round($this1 - $w, 2); }
+        if ($sum) { $L = $projLines($pid); $all = $billedOf($pid, false); $wv = pfWaived($pid); $cr = pfCredited($pid); $ah = djAhead($pid); $del = $delivered($pid); $want = [];
+            foreach ($sum as $src => $q) { $it = $L[$src] ?? null; if ($it && $norate($it)) vfFail((mName('items', $it['item_id'] ?? '') ?: 'An item') . ' has no rate yet. Fill it in Draft Proforma first, so that the credit can be worked out.'); if (!$it || !((float)$it['qty'] > 0)) { $hand = true; continue; } $tot = (float)$it['base']; $this1 = $tot * $q / (float)$it['qty']; $open = max(0, $tot * min(1, ($del[$src] ?? 0) / (float)$it['qty']) - (($all[$src] ?? 0) - ($cr[$src] ?? 0))); $w = min($this1, $open, max(0, $tot - ($all[$src] ?? 0) - ($wv[$src] ?? 0))); if (($ah[$src] ?? 0) > PF_TOL && $w > max(0, $open - $ah[$src]) + PF_TOL) $hand = true; /* billed earlier from the quotation, so the credit is given on that line of the invoice */ $waive($pid, $src, $w, 'return', $id, 'Returned ' . $no); $want[$src] = round($this1 - $w, 2); }
             $made = $makeNotes($pid, $want, 'return', $id, 'Goods returned ' . $no . ': ' . $reason); }
     }
     vfPut('sales_returns', $id, ['no' => $no, 'seq' => $seq, 'date' => $date, 'dispatch_id' => $did, 'project_id' => $pid, 'customer_id' => $d['customer_id'] ?? ($p['customer_id'] ?? ''), 'outcome' => $out, 'items' => $items, 'reason' => $reason, 'photo' => vfAttachment($input['photo'] ?? null), 'by' => $by, 'status' => 'Active', 'credit_nos' => $made, 'by_hand' => $hand, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now]);
@@ -102,14 +103,15 @@ if (in_array($cmd, ['note_cancel', 'post', 'unlock'], true)) {
 }
 // cancel_order: what the client still takes and pays for is fixed; the rest is stopped, never billed, or credited.
 if (!canManageUsers()) vfFail('Only an admin can cancel an order.'); $pid = (string)($input['project_id'] ?? ''); $p = document('projects', $pid, true); if (!$p || ($p['status'] ?? '') !== 'In Progress') vfFail('Choose a project in progress.'); if (!empty($p['order_canceled'])) vfFail('This order is already canceled.'); if ($reason === '') vfFail('Enter the reason.');
-$L = $projLines($pid); $all = $billedOf(array_keys($L), false); $posted = $billedOf(array_keys($L), true); $wv = pfWaived($pid); $cr = $credited($pid); $want = []; $keep = []; $sent = [];
+$L = $projLines($pid); $all = $billedOf($pid, false); $posted = $billedOf($pid, true); $wv = pfWaived($pid); $cr = pfCredited($pid); $want = []; $keep = []; $sent = []; $off = [];
 foreach ($like('dispatches', $pid) as $d) if (($d['project_id'] ?? '') === $pid) foreach ((array)$d['items'] as $x) $sent[$x['job_id'] . '|' . $x['lid']] = ($sent[$x['job_id'] . '|' . $x['lid']] ?? 0) + (float)$x['qty'];
 foreach ($L as $src => $it) {
-    $in = (array)($input['lines'][$src] ?? null); if (!isset($in['charge'])) vfFail('Open the page again; the quotation has changed.'); $tot = (float)$it['base']; $ch = vfMoney($in['charge']) / 100; $bl = $all[$src] ?? 0; $c0 = $cr[$src] ?? 0; $w0 = $wv[$src] ?? 0; $net = $bl - $c0;
-    if ($ch > $tot - $w0 - $c0 + PF_TOL) vfFail('A charge is more than the quotation amount. Use Add Charge for a cancellation charge.');
+    $in = (array)($input['lines'][$src] ?? null); if (!isset($in['charge'])) vfFail('Open the page again; an item or charge has changed.');
+    if ($norate($it) && (float)($in['qty'] ?? 0) > 0) vfFail((mName('items', $it['item_id'] ?? '') ?: 'An item') . ' has no rate yet. Fill it in Draft Proforma first, so that what the client takes can be billed.'); $tot = (float)$it['base']; $ch = vfMoney($in['charge']) / 100; $bl = $all[$src] ?? 0; $c0 = $cr[$src] ?? 0; $w0 = $wv[$src] ?? 0; $net = $bl - $c0;
+    if ($ch > $tot - $w0 - $c0 + PF_TOL) vfFail('The client can\'t pay more for an item than its full amount. Use Add Charge for a cancellation charge.');
     if ($ch < $net - PF_TOL) { if ($bl - ($posted[$src] ?? 0) > PF_TOL) vfFail('An item to be reduced is on a proforma that is not posted in Tally. Edit or cancel that proforma first.'); $want[$src] = round($net - $ch, 2); $waive($pid, $src, $tot - $bl - $w0, 'cancel', $pid, 'Order canceled'); }
     else $waive($pid, $src, $tot - $bl - $w0 - max(0, $ch - $net), 'cancel', $pid, 'Order canceled');
-    if (($it['kind'] ?? '') !== 'charge') $keep[$src] = max(0, round((float)($in['qty'] ?? 0), 3));
+    if (($it['kind'] ?? '') !== 'charge') $keep[$src] = max(0, round((float)($in['qty'] ?? 0), 3)); if ($norate($it)) $off[$src] = 1; // not taken and never priced: it is not in the bill at all
 }
 $jobs = array_filter($like('jobs', $pid), fn($j) => ($j['project_id'] ?? '') === $pid && ($j['status'] ?? '') !== 'Canceled'); uasort($jobs, fn($a, $b) => ($a['seq'] ?? 0) <=> ($b['seq'] ?? 0)); $extra = $keep;
 foreach ($jobs as $j) foreach ($j['items'] as $it) if (!empty($it['src'])) $extra[$it['src']] = ($extra[$it['src']] ?? 0) - ($sent[$j['id'] . '|' . $it['lid']] ?? 0);
@@ -122,10 +124,10 @@ $open = 0; foreach ($jobs as $j) {
         if ($q < (float)$it['qty'] && $ok >= $q - 1e-6) foreach ($like('job_assign', $j['id']) as $a) if ($a['job_id'] === $j['id'] && in_array($a['lid'], $lids, true) && empty($a['closed'])) { $a['qty'] = (float)$a['completed']; $a['closed'] = true; $a['remarks'] = trim(($a['remarks'] ?? '') . "\nOrder canceled"); vfPut('job_assign', $a['id'], $a); }
         if ($q <= 1e-6) continue; if ($ok < $q - 1e-6) $done = false; if ($q > $s + 1e-6) $open++; $it['qty'] = $q; foreach ((array)($it['parts'] ?? []) as $n => $pt) $it['parts'][$n]['qty'] = round((float)$pt['per'] * $q, 3); $items[] = $it;
     }
-    $j['short_close'] = ['at' => $now, 'by' => $by, 'items' => $was]; if ($items) { $j['items'] = $items; $j['status'] = $done ? 'Completed' : 'In Progress'; } else { $j['status'] = 'Canceled'; $j['cancel'] = ['by' => $by, 'date' => $date, 'reason' => 'Order canceled: ' . $reason]; } $j['updatedAt'] = $now; vfPut('jobs', $j['id'], $j);
+    $j['short_close'] = ['at' => $now, 'by' => $by, 'items' => array_values(array_filter($was, fn($x) => !isset($off[$x['src'] ?? ''])))]; if ($items) { $j['items'] = $items; $j['status'] = $done ? 'Completed' : 'In Progress'; } else { $j['status'] = 'Canceled'; $j['cancel'] = ['by' => $by, 'date' => $date, 'reason' => 'Order canceled: ' . $reason]; } $j['updatedAt'] = $now; vfPut('jobs', $j['id'], $j);
 }
 foreach ($extra as $src => $x) if ($x > 1e-6) vfFail('The quantity the client takes is more than what is in jobs.');
-$made = $makeNotes($pid, $want, 'cancel', $pid, 'Order canceled: ' . $reason); $left = 0; $w2 = pfWaived($pid); $post2 = $billedOf(array_keys($L), true); foreach ($L as $src => $it) $left += max(0, (float)$it['base'] - ($post2[$src] ?? 0) - ($w2[$src] ?? 0) - PF_TOL);
-$p['order_canceled'] = ['date' => $date, 'by' => $by, 'reason' => $reason, 'at' => $now]; $final = !$open && $left <= 0 && !$made; if ($final) { $p['status'] = 'Canceled'; $p['cancel'] = ['by' => $by, 'date' => $date, 'reason' => $reason]; } $p['updatedAt'] = $now; vfPut('projects', $pid, $p);
+$made = $makeNotes($pid, $want, 'cancel', $pid, 'Order canceled: ' . $reason); $left = 0; $w2 = pfWaived($pid); $post2 = $billedOf($pid, true); $ah = djAhead($pid); foreach ($L as $src => $it) $left += max(0, (float)$it['base'] - ($post2[$src] ?? 0) - ($w2[$src] ?? 0) - ($ah[$src] ?? 0) - PF_TOL);
+$p['order_canceled'] = ['date' => $date, 'by' => $by, 'reason' => $reason, 'at' => $now, 'by_job' => 1]; /* by_job: worked out after jobs and quotations were separated, see djOldJobs */ $final = !$open && $left <= 0 && !$made; if ($final) { $p['status'] = 'Canceled'; $p['cancel'] = ['by' => $by, 'date' => $date, 'reason' => $reason]; } $p['updatedAt'] = $now; vfPut('projects', $pid, $p);
 txCommit(); if ($final) { try { msgOnWrite('projects', $pid, ['status' => 'In Progress'] + $p, $p); } catch (Throwable $e) { error_log('Umang messaging queue: ' . get_class($e)); } }
 reply(['ok' => true, 'final' => $final, 'notes' => $made]);

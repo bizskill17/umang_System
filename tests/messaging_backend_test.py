@@ -115,9 +115,7 @@ def main():
                 assert urllib.request.urlopen(local, timeout=10).read()[:4] == b'\x89PNG'
                 try: urllib.request.urlopen(local.replace('sig=', 'sig=0'), timeout=10); raise AssertionError('tampered link worked')
                 except urllib.error.HTTPError as e: assert e.code == 404
-                # A job needs an approved quotation
-                put('quotations', 'q9', {'no': 'Q-9', 'status': 'Approved', 'mode': 'upload', 'project_id': 'p1', 'customer_id': 'c1', 'total': 100}); time.sleep(.3)
-                SENT.clear(); put('jobs', 'j1', {'quotation_id': 'q9', 'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.3)
+                SENT.clear(); put('jobs', 'j1', {'no': '26-27 - 1', 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'item_id': 'i1', 'uom': 'Nos', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]}); time.sleep(.3)
                 assert not SENT, 'the messages wait for the job PDF'
                 def pdf(cl, job, data=None, expected=200):
                     if data is None: return cl.call('jobpdf', {'id': job}, expected=expected)
@@ -132,7 +130,7 @@ def main():
                 links = [x['body']['filePathUrl'][0] for x in SENT]; assert len(links) == 1 and all(l.endswith('&name=Job-Order-26-27-1.pdf') for l in links), links
                 assert urllib.request.urlopen(f'http://127.0.0.1:{port}/api/index.php?' + links[0].split('?', 1)[1], timeout=10).read().startswith(b'%PDF')
                 SENT.clear(); assert pdf(c, 'j1', b'%PDF-1.4\n%again\n')['messages'] == 0; time.sleep(.2); assert not SENT, 'never twice'
-                job = lambda n: put('jobs', 'j%d' % n, {'quotation_id': 'q9', 'no': '26-27 - %d' % n, 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]})
+                job = lambda n: put('jobs', 'j%d' % n, {'no': '26-27 - %d' % n, 'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'items': [{'lid': 'L1', 'item_id': 'i1', 'uom': 'Nos', 'description': 'Glow sign', 'qty': 2, 'steps': ['Printing']}]})
                 job(2); assert pdf(c, 'j2')['pdf'] is False; time.sleep(.4); assert len(SENT) == 1 and not any('filePathUrl' in x['body'] for x in SENT), 'text only when no PDF can be made'
                 # Nobody sends a PDF (page closed): after two minutes the text goes by itself
                 SENT.clear(); job(3); time.sleep(.3); assert not SENT; import sqlite3, glob; dbf = [f for f in glob.glob(str(root) + '/**/*', recursive=True) if os.path.isfile(f) and open(f, 'rb').read(15) == b'SQLite format 3']; con = sqlite3.connect(dbf[0]); con.execute("UPDATE umang_documents SET body='{\"after\":1}' WHERE collection_path='message_queue'"); con.commit(); con.close()

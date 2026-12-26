@@ -644,10 +644,10 @@ if ($action === 'batch') {
     $back = lite() ? 0 : 25;
     // An Employee's lists of records come from part.php; masters and settings follow the usual way below.
     $partLists = $partVers = [];
-    if (in_array('project_rates', $paths, true) && !djRatesRight()) { $partLists['project_rates'] = []; $partVers['project_rates'] = ''; $paths = array_values(array_diff($paths, ['project_rates'])); } // rates are not for designers
+    if (in_array('project_rates', $paths, true) && !djRatesRight() && !partUser()) { $partLists['project_rates'] = []; $partVers['project_rates'] = ''; $paths = array_values(array_diff($paths, ['project_rates'])); } // rates are not for designers
     if (partUser()) {
         $tokens = []; foreach ($origPaths as $i => $p) $tokens[$p] ??= $known[$i] ?? '';
-        $limited = array_values(array_intersect($paths, PART_PATHS)); if ($limited) { [$pl, $pv] = partBatch($limited, $tokens, $cur); $partLists += $pl; $partVers += $pv; }
+        $limited = array_values(array_intersect($paths, djRatesRight() ? PART_PATHS : array_merge(PART_PATHS, ['project_rates']))); if ($limited) { [$pl, $pv] = partBatch($limited, $tokens, $cur); $partLists += $pl; $partVers += $pv; }
         foreach ($paths as $p) if (($lead = partLeadOf($p)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) { $partLists[$p] = []; $partVers[$p] = ''; }
         $paths = array_values(array_diff($paths, array_keys($partVers)));
     }
@@ -688,7 +688,7 @@ $path = (string)($input['path'] ?? $_GET['path'] ?? '');
 if (!validPath($path)) reject('Unknown collection.');
 $id = (string)($input['id'] ?? $_GET['id'] ?? '');
 if ($action !== 'list' && !preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id)) reject('Invalid record ID.');
-if ($path === 'project_rates' && in_array($action, ['list', 'get'], true) && !djRatesRight()) reply($action === 'list' ? ['docs' => []] : ['id' => $id, 'exists' => false, 'data' => null]);
+if ($path === 'project_rates' && in_array($action, ['list', 'get'], true) && !djRatesRight()) { $mine = djRatesOwn(); reply($action === 'list' ? ['docs' => partRows($mine)] : ['id' => $id, 'exists' => isset($mine[$id]), 'data' => $mine[$id] ?? null]); }
 if ($action === 'list') {
     if (partUser() && in_array($path, PART_PATHS, true)) reply(['docs' => partRows(partScope()[$path])]);
     if (partUser() && ($lead = partLeadOf($path)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) reply(['docs' => []]);
@@ -809,18 +809,14 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'dispatches' && !$old) yearNumber($body, 'dispatches', 'dc', 'DC No.');
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
-    if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not linked to a quotation item.');
+    if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not made from approved designs.');
+    // A job has nothing to do with the quotation (owner, 26/12/2026: "No link with quotation"). Only an older job keeps what it had.
+    if ($path === 'jobs') { if (!$old) unset($body['quotation_id']); djCheckTyped($body, $old); }
     $fromDesign = $path === 'jobs' && djCheckJob($id, $body, $old);
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'jobs' && !$fromDesign) checkDesignLines($id, $body, $old);
     if ($path === 'project_rates') djCheckRates($id, $body, $old);
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !(document('masters/part-names/rows', $id) || ($old && document('masters/items/rows', $id)))) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
-    if ($path === 'jobs' && !$old && empty($body['rework']) && empty($body['quotation_id']) && ($body['status'] ?? '') !== 'Canceled') businessError('This project has no approved quotation yet. A job can be made after its quotation is approved.');
-    if ($path === 'jobs' && !$old && !empty($body['quotation_id'])) {
-        $q = document('quotations', (string)$body['quotation_id'], true);
-        if (empty($body['rework']) && (!$q || (($q['status'] ?? '') !== 'Approved' && empty($q['approved_once'])))) businessError('This quotation is not approved yet. A job can be made after it is approved.');
-        if ($q && !empty($q['approved_once']) && ($q['status'] ?? '') !== 'Approved') businessError('This quotation is being revised. New jobs can be made after it is approved again.');
-    }
     if ($path === 'projects' && !empty($body['quotation_id']) && (!$old || ($old['quotation_id'] ?? '') !== $body['quotation_id'])) {
         $qid = (string)$body['quotation_id']; $q = document('quotations', $qid, true);
         if (!$q || ($q['status'] ?? '') !== 'Approved') businessError('Create projects only from successful quotations.');
@@ -959,11 +955,11 @@ function checkParts(array $items): void {
         foreach ($lids as $l) { if ($l === '' || isset($seen[$l])) businessError('Two job items have the same number. Open the job again.'); $seen[$l] = 1; }
     }
 }
-// With no new approval, an approved quotation may gain charge lines (they wait to be checked), a waiting charge may be marked checked, and the pencil in Add Job may change item type, description and location. Nothing else.
+// With no new approval, an approved quotation may gain charge lines (they wait to be checked), and a waiting charge may be marked checked. Nothing else.
 function smallQuotationChange(array $body, array $old): bool {
     if (($body['mode'] ?? '') !== ($old['mode'] ?? '')) return false;
     $lines = function (array $doc): array { $o = []; foreach (array_values((array)($doc['items'] ?? [])) as $i => $it) $o['k' . (string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; };
-    $plain = fn($l) => array_diff_key((array)$l, ['lk' => 1, 'chk' => 1, 'chk_by' => 1, 'chk_at' => 1] + (($l['kind'] ?? '') === 'charge' ? [] : ['make' => 1, 'description' => 1, 'location' => 1]));
+    $plain = fn($l) => array_diff_key((array)$l, ['lk' => 1, 'chk' => 1, 'chk_by' => 1, 'chk_at' => 1]);
     $was = $lines($old); $now = $lines($body); $more = array_diff_key($now, $was);
     foreach ($was as $k => $l) if (!isset($now[$k]) || $plain($now[$k]) != $plain($l) || (($l['chk'] ?? '') !== ($now[$k]['chk'] ?? '') && !(($l['chk'] ?? '') === 'pending' && ($now[$k]['chk'] ?? '') === 'ok'))) return false;
     foreach ($more as $l) if (($l['kind'] ?? '') !== 'charge' || ($l['chk'] ?? '') !== 'pending') return false;
@@ -976,7 +972,7 @@ function projectRevision(array $body, array $old): bool {
     return (int)($body['revision'] ?? 0) === (int)($old['revision'] ?? 0) + 1 && count($now) === count($had) + 1
         && (int)($kept['rev'] ?? -1) === (int)($old['revision'] ?? 0) && (float)($kept['total'] ?? 0) === (float)($old['total'] ?? 0);
 }
-// Lines already in jobs keep their item, size and unit, and can't drop below the quantity in those jobs.
+// Only for jobs made before 26/12/2026 from the items of a quotation: these lines keep their item, size and unit, and can't drop below the quantity in those jobs. No later job names a quotation.
 function quotationInJobs(string $id, array $body, array $old): void {
     $used = [];
     foreach (query("SELECT body FROM umang_documents WHERE collection_path='jobs' AND body LIKE ?", ['%"' . $id . ':%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) {

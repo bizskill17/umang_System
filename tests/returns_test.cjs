@@ -1,4 +1,5 @@
 // Stage 7 against the real PHP API: client PO, goods returned, free rework, credit notes, refunds and order cancellation.
+// Both jobs here were made from a quotation before 26/12/2026, so their goods are still billed from there. The same for jobs made since then: tests/typed_jobs_live_test.cjs.
 const root=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=root?require(root+'/playwright'):require('playwright');
 const fresh=require('./fresh.cjs');
@@ -13,8 +14,10 @@ const D=await page.evaluate(()=>U.today());
   const L=(lk,id,q,r,x)=>Object.assign({lk,item_id:id,description:'',width:'',height:'',qty:String(q),uom:'Nos',rate:String(r),gst_pct:'18',base:q*r,gst:q*r*.18,amount:q*r*1.18},x||{});const Q=(id,no,items)=>a('quotations',id,{no,firm_id:'f1',customer_id:'c1',mode:'app',status:'Approved',date:D,subtotal:1,gst:0,total:1,line_seq:9,items});
   await Q('q1','UM-1',[L('0','i1',10,1000)]);await Q('q2','UM-2',[L('0','i1',10,1000),L('1','i2',10,100),L('2','h1',1,5000,{kind:'charge',basis:'lump',uom:''})]);
   for(const[p,q,n]of[['p1','q1',1],['p2','q2',2]])await a('projects',p,{no:'26-27/'+n,seq:n,fy:'26-27',date:D,due:'2027-12-30',quotation_id:q,customer_id:'c1',firm_id:'f1',owner:'u1',status:'In Progress'});
-  const J=(id,no,p,items)=>a('jobs',id,{no:'26/27 - '+no,seq:no,fy:'26-27',date:D,project_id:p,quotation_id:'q'+p[1],customer_id:'c1',status:'In Progress',items});const I=(n,src,id,q)=>({lid:'L'+n,type:'Production',src,item_id:id,qty:q,uom:'Nos',steps:['Printing'],parts:[{lid:'L'+n+'.1',name:'',per:1,qty:q,steps:['Printing']}]});
-  await J('j1',1,'p1',[I(1,'q1:0','i1',10)]);await J('j2',2,'p2',[I(1,'q2:0','i1',10),I(2,'q2:1','i2',10)]);const w=(j,l,q,d)=>a('job_assign',j+l,{job_id:j,lid:l+'.1',stage:'Printing',qty:q,completed:d,closed:d>=q,date:D,assignee:'u1',machine_id:'',vendor_id:'',target:'2027-01-01',log:[]});await w('j1','L1',10,10);await w('j2','L1',10,6);
+ },D);
+ const J=(no,p,items)=>({no:'26/27 - '+no,seq:no,fy:'26-27',date:D,project_id:p,quotation_id:'q'+p[1],customer_id:'c1',status:'In Progress',items}),I=(n,src,id,q)=>({lid:'L'+n,type:'Production',src,item_id:id,qty:q,uom:'Nos',steps:['Printing'],parts:[{lid:'L'+n+'.1',name:'',per:1,qty:q,steps:['Printing']}]});
+ fresh.older(temp,'jobs',{j1:J(1,'p1',[I(1,'q1:0','i1',10)]),j2:J(2,'p2',[I(1,'q2:0','i1',10),I(2,'q2:1','i2',10)])});
+ await page.evaluate(async D=>{const a=(p,id,o)=>U.db.collection(p).doc(id).set(o),w=(j,l,q,d)=>a('job_assign',j+l,{job_id:j,lid:l+'.1',stage:'Printing',qty:q,completed:d,closed:d>=q,date:D,assignee:'u1',machine_id:'',vendor_id:'',target:'2027-01-01',log:[]});await w('j1','L1',10,10);await w('j2','L1',10,6);
   await a('qc','k1',{job_id:'j1',lid:'L1',passed:10,hold:0,date:D});await a('qc','k2',{job_id:'j2',lid:'L1',passed:6,hold:0,date:D});await a('dispatches','d1',{no:'26/27 - 1',seq:1,fy:'26-27',date:D,project_id:'p1',customer_id:'c1',items:[{job_id:'j1',lid:'L1',qty:10}]});await a('dispatches','d2',{no:'26/27 - 2',seq:2,fy:'26-27',date:D,project_id:'p2',customer_id:'c1',items:[{job_id:'j2',lid:'L1',qty:4}]});},D);await fresh(page);
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(450);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
  const text=()=>page.innerText('#mod-live');const shot=async(n,full)=>{if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/'+n+'.png',fullPage:!!full});};const err=()=>page.innerText('.mv-form-err');

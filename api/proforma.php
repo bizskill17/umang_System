@@ -1,6 +1,6 @@
 <?php
 /* Proforma invoices: what may be billed, and posting to Tally.
-   A Bill proforma is made from the lines of approved quotations. The accountant posts one or more of them in Tally as one
+   A Bill proforma is made from the items of jobs that are on delivery challans, and from the charges of approved quotations. The accountant posts one or more of them in Tally as one
    tax invoice; this locks them. An Advance proforma only asks for money, so it is never posted. */
 if (!defined('UMANG_VENDOR_FINANCE')) exit;
 const PF_TOL = 0.5; // rupees, for rounding
@@ -15,7 +15,9 @@ function pfBilled(string $needle, string $except = '', bool $postedOnly = false)
     }
     return $o;
 }
-/* Part of each quotation line that will never be billed: returned goods or a canceled order. */
+/* What was credited for each item or charge: by all credit notes of the project, or only by those made for returned goods. */
+function pfCredited(string $pid, string $kind = ''): array { $o = []; if ($pid !== '') foreach (query("SELECT body FROM umang_documents WHERE collection_path='credit_notes' AND body LIKE ?", ['%"' . $pid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $c = json_decode($raw, true); if (($c['project_id'] ?? '') === $pid && ($c['status'] ?? '') !== 'Canceled' && ($kind === '' || ($c['kind'] ?? '') === $kind)) foreach ((array)($c['lines'] ?? []) as $l) $o[$l['src'] ?? ''] = ($o[$l['src'] ?? ''] ?? 0) + (float)$l['base']; } return $o; }
+/* Part of each item or charge that will never be billed: returned goods or a canceled order. */
 function pfWaived(string $pid): array { $o = []; if ($pid !== '') foreach (query("SELECT body FROM umang_documents WHERE collection_path='bill_waivers' AND body LIKE ?", ['%"' . $pid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $w = json_decode($raw, true); if (($w['project_id'] ?? '') === $pid && ($w['status'] ?? '') === 'Active') $o[$w['src']] = ($o[$w['src']] ?? 0) + (float)$w['base']; } return $o; }
 function pfLines(array $q): array { $o = []; foreach (array_values((array)($q['items'] ?? [])) as $i => $it) $o[(string)(($it['lk'] ?? '') === '' ? $i : $it['lk'])] = $it; return $o; }
 function pfQuotations(string $pid): array {
@@ -40,17 +42,17 @@ function pfValidate(string $id, array &$b, ?array $old): void {
     // Only a change of the lines is checked again: marking it sent must not fail because the quotation is being revised.
     if ($old && ($old['lines'] ?? []) == ($b['lines'] ?? [])) return;
     if (empty($b['lines']) || !is_array($b['lines'])) businessError('Add at least one item or charge.');
-    $firm = null; $sum = []; $sub = 0; $gst = 0; $wv = pfWaived((string)$b['project_id']); $D = $go = null;
+    $firm = null; $sum = []; $sub = 0; $gst = 0; $wv = pfWaived((string)$b['project_id']); $D = $go = $all = null;
     foreach ($b['lines'] as $l) {
-        if (djParse((string)($l['src'] ?? ''))) { // a design that was made: its own rate, and only what is on delivery challans
-            $src = (string)$l['src']; if ($D === null) { document('project_rates', (string)$b['project_id'], true); $D = djLines((string)$b['project_id']); $go = djReady((string)$b['project_id']); } $it = $D[$src] ?? null; $q = null;
-            foreach (pfQuotations((string)$b['project_id']) as $qi => $x) if (($x['status'] ?? '') === 'Approved' && ($q === null || ($p['quotation_id'] ?? '') === (string)$qi)) $q = $x;
-            if (!$it) businessError('A design on this proforma is not in a job of this project.'); if (!$q) businessError('This project has no approved quotation now, so it can\'t be billed.');
-            if (empty($it['rated'])) businessError('Fill the rate of every design in Draft Proforma first.');
+        if (djOwn((string)($l['src'] ?? ''))) { // an item of a job, a design or a typed one: its own rate, and only what is on delivery challans
+            $src = (string)$l['src']; if ($D === null) { document('project_rates', (string)$b['project_id'], true); $D = djLines((string)$b['project_id']); $go = djReady((string)$b['project_id']); $ah = djAhead((string)$b['project_id']); $back = pfCredited((string)$b['project_id'], 'return'); $Q = pfQuotations((string)$b['project_id']); ksort($Q, SORT_STRING); } $it = $D[$src] ?? null; $q = null;
+            foreach ($Q as $qi => $x) if (($x['status'] ?? '') === 'Approved' && ($q === null || ($p['quotation_id'] ?? '') === (string)$qi)) $q = $x;
+            if (!$it) businessError('An item on this proforma is not in a job of this project.'); if (!$q) businessError('This project has no approved quotation now, so it can\'t be billed.');
+            if (empty($it['rated'])) businessError('Fill the rate of every item in Draft Proforma first.');
             if ($firm !== null && $firm !== ($q['firm_id'] ?? '')) businessError('Items of different firms can\'t be on one proforma.'); $firm = $q['firm_id'] ?? '';
             $amt = (float)($l['base'] ?? 0); if (!is_finite($amt) || $amt <= 0) businessError('Enter an amount above zero for every item.'); if (isset($sum[$src])) businessError('An item is on this proforma twice.'); $sum[$src] = $amt;
-            $bl = pfBilled(implode(':', array_slice(explode(':', $src), 0, 2)) . ':', $id)[$src] ?? 0; $max = $it['base'] * min(1, max(0, $go[$src] ?? 0) / max(1e-9, $it['qty']));
-            if ($amt > min($it['base'] - ($wv[$src] ?? 0), $max) - $bl + PF_TOL) businessError('A design can be billed only after it is on a delivery challan. Open the proforma again.');
+            $all ??= pfBilled('"' . $b['project_id'] . '"', $id); $bl = ($all[$src] ?? 0) + ($ah[$src] ?? 0); $max = $it['base'] * min(1, max(0, $go[$src] ?? 0) / max(1e-9, $it['qty']));
+            if ($amt > min($it['base'] - ($wv[$src] ?? 0), $max + ($back[$src] ?? 0)) - $bl + PF_TOL) businessError('An item can be billed only after it is on a delivery challan. Open the proforma again.');
             $sub += $amt; $gst += (float)($l['gst'] ?? 0); if (abs((float)($l['gst'] ?? 0) - $amt * (float)$it['gst_pct'] / 100) > 0.05) businessError('The GST of an item is not right. Open the proforma again.');
             continue;
         }
@@ -58,11 +60,12 @@ function pfValidate(string $id, array &$b, ?array $old): void {
         if (!$q || !$it || !(($q['project_id'] ?? '') === $b['project_id'] || ($p['quotation_id'] ?? '') === $qid)) businessError('An item on this proforma is not in the project\'s quotations.');
         if (($q['status'] ?? '') !== 'Approved') businessError('Quotation ' . ($q['no'] ?? '') . ' is not approved now, so it can\'t be billed.');
         if (($it['chk'] ?? '') === 'pending') businessError('A charge must be checked before it is billed.');
+        if (!$it = djQuoteLine((string)$b['project_id'], (string)$l['src'], $it)) businessError('Items are billed from the job now, after their delivery challan. Open the proforma again.');
         if ($firm !== null && $firm !== ($q['firm_id'] ?? '')) businessError('Items of different firms can\'t be on one proforma.'); $firm = $q['firm_id'] ?? '';
         $amt = (float)($l['base'] ?? 0); if (!is_finite($amt) || $amt <= 0) businessError('Enter an amount above zero for every item.');
         if (isset($sum[$l['src']])) businessError('An item is on this proforma twice.');
         $sum[$l['src']] = $amt; $left = (float)($it['base'] ?? 0) - (pfBilled($qid . ':', $id)[$l['src']] ?? 0) - ($wv[$l['src']] ?? 0);
-        if ($amt > $left + PF_TOL) businessError('The amount is more than what is left to bill on the quotation.');
+        if ($amt > $left + PF_TOL) businessError('The amount is more than what is left to bill.');
         $sub += $amt; $gst += (float)($l['gst'] ?? 0);
         if (abs((float)($l['gst'] ?? 0) - $amt * (float)($it['gst_pct'] ?? 0) / 100) > 0.05) businessError('The GST of an item is not right. Open the proforma again.');
     }
@@ -105,7 +108,7 @@ if ($cmd === 'post') {
     foreach ($list as $id => $p) { $p['status'] = 'Posted'; $p['tally'] = $log; $p['upd_by'] = $user['id']; $p['upd_at'] = $now; vfPut('proformas', $id, $p); }
     // Full when nothing of the project's approved quotations is left to post.
     $left = 0; $wv = pfWaived((string)$first['project_id']); foreach (pfQuotations((string)$first['project_id']) as $qid => $q) { if (($q['status'] ?? '') === 'Canceled' || ($q['mode'] ?? '') === 'upload') continue; if (($q['status'] ?? '') !== 'Approved') { $left += 1000; continue; } $done = pfBilled($qid . ':', '', true); foreach (pfLines($q) as $lk => $it) { $it = djQuoteLine((string)$first['project_id'], $qid . ':' . $lk, $it); if ($it) $left += max(0, (float)($it['base'] ?? 0) - ($done[$qid . ':' . $lk] ?? 0) - ($wv[$qid . ':' . $lk] ?? 0) - PF_TOL); } }
-    if ($dl = djLines((string)$first['project_id'])) { $done = pfBilled('D:', '', true); foreach ($dl as $src => $it) $left += empty($it['rated']) ? 1000 : max(0, $it['base'] - ($done[$src] ?? 0) - ($wv[$src] ?? 0) - PF_TOL); }
+    if ($dl = djLines((string)$first['project_id'])) { $done = pfBilled('"' . $first['project_id'] . '"', '', true); $ah = djAhead((string)$first['project_id']); foreach ($dl as $src => $it) $left += empty($it['rated']) ? 1000 : max(0, $it['base'] - ($done[$src] ?? 0) - ($wv[$src] ?? 0) - ($ah[$src] ?? 0) - PF_TOL); }
     $body = ['no' => $no, 'date' => $date, 'project_id' => $first['project_id'], 'customer_id' => $first['customer_id'], 'firm_id' => $first['firm_id'], 'bill_type' => $left > 0 ? 'Part' : 'Full', 'before' => round($before, 2), 'gst' => round($gst, 2), 'round_off' => round($amount - $before - $gst, 2), 'after' => round($amount, 2),
         'follow_required' => 'Yes', 'pdf' => $pdf, 'notes' => $reason, 'paid' => 0, 'payment' => 'Not Yet Paid', 'status' => 'Active', 'proforma_ids' => $ids, 'proforma_nos' => array_values(array_map(fn($p) => $p['no'] ?? '', $list)), 'posted_by' => $by, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
     vfPut('invoices', $inv, $body); txCommit();

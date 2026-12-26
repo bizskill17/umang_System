@@ -1,4 +1,5 @@
-// Stage 3 against the real PHP API: proformas from quotation lines, Pending Billing and Charges, Tally posting of several at once, lock and unlock.
+// Stage 3 against the real PHP API: proformas, Pending Billing and Charges, Tally posting of several at once, lock and unlock.
+// The job here was made from the quotation before 26/12/2026, so its goods are still billed from there. Jobs made since then: tests/typed_jobs_live_test.cjs.
 const root=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=root?require(root+'/playwright'):require('playwright');
 const fresh=require('./fresh.cjs');
@@ -13,8 +14,9 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   const L=(lk,id,q,r,x)=>Object.assign({lk,item_id:id,description:'',width:'',height:'',qty:String(q),uom:'Nos',rate:String(r),gst_pct:'18',base:q*r,gst:q*r*.18,amount:q*r*1.18},x||{});
   await a('quotations','q1',{no:'UM-26/27-0001',firm_id:'f1',customer_id:'c1',mode:'app',status:'Approved',date:'2026-12-01',subtotal:67000,gst:12060,total:79060,line_seq:3,items:[L('0','i1',10,5000),L('1','h1',1,15000,{kind:'charge',basis:'lump',uom:''}),L('2','h2',1,2000,{kind:'charge',basis:'lump',uom:'',chk:'pending'})]});
   await a('projects','p1',{no:'26-27/1',seq:1,fy:'26-27',date:'2026-12-02',due:'2026-12-30',quotation_id:'q1',customer_id:'c1',firm_id:'f1',owner:'u1',status:'In Progress'});
-  await a('jobs','j1',{no:'26/27 - 456',seq:456,fy:'26-27',date:'2026-12-03',project_id:'p1',quotation_id:'q1',customer_id:'c1',status:'In Progress',items:[{lid:'L1',type:'Production',src:'q1:0',item_id:'i1',qty:10,uom:'Nos',steps:['Printing']}]});
-  await a('qc','k1',{job_id:'j1',lid:'L1',passed:6,hold:0,date:'2026-12-04'});await a('dispatches','d1',{no:'26/27 - 1',seq:1,fy:'26-27',date:'2026-12-05',project_id:'p1',customer_id:'c1',items:[{job_id:'j1',lid:'L1',qty:6}]});});await fresh(page);
+ });
+ fresh.older(temp,'jobs',{j1:{no:'26/27 - 456',seq:456,fy:'26-27',date:'2026-12-03',project_id:'p1',quotation_id:'q1',customer_id:'c1',status:'In Progress',items:[{lid:'L1',type:'Production',src:'q1:0',item_id:'i1',qty:10,uom:'Nos',steps:['Printing']}]}});
+ await page.evaluate(async()=>{const a=(p,id,o)=>U.db.collection(p).doc(id).set(o);await a('qc','k1',{job_id:'j1',lid:'L1',passed:6,hold:0,date:'2026-12-04'});await a('dispatches','d1',{no:'26/27 - 1',seq:1,fy:'26-27',date:'2026-12-05',project_id:'p1',customer_id:'c1',items:[{job_id:'j1',lid:'L1',qty:6}]});});await fresh(page);
  const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(500);await fresh.shown(page);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
  const text=()=>page.innerText('#mod-live');const shot=async n=>{if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/'+n+'.png'});};
  // Waits for the save itself (the form closes, or says what is wrong), not for a fixed time: a busy machine can be slower.

@@ -25,8 +25,8 @@ function toItems(sheet,cust){
   var u=units[key(raw)]||units[key(D.unitOf(raw))]||(U.runInch(raw)?run:'')||(raw?'':units[key(w[1]||h[1])]||''),rate=money(g('rate')),tax=/^\s*(\d*\.?\d+)\s*%?\s*$/.exec(g('gst')),gst='';
   if(tax){tax=+tax[1];if(tax>0&&tax<1)tax=Math.round(tax*10000)/100;gst=gsts[tax]||'';} // Excel keeps 18% as 0.18
   [w,h].forEach(function(z){if(z[1]&&units[key(z[1])]!==u&&!(z[1]==='Inch'&&U.runInch(u)))z[0]='';}); // a side in another unit is filled by hand
-  var x={item_id:id||fee,description:said,width:w[0],height:h[0],qty:q[0],uom:u,rate:rate,gst_pct:gst,make:'Production'};
-  if(fee){var lump=!g('qty');delete x.make;Object.assign(x,{kind:'charge',basis:lump?'lump':'qty',width:'',height:''},lump?{qty:'1',uom:''}:{});}
+  var x={item_id:id||fee,description:said,width:w[0],height:h[0],qty:q[0],uom:u,rate:rate,gst_pct:gst};
+  if(fee){var lump=!g('qty');Object.assign(x,{kind:'charge',basis:lump?'lump':'qty',width:'',height:''},lump?{qty:'1',uom:''}:{});}
   if(raw&&!u&&x.basis!=='lump'){n.unit++;odd[raw]=1;}if(!(num(x.qty)>0))n.qty++;if(rate==='')n.rate++;if(g('gst')&&!gst)n.gst++;if(!fee&&((g('width')&&!x.width)||(g('height')&&!x.height)))n.size++;
   x._sig=[key(said),g('width'),g('height'),g('qty'),key(raw),g('rate'),g('gst')].join('|');out.push(x);});
  return{rows:out,n:n,odd:Object.keys(odd)};}

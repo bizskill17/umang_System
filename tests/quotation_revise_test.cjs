@@ -1,4 +1,4 @@
-// Editing a quotation after it was sent or approved: back to checking, old version kept, job lines protected, new jobs paused.
+// Editing a quotation after it was sent or approved: back to checking, old version kept, lines of older jobs protected, jobs not held up.
 const moduleRoot=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=moduleRoot?require(moduleRoot+'/playwright'):require('playwright');
 const fs=require('fs'),assert=require('assert'),path=require('path');
@@ -22,7 +22,7 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  // A reason is required.
  await go('quotations.master');await page.locator('[data-a="q-revise"]').first().click();await page.waitForTimeout(200);await page.selectOption('#um_by','u1');await modalSave();assert(await page.locator('#u-modal').isVisible(),'reason required');await page.fill('#um_reason','Customer wants 12 boards');if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/edit.png'});await modalSave();
  assert((await page.locator('#u-pform h2').innerText()).includes('Revise Quotation'));
- // The line in a job can't go below 6 or be removed; removing the other line keeps the job linked.
+ // The line that an older job was made from (before 26/12/2026) can't go below 6 or be removed; removing the other line keeps that job linked.
  await page.fill('[name="qi_qty_1"]','4');await save();assert((await page.locator('.mv-form-err').innerText()).includes('6 already in jobs'));
  await page.fill('[name="qi_qty_1"]','12');await page.locator('[data-a="q-del-row"][data-id="1"]').click();await page.waitForTimeout(150);await save();assert((await page.locator('.mv-form-err').innerText()).includes('already in a job'));
  await go('quotations.master');await openRev('Customer wants 12 boards');
@@ -30,9 +30,9 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  await page.selectOption('[name="qi_item_id_1"]','i3');await page.fill('[name="qi_qty_1"]','2');await page.selectOption('[name="qi_uom_1"]','Nos');await page.fill('[name="qi_rate_1"]','100');await save();
  let x=await q();assert.equal(x.status,'Pending Checking');assert.equal(x.revision,1);assert.equal(x.no,'UM-26/27-0001');assert.equal(x.approved_at,'');assert.equal(x.sent,null);assert.equal(x.approved_once,true);
  assert.deepEqual(x.items.map(i=>[i.lk,i.item_id,i.qty]),[['1','i1','12'],['2','i3','2']]);assert.equal(x.versions.length,1);assert.equal(x.versions[0].total,64900);assert.equal(x.versions[0].items.length,2);assert.equal(x.versions[0].reason,'Customer wants 12 boards');
- // Project value stays at the approved version, no second project is offered, new jobs wait and the running job stays.
+ // Project value stays at the approved version, no second project is offered, and jobs go on, new ones too.
  assert.equal(await page.evaluate(()=>U.projValue(U.get('projects','p1'))),64900);assert.equal(await page.evaluate(()=>U.PJ.approvedFree().length),0);
- await go('projects.add-job');assert(!(await page.evaluate(()=>[...document.querySelectorAll('#up_project_id option')].some(o=>o.value==='p1'))),'not offered while the quotation is being revised');
+ await go('projects.add-job');assert(await page.evaluate(()=>[...document.querySelectorAll('#up_project_id option')].some(o=>o.value==='p1')),'a revision stops no job');
  await go('projects.pending-quotation');assert((await page.locator('#mod-live').innerText()).includes('Being revised'));
  await go('projects.jobs-in-progress');assert((await page.locator('body').innerText()).includes('456'));
  // Checking offers "Go back to approved", never "Cancel".
@@ -41,9 +41,11 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  await page.evaluate(()=>U.upd('quotations','q1',{status:'Pending Approval',sent:{date:'2026-10-06'},next_fu:'2026-10-07'}));await go('quotations.client-approval');assert.equal(await page.locator('[data-a="q-outcome"]').count(),1,'sent again shows in Client Approval');
  await page.locator('[data-a="q-outcome"]').first().click();await page.waitForTimeout(200);await page.selectOption('#um_by','u1');assert(!(await page.locator('#um_status option').allInnerTexts()).includes('Lead Cancel'));await page.selectOption('#um_status','Quotation Approved');await page.waitForTimeout(150);await modalSave();
  x=await q();assert.equal(x.status,'Approved');
- // Six boards of twelve are left, on the right line.
- await go('projects.add-job');await page.evaluate(()=>{P=U.P;delete P.forms['projects.add-job'];U.render();});await page.waitForTimeout(200);await page.selectOption('#up_project_id','p1');await page.waitForTimeout(300);
- const lines=await page.evaluate(()=>U.P.forms['projects.add-job'].v._lines.map(l=>[l.src,l.qq,l.done,l.max]));assert.deepEqual(lines,[['q1:1',12,6,6],['q1:2',2,0,2]]);
+ // The older job stays with its line, now up to the 12 of the revised quotation; its item can't be changed. A new job of the project starts empty.
+ await page.evaluate(()=>U.P.acts['j-edit']('j1'));await page.waitForTimeout(400);assert(await page.locator('[name="ji_src_0"]').isDisabled());assert.equal(await page.getAttribute('[name="ji_qty_0"]','max'),'12');
+ await page.selectOption('[name="ji_type_0"]','Readymade');await page.waitForTimeout(150);await page.fill('[name="ji_qty_0"]','13');await save();assert((await page.locator('.mv-form-err').innerText()).includes('only 12 of this item'));
+ await page.fill('[name="ji_qty_0"]','12');await save();assert.deepEqual(await page.evaluate(()=>U.get('jobs','j1').items.map(i=>[i.src,i.qty])),[['q1:1',12]]);await page.evaluate(()=>U.upd('jobs','j1',{items:[{lid:'L1',src:'q1:1',item_id:'i1',qty:6,uom:'Nos',steps:['Printing']}]}));
+ await go('projects.add-job');await page.evaluate(()=>{P=U.P;delete P.forms['projects.add-job'];U.render();});await page.waitForTimeout(200);await page.selectOption('#up_project_id','p1');await page.waitForTimeout(300);assert.equal(await page.locator('.ji-tr').count(),1);assert.equal(await page.inputValue('[name="ji_src_0"]'),'');assert.equal(await page.locator('[name="ji_src_0"]').isDisabled(),false);
  // Edit again, then go back to the approved version.
  await go('quotations.master');await openRev('Trial change');await page.fill('[name="qi_rate_1"]','999');await save();assert.equal((await q()).revision,2);
  await go('quotations.checking');await page.locator('[data-a="q-restore"]').first().click();await page.waitForTimeout(200);await page.selectOption('#um_by','u1');await page.fill('#um_reason','Client said no');await modalSave();
@@ -57,5 +59,5 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  // Made against the project, so it is approved when saved, and counts at once.
  assert.equal(q2.status,'Approved');assert.equal(q2.made_for,'project');assert.equal(q2.approved_by,'u1');assert(q2.approved_at);await page.waitForTimeout(100);assert.equal(await page.evaluate(()=>U.projValue(U.get('projects','p1'))),v0+10000);assert.equal(await page.evaluate(()=>U.PJ.approvedFree().length),0);
  await go('projects.in-progress');await page.locator('[data-a="p-view"]').first().click();await page.waitForTimeout(300);const pv=await page.locator('#u-modal').innerText();assert(pv.includes(q2.no)&&pv.includes('UM-26/27-0001'));assert(/approved total/i.test(pv));if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/project.png'});
- assert.deepEqual(errors,[]);console.log('Quotation revise checks passed: reason, job protection, permanent line keys, versions, paused jobs, go back, several quotations per project.');await browser.close();
+ assert.deepEqual(errors,[]);console.log('Quotation revise checks passed: reason, job protection, permanent line keys, versions, jobs go on, go back, several quotations per project.');await browser.close();
 })().catch(e=>{console.error(e);process.exit(1);});

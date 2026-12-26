@@ -1,4 +1,4 @@
-// A job needs an approved quotation: Projects Pending Quotation, Pending Job Creation, Add Job and the server.
+// Projects Pending Quotation is a reminder and holds nothing up: a job can be made without a quotation, before its approval and during a revision (owner, 26/12/2026: no link between quotation and job). Also Pending Prepare Quotation.
 const root=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=root?require(root+'/playwright'):require('playwright');
 const fresh=require('./fresh.cjs');
@@ -27,9 +27,10 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const offered=async id=>{await go('projects.add-job');await wait(300);return page.evaluate(id=>[...document.querySelectorAll('#up_project_id option')].some(o=>o.value===id),id);};
  const add=o=>page.evaluate(async o=>{try{await U.add('jobs',o);return '';}catch(e){return e.msg||e.message;}},Object.assign({project_id:'p1',customer_id:'c1',status:'Pending',items:[],date:D},o));
  assert.equal(await has('projects.pending-quotation','26-27/1'),true);assert.equal((await text()).includes('26-27/3'),false,'not a finished project');assert((await text()).includes('Not made'));
- assert.equal(await has('projects.pending-jobs','26-27/1'),false);assert.equal(await has('projects.in-progress','26-27/1'),true,'every open project');assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','p1'))),['Pending Sheet','Pending Quotation','Assign Designer'],'all three are still open');assert.equal(await offered('p1'),false);
- // An open Add Job form for such a project says why; the server refuses too.
- await go('projects.pending-quotation');await page.evaluate(()=>U.P.acts['p-job']('p1|'));await wait(500);assert((await text()).includes('no approved quotation yet'));assert.equal(await page.locator('.ji-table').count(),0);assert((await add({})).includes('no approved quotation'));
+ assert.equal(await has('projects.pending-jobs','26-27/1'),false);assert.equal(await has('projects.in-progress','26-27/1'),true,'every open project');assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','p1'))),['Pending Sheet','Pending Quotation','Assign Designer'],'all three are still open');assert.equal(await offered('p1'),true,'no quotation is needed for a job');
+ // Add Job from the project opens the form with its project; the server takes the job (canceled again here, so the next checks see a project without one).
+ await go('projects.in-progress');await page.evaluate(()=>U.P.acts['p-job']('p1'));await wait(500);assert.equal(await page.locator('.ji-table').count(),1);assert((await text()).includes('26-27/1')&&!(await text()).includes('Quotation No'));assert.equal(await add({}),'');
+ {const id=await page.evaluate(async()=>{await window.UmangServer.pollNow();const j=U.rows('jobs').filter(j=>j.project_id==='p1');await U.upd('jobs',j[0].id,{status:'Canceled'});return j.length;});assert.equal(id,1);await fresh(page);await page.evaluate(()=>{U.P.forms={};});}
  // Add Quotation from the view opens the quotation for this project.
  await go('projects.pending-quotation');await page.locator('[data-a="p-quote"][data-id="p1"]').click();await wait(500);assert.equal(await page.evaluate(()=>location.hash),'#quotations.add');assert.equal(await page.evaluate(()=>U.P.forms['quotations.add'].v.src),'P:p1');await page.evaluate(()=>{U.P.forms={};});
  // Quotations > Pending Prepare Quotation holds the projects without a quotation too, and the menu counts them. The same list under Leads is for leads only.
@@ -42,7 +43,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  let o=await srcs();assert(o.includes('P:p1')&&o.includes('P:p2'));
  // Choosing the project fills its firm; a firm chosen after that stays.
  await page.evaluate(()=>{const e=document.querySelector('#up_src');e.value='P:p1';e.dispatchEvent(new Event('change',{bubbles:true}));});await wait(400);assert.equal(await page.evaluate(()=>document.querySelector('#up_firm_id').value),'f1');await page.evaluate(()=>{const e=document.querySelector('#up_firm_id');e.value='';e.dispatchEvent(new Event('change',{bubbles:true}));});await wait(300);assert.equal(await page.evaluate(()=>document.querySelector('#up_firm_id').value),'');await page.evaluate(()=>{U.P.forms={};});
- // The quotation moves on; only the approval makes the project ready for a job.
+ // The quotation moves on; the project leaves Projects Pending Quotation with the approval.
  await page.evaluate(async D=>{await U.db.collection('quotations').doc('q1').set({no:'UM-1',firm_id:'f1',customer_id:'c1',project_id:'p1',mode:'app',status:'Pending Checking',date:D,total:1180,line_seq:1,items:[{lk:'0',item_id:'i1',description:'',width:'',height:'',qty:'10',uom:'Nos',rate:'100',gst_pct:'18',base:1000,gst:180,amount:1180}]});},D);await fresh(page);
  assert.equal(await has('projects.pending-quotation','Pending Checking'),true);assert.equal(await page.locator('[data-a="p-quote"][data-id="p1"]').count(),0);await shot('pq-view');
  {let r=await prep();assert.deepEqual(r.rows.map(x=>x[1]),['26-27/2'],'gone once a quotation is made');assert.equal(r.menu,'1');assert.equal(r.foot,'1 quotation to prepare');
@@ -51,11 +52,13 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   r=await prep();assert.deepEqual(r.rows.map(x=>[x[0],x[1],x[5],x[9].replace(/\s+/g,' ')]).sort(),[['26-27/1','—','Quotation assigned from lead: Urgent','Prepare Cancel'],['—','26-27/2','Project created, quotation not made yet','Add Quotation']].sort());assert.equal(r.menu,'2');assert.equal(r.rows[0][0],'26-27/1','of one day the latest stands first, a lead or a project');
   await page.fill('#uf-q','26-27/2');await wait(500);assert.equal(await page.locator('#mod-live .mv-table tbody tr').count(),1);await page.evaluate(()=>{U.P.st={};});
   await go('leads.prepare-quotation');assert.equal(await page.locator('#mod-live [data-a="q-prepare"]').count(),1);assert.equal(await page.locator('#mod-live [data-a="p-quote"]').count(),0);}
- assert.equal(await offered('p1'),false);assert((await add({quotation_id:'q1'})).includes('not approved yet'));
+ assert.equal(await offered('p1'),true);
  await page.evaluate(async()=>{await U.upd('quotations','q1',{status:'Approved',approved_once:true});});await fresh(page);
- assert.equal(await has('projects.pending-quotation','26-27/1'),false);assert.equal(await has('projects.pending-jobs','26-27/1'),false,'only approved designs stand there');assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','p1'))),['Pending Sheet','Assign Designer']);assert.equal(await offered('p1'),true);assert.equal(await add({quotation_id:'q1'}),'');
+ assert.equal(await has('projects.pending-quotation','26-27/1'),false);assert.equal(await has('projects.pending-jobs','26-27/1'),false,'only approved designs stand there');assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','p1'))),['Pending Sheet','Assign Designer']);assert.equal(await offered('p1'),true);
+ // An app tab opened before the change still sends a quotation with the job: it is not kept.
+ assert.equal(await add({quotation_id:'q1'}),'');await fresh(page);assert.deepEqual(await page.evaluate(()=>U.rows('jobs').filter(j=>j.project_id==='p1'&&j.status!=='Canceled').map(j=>'quotation_id' in j)),[false]);
  o=await srcs();assert(!o.includes('P:p1')&&o.includes('P:p2'));await page.evaluate(()=>U.upd('quotations','q1',{status:'Rejected'}).catch(()=>{}));await fresh(page);if(await page.evaluate(()=>U.get('quotations','q1').status==='Rejected')){o=await srcs();assert(o.includes('P:p1'));}
- // A free rework job needs no quotation.
+ // A free rework job too.
  assert.equal(await add({project_id:'p2',rework:{ref:'x'}}),'');
  await go('projects.dashboard');assert.deepEqual(errors,[]);console.log('Pending quotation checks passed.');
 }finally{if(browser)await browser.close();php.kill();}})().catch(e=>{console.error(e);process.exit(1);});

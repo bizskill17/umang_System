@@ -84,13 +84,12 @@ function partScope(): array {
     if (partRight(['requisition.'])) $all(['projects','jobs','material_requisitions']);
     foreach (['job_assign','qc','dispatches','installations'] as $p) foreach ($D[$p] as $id => $b) if ($at('jobs', $b['job_id'] ?? '', 2)) $set($p, (string)$id, 2);
     foreach ($D['dispatches'] as $id => $b) foreach ((array)($b['items'] ?? []) as $x) if (is_array($x) && $at('jobs', $x['job_id'] ?? '', 2)) { $set('dispatches', (string)$id, 2); break; }
-    // Approved Designs Pending Job Creation: a designer makes the job of their own approved designs (owner's rule, 24/12/2026). For that they get the project, its jobs and its approved quotation without any price.
-    $bare = ['projects' => [], 'quotations' => []];
+    // Approved Designs Pending Job Creation: a designer makes the job of their own approved designs (owner's rule, 24/12/2026). For that they get the project and its jobs; of its quotation only the number (6., names only).
+    $bare = ['projects' => []];
     if (partRight(['design.pending-jobs'])) {
         $ok = $inP = $inL = []; foreach ($D['design_updates'] as $b) if (($b['kind'] ?? '') === 'approval' && (float)($b['approved'] ?? 0) > 0) $ok[$b['design_id'] ?? ''] = 1;
         foreach ($D['designs'] as $id => $b) if (isset($ok[$id]) && $at('designs', (string)$id, 0)) { if (!empty($b['project_id'])) $inP[$b['project_id']] = 1; elseif (!empty($b['lead_id'])) $inL[$b['lead_id']] = 1; }
-        $mk = []; foreach ($D['projects'] as $id => $b) if (($b['status'] ?? '') === 'In Progress' && (isset($inP[$id]) || isset($inL[$b['lead_id'] ?? '']))) { $mk[$id] = 1; if (!empty($b['quotation_id'])) $bare['quotations'][$b['quotation_id']] = 1; $bare['projects'][$id] = 1; }
-        foreach ($D['quotations'] as $id => $b) if (isset($mk[$b['project_id'] ?? ''])) $bare['quotations'][$id] = 1;
+        $mk = []; foreach ($D['projects'] as $id => $b) if (($b['status'] ?? '') === 'In Progress' && (isset($inP[$id]) || isset($inL[$b['lead_id'] ?? '']))) { $mk[$id] = 1; $bare['projects'][$id] = 1; }
         foreach ($D['jobs'] as $id => $b) if (isset($mk[$b['project_id'] ?? ''])) $set('jobs', (string)$id, 2);
     }
     // Tasks Pending Assigning: a designer gives the steps of the jobs made from their own designs to a machine or a vendor (owner, 25/12/2026).
@@ -110,10 +109,10 @@ function partScope(): array {
     // 6. Names only: what the records above point to
     $out = array_fill_keys(PART_PATHS, []); $todo = [];
     foreach ($L as $p => $ids) foreach ($ids as $id => $level) { $b = $D[$p][$id]; $todo[] = $b; if ($level) $b['_p'] = $level; $out[$p][$id] = $b; }
-    foreach ($bare as $p => $ids) foreach (array_keys($ids) as $id) if (isset($D[$p][$id]) && !isset($out[$p][$id])) { $b = partBare($p, $D[$p][$id]); $out[$p][$id] = $b; $todo[] = $b; }
+    foreach ($bare as $p => $ids) foreach (array_keys($ids) as $id) if (isset($D[$p][$id]) && !isset($out[$p][$id])) { $b = partBare($D[$p][$id]); $out[$p][$id] = $b; $todo[] = $b; }
     // Of a project that is not their own only the short form is sent, and it can't be saved (_np). _nq says that it has no quotation: the app can't know, because this person is not sent every quotation.
     foreach (array_keys($noQuote) as $id) {
-        if (!isset($out['projects'][$id])) { $b = partBare('projects', $D['projects'][$id]); $b['_np'] = 1; $out['projects'][$id] = $b; $todo[] = $b; }
+        if (!isset($out['projects'][$id])) { $b = partBare($D['projects'][$id]); $b['_np'] = 1; $out['projects'][$id] = $b; $todo[] = $b; }
         $out['projects'][$id]['_nq'] = 1;
     }
     // A quotation or lead of theirs that already has a project must not look as if it had none.
@@ -126,26 +125,23 @@ function partScope(): array {
     foreach ($out as &$rows) ksort($rows, SORT_STRING); unset($rows);
     return $out;
 }
-/* What a job form needs of a project and of its quotation: the items with sizes and quantities, never a price. Only the fields named here are sent, so nothing added later slips through. */
-function partBare(string $path, array $b): array {
-    $o = array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','mode','revision','approved_once','approved_at','rec_at','createdAt','updatedAt'])));
-    if ($path === 'quotations' && isset($b['items'])) $o['items'] = array_map(fn($i) => array_intersect_key((array)$i, array_flip(['lk','item_id','kind','make','type','description','location','width','height','uom','qty'])), array_values((array)$b['items']));
-    $o['_p'] = 2; if ($path === 'quotations') $o['_np'] = 1; return $o;
-}
+/* What a job form needs of a project. Only the fields named here are sent, so nothing added later slips through. */
+function partBare(array $b): array { return array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','rec_at','createdAt','updatedAt']))) + ['_p' => 2]; }
 function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
 /* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list. */
 function partBatch(array $paths, array $tokens, int $cur): array {
-    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail; $lists = $vers = []; $scope = null;
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail; $lists = $vers = [];
     foreach ($paths as $p) {
         $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
-        $scope ??= partScope(); $rows = partRows($scope[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);
+        $rows = partRows($p === 'project_rates' ? djRatesOwn() : partNow()[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);
         if (!preg_match('/^e\d+c\d+-([0-9a-f]{16})$/', $had, $m) || $m[1] !== $mark) $lists[$p] = $rows;
         $vers[$p] = $now . '-' . $mark;
     }
     return [$lists, $vers];
 }
+function partNow(): array { static $scope = null; return $scope ??= partScope(); } // once for each request
 /* May this Employee see (or change) the record? Follow-ups of a lead go with the lead. */
-function partFind(string $path, string $id): ?array { static $scope = null; $scope ??= partScope(); return $scope[$path][$id] ?? null; }
+function partFind(string $path, string $id): ?array { return partNow()[$path][$id] ?? null; }
 function partLeadOf(string $path): ?string { return preg_match('#^leads/([a-zA-Z0-9_-]{1,96})/followups$#', $path, $m) ? $m[1] : null; }
 /* The next number must also pass the numbers of records the person does not see. */
 function partCounter(string $id, ?array $body): ?array {

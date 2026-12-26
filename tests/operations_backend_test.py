@@ -63,10 +63,13 @@ def main():
                 db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);old=json.loads(db.execute("SELECT body FROM umang_documents WHERE collection_path='quotations' AND id='qk'").fetchone()[0]);old['project_id']=''
                 db.execute("UPDATE umang_documents SET body=? WHERE collection_path='quotations' AND id='qk'",[json.dumps(old)]);db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='quotation-link-v1'");db.commit();db.close()
                 qk=c.call('get&path=quotations&id=qk')['data'];assert qk['project_id']=='pk' and qk['remarks']=='ok'
-                # An approved quotation changes only by going back to checking; lines in jobs are protected; new jobs wait.
+                # A job made before 26/12/2026 from the items of a quotation: written straight into the store, because the server makes no such job any more.
+                def older(path,id,data):
+                    db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)',[path,id,json.dumps(data)]);db.commit();db.close()
+                # An approved quotation changes only by going back to checking; lines in such an older job are protected. A new job has nothing to do with the quotation (owner, 26/12/2026).
                 line=lambda i,q,**k:dict({'item_id':i,'qty':q,'uom':'Nos','width':'','height':''},**k)
                 put('quotations','qr',{'status':'Approved','customer_id':'c1','total':100,'items':[line('a','5'),line('b','10')]})
-                put('jobs','jr',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':6}]})
+                older('jobs','jr',{'quotation_id':'qr','status':'Pending','no':'26/27 - 900','items':[{'lid':'L1','src':'qr:1','qty':6}]})
                 update('quotations','qr',{'total':200},400)
                 update('quotations','qr',{'items':[line('b','12',lk='1')]},400)
                 back={'status':'Pending Checking','approved_once':True,'sent':None,'versions':[{'rev':0,'status':'Approved','sent':{'date':'2026-10-01'}}]}
@@ -74,10 +77,14 @@ def main():
                 update('quotations','qr',dict(back,items=[line('b','5',lk='1')]),400)
                 update('quotations','qr',dict(back,items=[line('c','10',lk='1')]),400)
                 update('quotations','qr',dict(back,items=[line('b','12',lk='1')]))
-                put('jobs','jr2',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':1}]},400)
+                typed=lambda **k:dict({'lid':'L1','type':'Readymade','item_id':'b','qty':1,'uom':'Nos','src':''},**k);newjob=lambda id,**k:(put('jobs',id,{'quotation_id':'qr','status':'Pending','items':[typed(**k)]}),c.call('get&path=jobs&id='+id)['data'])[1]
+                j=newjob('jr2',src='qr:1');assert 'quotation_id' not in j and j['items'][0]['src'].startswith('J:'),j   # also while the quotation is being revised, and from a page opened before the change
                 update('quotations','qr',{'sent':{'date':'2026-12-01'}},400)
                 update('quotations','qr',{'status':'Approved','sent':{'date':'2026-10-01'}})
-                put('jobs','jr2',{'quotation_id':'qr','status':'Pending','items':[{'lid':'L1','src':'qr:1','qty':1}]})
+                # The older job keeps its item when it is edited; its quotation line still can't go below it. What only new jobs hold can be taken out of the quotation.
+                update('jobs','jr',{'items':[{'lid':'L1','src':'qr:1','qty':7}]});assert c.call('get&path=jobs&id=jr')['data']['items'][0]['src']=='qr:1'
+                put('quotations','qf',{'status':'Approved','customer_id':'c1','total':100,'items':[line('b','10',lk='0')]});newjob('jr3',src='qf:0')
+                update('quotations','qf',dict(back,items=[line('a','1',lk='1')]))
                 # Approved designs in a job: only approvals of a design of this project or its lead, each in one live job; the designer is taken from the design.
                 put('quotations','qd',{'status':'Approved','customer_id':'c1','items':[{'lk':'0','qty':'50'}]});put('projects','pd',{'status':'In Progress','lead_id':'l1','sheet_status':'Submitted'});put('projects','pe',{'status':'In Progress','sheet_status':'Submitted'})
                 put('designs','dd',{'project_id':'pd','count':50,'designer':'u7','done':{'completed':21,'approved':21}});put('designs','dl',{'lead_id':'l1','count':1,'vendor_id':'v1','designer':''});put('designs','de',{'project_id':'pe','count':1,'designer':'u8'})

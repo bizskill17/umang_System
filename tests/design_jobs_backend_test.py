@@ -1,5 +1,5 @@
-"""Jobs from approved designs, their rates and billing, and assigning many tasks (api/design_jobs.php), against an isolated SQLite store; never accesses production."""
-import hashlib, json, os, shutil, socket, subprocess, tempfile, threading, time
+"""Jobs from approved designs and jobs of typed items, their rates and billing, and assigning many tasks (api/design_jobs.php), against an isolated SQLite store; never accesses production."""
+import hashlib, json, os, re, shutil, socket, sqlite3, subprocess, tempfile, threading, time
 from pathlib import Path
 from backend_test import Client, ADMIN_PASSWORD
 ROOT=Path(__file__).resolve().parents[1]
@@ -53,8 +53,8 @@ def main():
                 step('x3','d1','revised',['4'],remarks='bigger');step('w3','d1','completed',['4']);step('a3','d1','approved',['4'])
                 update('jobs','j1',{'status':'Canceled'});step('x4','d1','revised',['1'],remarks='free again');step('w4','d1','completed',['1']);step('a4','d1','approved',['1'])   # a canceled job gives its designs back
                 put('jobs','j2',job([it(1,'D:d1:1',2,'Printing','Laser'),it(2,'D:d1:2',4,'Printing')]));put('jobs','j3',job([it(1,'D:d2:1',2,'Printing')],'p2','q2'))
-                # an approved design can be linked to a job that was made from the quotation before
-                put('jobs','jo',job([it(1,'q1:0',1,'Printing')],design_lines=['D:d1:4']));assert get('jobs','jo')['designer']=='u7';r=put('jobs','jz',job([it(1,'D:d1:4',2,'Printing')]),400);assert says(r,'already in Job'),r;update('jobs','jo',{'status':'Canceled'})
+                # an approved design can be linked to a job of typed items that was made before
+                put('jobs','jo',job([it(1,'',1,'Printing')],design_lines=['D:d1:4']));assert get('jobs','jo')['designer']=='u7';r=put('jobs','jz',job([it(1,'D:d1:4',2,'Printing')]),400);assert says(r,'already in Job'),r;update('jobs','jo',{'status':'Canceled'})
                 # ---- assigning many tasks at once
                 def give(tasks,status=200,who=c,**k):return who.call('jobtasks',dict({'stage':'Printing','tasks':tasks,'date':'2026-12-25','target':'2026-12-30'},**k),expected=status)
                 T=lambda j,l,**k:dict({'job_id':j,'lid':l},**k)
@@ -87,12 +87,15 @@ def main():
                 r=put('project_rates','p1',{'rates':{src('1'):{'rate':'100','per':'area','gst':'12'}}},400);assert says(r,'GST'),r
                 r=bill('b3',[dict(line('1',10),gst=5)],400);assert r
                 put('dispatches','x1b',{'no':'1b','project_id':'p1','customer_id':'c1','date':'2026-12-26','installation':True,'items':[{'job_id':'j2','lid':'L1','qty':1}]});assert says(bill('b3',[line('1',3001)],400),'delivery challan');bill('b3',[line('1',3000)])
-                # Full or part: ready-made items and charges of the quotation, and every design, count; the production line of the quotation does not
+                # Full or part: the charges of the quotation and every item of a job count; an item that stands only in the quotation does not
                 for x in ['b1','b2','b3']:update('proformas',x,{'status':'Pending Tally'})
                 post=lambda ids,no,amt:c.call('proforma',{'cmd':'post','ids':ids,'no':no,'date':'2026-12-27','amount':str(amt),'by':'u7','reason':'r'});r=post(['b1'],'T1',3540);assert r['bill_type']=='Part'
                 # a project that began the old way: 2 of 5 were put in a job from the quotation, the rest was designed. Only those 2 are billed from the quotation, and the bill is then full
                 Q('q3','p3',[ql('0','i1',5,100,15000)]);put('projects','p3',{'no':'26-27/p3','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','quotation_id':'q3','owner':'x'})
-                put('jobs','o3',job([it(1,'q3:0',2,'Printing',item_id='i1',width='10',height='3')],'p3','q3'));put('designs','d5',{'no':'DSN-d5','project_id':'p3','customer_id':'c1','designer':'u8','approval_required':True,'lines':[row(qty=1)]});step('w7','d5','completed',['1']);step('a7','d5','approved',['1']);put('jobs','n3',job([it(1,'D:d5:1',1,'Printing')],'p3','q3'))
+                # such a job is written straight into the store: the server makes none any more (owner, 26/12/2026)
+                def older(id,data):
+                    db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);db.execute("INSERT INTO umang_documents(collection_path,id,body) VALUES('jobs',?,?)",[id,json.dumps(data)]);db.commit();db.close()
+                older('o3',job([it(1,'q3:0',2,'Printing',item_id='i1',width='10',height='3')],'p3','q3',no='26/27 - 903'));put('designs','d5',{'no':'DSN-d5','project_id':'p3','customer_id':'c1','designer':'u8','approval_required':True,'lines':[row(qty=1)]});step('w7','d5','completed',['1']);step('a7','d5','approved',['1']);put('jobs','n3',job([it(1,'D:d5:1',1,'Printing')],'p3','q3'))
                 put('dispatches','x3',{'no':'3','project_id':'p3','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'o3','lid':'L1','qty':2},{'job_id':'n3','lid':'L1','qty':1}]})
                 old={'src':'q3:0','item_id':'i1','base':6000,'gst':1080,'gst_pct':'18'};new={'src':'D:d5:1','item_id':'i1','base':3000,'gst':540,'gst_pct':'18'}
                 bill('c1',[old],p='p3');bill('c2',[new],p='p3')
@@ -102,8 +105,43 @@ def main():
                 Q('q9','p9',[ql('0','i1',5,100,15000)]);put('projects','p9',{'no':'26-27/p9','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','quotation_id':'q9','owner':'x'})
                 put('designs','d9',{'no':'DSN-d9','project_id':'p9','customer_id':'c1','designer':'u8','approval_required':True,'lines':[row(width='',height='',uom='',qty=3)]});step('w9','d9','completed',['1']);step('a9','d9','approved',['1']);put('jobs','j9',job([it(1,'D:d9:1',3,'Printing')],'p9','q9'));x=get('jobs','j9')['items'][0];assert (x['width'],x['height'],x['uom'],x['qty'])==('','','',3),x
                 put('dispatches','x9',{'no':'9','project_id':'p9','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'j9','lid':'L1','qty':3}]});n9={'src':'D:d9:1','item_id':'i1','base':150,'gst':27,'gst_pct':'18'}
-                assert says(bill('e9',[n9],400,'p9'),'Fill the rate');assert says(put('project_rates','p9',{'rates':{'D:d9:1':{'rate':'50','per':'area','gst':'18'}}},400),'choose Per Piece')
+                assert says(bill('e9',[n9],400,'p9'),'Fill the rate');assert says(put('project_rates','p9',{'rates':{'D:d9:1':{'rate':'50','per':'area','gst':'18'}}},400),'per sq. ft.')
                 put('project_rates','p9',{'rates':{'D:d9:1':{'rate':'50','per':'piece','gst':'18'}}});bill('e9',[n9],p='p9')
+                # ---- items typed by hand (owner, 26/12/2026: "No link with quotation"): no quotation is needed for the job, and it is billed from the job
+                put('projects','t1',{'no':'26-27/t1','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','owner':'x'});T1=dict(p='t1',q='q1')
+                ty=lambda n,**k:dict({'lid':'L%d'%n,'type':'Readymade','src':'','qty':4,'uom':'Nos','item_id':'i3','width':'','height':'','description':'Roll-up','location':'Shop','parts':[],'steps':[]},**k);srcs=lambda id:[x['src'] for x in get('jobs',id)['items']]
+                for bad,t in [(dict(item_id=''),'Choose the item'),(dict(qty=0),'quantity above 0'),(dict(uom=''),'Choose a unit'),(dict(width='3'),'Width and Height'),(dict(width='3',height='6'),'Foot, Inch, cm or Metre')]:
+                    r=put('jobs','tx',job([ty(1,**bad)],**T1),400);assert says(r,t),(t,r)
+                put('jobs','t1',job([ty(1),ty(2,item_id='i2',width='8',height='3',uom='Foot',qty=2),ty(3,src='q1:1'),ty(4,src='J:0000000000000000')],**T1));j=get('jobs','t1');S=srcs('t1')
+                assert 'quotation_id' not in j and len(set(S))==4 and all(re.fullmatch('J:[a-f0-9]{16}',x) for x in S) and 'J:0000000000000000' not in S,j   # its own names, whatever the page sent
+                # the names stay while the numbers close up; another item, and a copy of a row, get new ones
+                I=get('jobs','t1')['items'];update('jobs','t1',{'items':[dict(I[1],lid='L1'),dict(I[0],lid='L2',qty=5),dict(I[2],lid='L3',item_id='i1'),dict(I[0],lid='L4')]});N=srcs('t1');assert N[:2]==[S[1],S[0]] and N[2] not in S and N[3] not in S and len(set(N))==4,N
+                update('jobs','t1',{'items':get('jobs','t1')['items'][:2]});update('jobs','t1',{'remarks':'x'});assert srcs('t1')==N[:2]
+                ban,sta=N[:2];tl=lambda s,base,i='i3':{'src':s,'item_id':i,'base':base,'gst':round(base*.18,2),'gst_pct':'18'}
+                put('dispatches','tx1',{'no':'t1','project_id':'t1','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'t1','lid':'L1','qty':2},{'job_id':'t1','lid':'L2','qty':3}]})
+                assert says(bill('t9',[tl(sta,100)],400,'t1'),'no approved quotation')
+                # a quotation made later gives the rate of the standee by its name and is billed for its charge; its own standees are not billed from it
+                Q('tq','t1',[ql('0','i3',10,250,2500,width='',height='',uom='Nos',make='Readymade'),{'lk':'1','kind':'charge','item_id':'i2','qty':'1','rate':'1000','gst_pct':'18','base':1000,'gst':180,'amount':1180}])
+                assert says(bill('t9',[tl('tq:0',250)],400,'t1'),'billed from the job') and says(bill('t9',[tl(sta,751)],400,'t1'),'delivery challan') and says(bill('t9',[tl(ban,960,'i2')],400,'t1'),'Fill the rate')
+                assert says(put('project_rates','t1',{'rates':{'J:0000000000000000':{'rate':'5','per':'piece'}}},400),'not there') and says(put('project_rates','t1',{'rates':{sta:{'rate':'5','per':'area'}}},400),'no size')
+                put('project_rates','t1',{'rates':{ban:{'rate':'20','per':'area','gst':'18'}}});bill('t9',[tl(sta,750),tl(ban,960,'i2'),tl('tq:1',1000,'i2')],p='t1')   # 3 x 250; 8 x 3 x 2 x 20
+                assert says(put('project_rates','t1',{'rates':{ban:{'rate':'19','per':'area','gst':'18'}}},400),'already on proforma')
+                # what is billed stays in the job
+                I=get('jobs','t1')['items'];chg=lambda items,t:says(update('jobs','t1',{'items':items},400),t)
+                assert chg(I[:1],'stays in this job') and chg([dict(I[0],item_id='i1'),I[1]],'stays in this job') and chg([dict(I[0],height='2'),I[1]],'below that') and chg([I[0],dict(I[1],qty=2)],'below that')
+                update('jobs','t1',{'items':[I[0],dict(I[1],qty=3)]});assert says(update('jobs','t1',{'status':'Canceled'},400),'on a proforma');assert srcs('t1')==N[:2]
+                # posted: full, because nothing of the job or of the charges is left; the seven other standees of the quotation do not count
+                update('proformas','t9',{'status':'Pending Tally'});r=post(['t9'],'T9',3197.8);assert r['bill_type']=='Full',r
+                # goods returned for credit: one standee of three
+                r=c.call('credit',{'cmd':'return','dispatch_id':'tx1','date':'2026-12-26','by':'u7','reason':'broken','outcome':'Credit','items':[{'job_id':'t1','lid':'L2','qty':1}]});assert len(r['notes'])==1 and not r['by_hand'],r
+                cn=[x['data'] for x in c.call('list&path=credit_notes')['docs']];assert [(x['project_id'],x['subtotal'],x['lines'][0]['src']) for x in cn]==[('t1',250,sta)],cn
+                # Cancel Order: two of five typed standees are delivered, the client keeps these; the banner is not made
+                put('projects','t2',{'no':'26-27/t2','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','owner':'x'});Q('tr','t2',[ql('0','i3',5,250,1250,width='',height='',uom='Nos')]);put('jobs','t2',job([ty(1,qty=5),ty(2,item_id='i2',width='8',height='3',uom='Foot',qty=2)],'t2'));a,b=srcs('t2')
+                put('dispatches','tx2',{'no':'t2','project_id':'t2','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'t2','lid':'L1','qty':2}]});r=c.call('credit',{'cmd':'cancel_order','project_id':'t2','date':'2026-12-26','by':'u7','reason':'stopped','lines':{a:{'qty':2,'charge':'500'},b:{'qty':0,'charge':'0'}}});assert r['ok'] and not r['final'],r
+                assert [(x['src'],x['qty']) for x in get('jobs','t2')['items']]==[(a,2)];assert says(bill('ta',[tl(a,501)],400,'t2'),'delivery challan');bill('ta',[tl(a,500)],p='t2')
+                # free rework: no name, never billed. An older job from a quotation keeps its items when it is edited, and gets no new ones from there
+                put('jobs','tw',job([ty(1)],rework={'ref':'x'},**T1));assert srcs('tw')==[''];update('jobs','tw',{'items':[ty(1,qty=2)]});assert srcs('tw')==['']
+                update('jobs','o3',{'items':[it(1,'q3:0',3,'Printing',width='10',height='3'),ty(2,src='q3:0'),ty(3,src='q3:7')]});O3=srcs('o3');assert O3[:2]==['q3:0','q3:0'] and O3[2].startswith('J:') and get('jobs','o3')['quotation_id']=='q3',O3
                 # ---- an item quoted in Running Inch (height or width x quantity x rate): 15 is for one inch, so it is never taken as the rate of one piece; the other item is filled as before
                 Q('q10','p10',[ql('0','i2',8,15,1440,uom='Running Inch',width='12',height=''),ql('1','i3',1,50,50,uom='Nos',width='',height='')]);put('projects','p10',{'no':'26-27/p10','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','quotation_id':'q10','owner':'x'})
                 put('designs','d10',{'no':'DSN-d10','project_id':'p10','customer_id':'c1','designer':'u8','approval_required':True,'lines':[row(item_id='i2',width=60,height=12,uom='Inch',qty=1),row(item_id='i3',width='',height='',uom='',qty=1)]});step('w10','d10','completed',['1','2']);step('a10','d10','approved',['1','2'])
@@ -111,6 +149,13 @@ def main():
                 ri=lambda k,i,b:{'src':'D:d10:'+k,'item_id':i,'base':b,'gst':round(b*.18,2),'gst_pct':'18'}
                 assert says(bill('r1',[ri('1','i2',15)],400,'p10'),'Fill the rate');bill('r1',[ri('2','i3',50)],p='p10')
                 put('project_rates','p10',{'rates':{'D:d10:1':{'rate':'1440','per':'piece','gst':'18'}}});bill('r2',[ri('1','i2',1440)],p='p10')
+                # ---- the same item typed by hand in a job, in Running Inch: height or width (the higher one) x quantity x rate, with the rate of the quotation; one side is enough. Another item of the quotation is not mixed up with it
+                L=lambda **k:ty(1,**dict(dict(item_id='i2',uom='Running Inch',width='',height='12',qty=8),**k));T10=dict(p='p10',q='')
+                assert says(put('jobs','tr',job([L(height='')],**T10),400),'Enter the height or the width of an item in Running Inch');put('jobs','tr',job([L(),dict(L(height='',width='',uom='Nos',qty=2),lid='L2'),dict(L(width='60',uom='Rng. Inch',qty=1),lid='L3'),dict(L(width='10',height='',qty=2),lid='L4')],**T10));ru,pl,wd,on=srcs('tr')
+                put('dispatches','xr',{'no':'11','project_id':'p10','customer_id':'c1','date':'2026-12-26','items':[{'job_id':'tr','lid':'L1','qty':4},{'job_id':'tr','lid':'L2','qty':2},{'job_id':'tr','lid':'L3','qty':1},{'job_id':'tr','lid':'L4','qty':1}]})
+                assert says(bill('r3',[tl(ru,721,'i2')],400,'p10'),'delivery challan');bill('r3',[tl(ru,720,'i2'),tl(wd,900,'i2'),tl(on,150,'i2')],p='p10')   # 12 x 4 x 15, 60 x 1 x 15 and 10 x 1 x 15
+                assert says(bill('r4',[tl(pl,30,'i2')],400,'p10'),'Fill the rate') and says(put('project_rates','p10',{'rates':{pl:{'rate':'15','per':'inch','gst':'18'}}},400),'not in Running Inch') and says(put('project_rates','p10',{'rates':{ru:{'rate':'15','per':'area','gst':'18'}}},400),'per sq. ft.')
+                assert says(put('project_rates','p10',{'rates':{ru:{'rate':'7','per':'inch','gst':'18'}}},400),'already on proforma') and says(put('project_rates','p10',{'rates':{ru:{'rate':'20','per':'foot','gst':'18'}}},400),'choose Per');put('project_rates','p10',{'rates':{ru:{'rate':'20','per':'inch','disc':'10','gst':'18'}}});assert says(bill('r5',[tl(ru,145,'i2')],400,'p10'),'delivery challan');bill('r5',[tl(ru,144,'i2')],p='p10')   # 12 x 4 x 20 less 10% = 864, 720 are billed
                 # ---- Cancel Order knows the designs
                 r=c.call('credit',{'cmd':'cancel_order','project_id':'p2','date':'2026-12-25','by':'u7','reason':'client stopped','lines':{'D:d2:1':{'qty':0,'charge':'0'},'D:d3:1':{'qty':0,'charge':'0'}}});assert r['final'],r
                 assert get('jobs','j3')['status']=='Canceled'
@@ -157,11 +202,11 @@ def main():
                 Z.call('update',{'path':'job_assign','id':'b1','data':{'completed':1}});asg('b2',ZZ,200,vendor_id='v1');assert need()=={}   # given from the older screen: the mark goes
                 update('projects','p1',{'controller':'','owner':''})
                 # all screens without the tick gives no vendor; the tick of its own does
-                put('designs','dw',{'no':'DSN-dw','project_id':'p1','customer_id':'c1','designer':'u7','approval_required':True,'lines':[row(description='W')]});step('ww','dw','completed',['1']);step('aw','dw','approved',['1']);put('jobs','j9',job([it(1,'D:dw:1',2,'Printing')]))
+                put('designs','dw',{'no':'DSN-dw','project_id':'p1','customer_id':'c1','designer':'u7','approval_required':True,'lines':[row(description='W')]});step('ww','dw','completed',['1']);step('aw','dw','approved',['1']);put('jobs','jw',job([it(1,'D:dw:1',2,'Printing')]))
                 for tick,st in [(None,400),(False,400),(True,200)]:
-                    update('masters/users/rows','z1',dict({'allowed_views':None,'perm_add':None,'perm_edit':None},**({} if tick is None else {'assign_outsource':tick})));Z=Client(c.base);Z.login('Zed',pw);r=give([T('j9','L1.1')],st,Z,vendor_id='v1');assert st==200 or says(r,'Required Outsource'),r
-                raw=json.dumps(A.call('batch&paths=projects,quotations,jobs,designs,proformas&vers=,,,,')['lists']);assert '"rate"' not in raw and '"base"' not in raw
-                print('Jobs from designs passed: approved once, own project, assigning, Work Order of one project, rates, billing from the delivery challan, Cancel Order, rights.')
+                    update('masters/users/rows','z1',dict({'allowed_views':None,'perm_add':None,'perm_edit':None},**({} if tick is None else {'assign_outsource':tick})));Z=Client(c.base);Z.login('Zed',pw);r=give([T('jw','L1.1')],st,Z,vendor_id='v1');assert st==200 or says(r,'Required Outsource'),r
+                L=A.call('batch&paths=projects,quotations,jobs,designs,proformas&vers=,,,,')['lists'];raw=json.dumps(L);assert '"rate"' not in raw and '"base"' not in raw and '"no"' in json.dumps(L['quotations']) and '"items"' not in json.dumps(L['quotations']),json.dumps(L['quotations'])[:600]   # of a quotation only its number
+                print('Jobs passed: approved designs once and of the own project, typed items without a quotation, assigning, Work Order of one project, rates, billing from the delivery challan, returns, Cancel Order, rights.')
             finally:
                 proc.terminate();proc.wait(timeout=10)
                 if os.environ.get('SHOWLOG'):print((root/'server.log').read_text()[-3000:])
