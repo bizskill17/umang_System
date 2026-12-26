@@ -21,3 +21,17 @@
 #qi-wrap .qi-del svg { width: 21px; height: 21px; }
 #qi-wrap .qi-del:hover:not(:disabled) { background: #ffdade !important; color: #c40015 !important; }
 #qi-wrap .qi-del:disabled { opacity: 1; color: #ba6570 !important; border-color: #e4b4ba !important; background: #fff5f6; cursor: not-allowed; }
+/* The handle on the left that moves a line. */
+#qi-wrap .qc-grip { width: 44px; min-width: 44px; padding: 0; text-align: center; }
+#qi-wrap .qi-grip { all: unset; box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; width: 44px; min-height: 56px; border-radius: 8px; color: #5c6684; cursor: grab; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+#qi-wrap .qi-grip:hover:not(:disabled) { background: #e3ebfd; color: #2f64d8; }
+#qi-wrap .qi-grip:focus-visible { outline: 3px solid var(--focus); outline-offset: -3px; }
+#qi-wrap .qi-grip:disabled { opacity: .35; cursor: not-allowed; }
+#qi-wrap .row-moving { position: relative; overflow-y: hidden; }
+#qi-wrap .row-moving tbody tr { transition: transform .15s ease; }
+/* The lines of a table do not move with a row, so each cell draws its own while a row is held. */
+#qi-wrap .row-moving tbody td { border-color: transparent !important; box-shadow: inset 0 -1px 0 var(--line-soft, var(--border)), inset -1px 0 0 var(--line-soft, var(--border)); }
+#qi-wrap .row-moving tbody tr.row-held { position: relative; z-index: 3; transition: none; background: var(--surface, #fff); outline: 2px solid var(--c); outline-offset: -1px; box-shadow: 0 16px 30px -10px rgba(20, 33, 61, .55); }
+#qi-wrap .row-held .qi-grip, #qi-wrap .row-held .qi-grip:hover { background: #e3ebfd; color: #2f64d8; cursor: grabbing; }
+#qi-wrap .row-slot { position: absolute; left: 0; box-sizing: border-box; border: 2px dashed var(--c); border-radius: 8px; background: #e3ebfd; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) { #qi-wrap .row-moving tbody tr { transition: none; } }

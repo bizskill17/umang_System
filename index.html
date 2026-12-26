@@ -4862,6 +4862,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function delCell(i, len) {
     return '<td class="qc-act"><button type="button" class="qi-del" data-a="q-del-row" data-id="' + i + '" title="Remove item" aria-label="Remove item ' + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-2 6h10l-1 11H8L7 9Zm3 2v7h2v-7h-2Zm4 0v7h2v-7h-2Z"/></svg></button></td>';
   }
+  // The handle on the left of a line: assets/table-drag.js moves the line, and the order on the screen is the order that is saved and printed.
+  function gripCell(i, len) {
+    return '<td class="qc-grip"><button type="button" class="qi-grip" title="Drag to move this line" aria-label="Move item ' + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="14" height="22" viewBox="0 0 14 22" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.9"/><circle cx="10" cy="4" r="1.9"/><circle cx="4" cy="11" r="1.9"/><circle cx="10" cy="11" r="1.9"/><circle cx="4" cy="18" r="1.9"/><circle cx="10" cy="18" r="1.9"/></svg></button></td>';
+  }
   U.act("q-basis", function () { U.render(); });
   /* Type of a line: Production or Readymade is carried into the job (kept as "make"); a Charge is only billed. */
   var QTYPES = ["Production", "Readymade", "Charge"];
@@ -4881,17 +4885,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var opts = {}; ["uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
     var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools">' + U.QS.button(items) + '<button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>' + U.QS.note(v);
-    h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th>Type <span class="req">*</span></th><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
+    h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th class="qc-grip" aria-label="Move"></th><th>Type <span class="req">*</span></th><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
       var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], k === "item_id" ? selOpts(k, it) : opts[k] || [], U.QS.empty(it, k)) + "</td>"; };
       if (isCharge(it)) {
         var L = lump(it);
-        h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + '<td class="qc-out">—</td>' + cell("description") +
+        h += '<tr class="qi-tr qi-charge" data-i="' + i + '">' + gripCell(i, items.length) + typeCell(it, i) + cell("item_id") + '<td class="qc-out">—</td>' + cell("description") +
           '<td colspan="2"><select name="qi_basis_' + i + '" aria-label="Charged by for item ' + (i + 1) + '" data-onchange="q-basis"><option value="lump"' + (L ? " selected" : "") + '>Lumpsum</option><option value="qty"' + (L ? "" : " selected") + ">By quantity</option></select></td>" +
           (L ? '<td class="qc-out" colspan="2">Lumpsum</td>' : cell("qty") + cell("uom")) + '<td class="qc-out">—</td>' + cell("rate") +
           '<td class="qc-out"><output id="qo_base_' + i + '">' + U.num(c.base) + "</output></td>" + cell("gst_pct") + '<td class="qc-out"><output id="qo_gst_' + i + '">' + U.num(c.gst) + '</output></td><td class="qc-out"><output id="qo_amt_' + i + '"><b>' + U.num(c.amount) + "</b></output></td>" + delCell(i, items.length) + "</tr>"; return;
       }
-      h += '<tr class="qi-tr" data-i="' + i + '">' + typeCell(it, i) + cell("item_id") + quotePhotoHtml(it, i) + cell("description") + cell("width") + cell("height") + cell("qty") + cell("uom") +
+      h += '<tr class="qi-tr" data-i="' + i + '">' + gripCell(i, items.length) + typeCell(it, i) + cell("item_id") + quotePhotoHtml(it, i) + cell("description") + cell("width") + cell("height") + cell("qty") + cell("uom") +
         '<td class="qc-out"><output id="qo_area_' + i + '">' + (c.area === "" ? "—" : U.num(c.area)) + "</output></td>" + cell("rate") +
         '<td class="qc-out"><output id="qo_base_' + i + '">' + U.num(c.base) + "</output></td>" + cell("gst_pct") +
         '<td class="qc-out"><output id="qo_gst_' + i + '">' + U.num(c.gst) + '</output></td><td class="qc-out"><output id="qo_amt_' + i + '"><b>' + U.num(c.amount) + "</b></output></td>" +
@@ -7780,7 +7784,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/pager.js?v=20261114p3"></script>
 <script src="assets/datefmt.js?v=20261117d1"></script>
 <script src="assets/spinner.js?v=20261117s1"></script>
-<script src="assets/table-drag.js?v=20261216a"></script>
+<script src="assets/table-drag.js?v=20261226a"></script>
 <script>
 /* Keep navigation and read-only details legible when Chrome's page zoom is reduced. */
 (function () {
@@ -7824,7 +7828,7 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/export-controls.css?v=20261028-position">
 
-<link rel="stylesheet" href="assets/quotation-photo.css?v=20261226a">
+<link rel="stylesheet" href="assets/quotation-photo.css?v=20261226b">
 
 <script>
 /* Tells the user when a newer version of the app has been published, so an old cached page is not used. */
