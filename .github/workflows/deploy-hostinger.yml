@@ -99,6 +99,7 @@ jobs:
           php -l api/part.php
           php -l api/part_names.php
           php -l api/quote_numbers.php
+          php -l api/job_delete.php
           php -l api/design_jobs.php
           php -l config/database.example.php
           node tests/check-js.cjs
@@ -109,6 +110,7 @@ jobs:
           python3 tests/quote_numbers_backend_test.py
           python3 tests/old_jobs_backend_test.py
           python3 tests/purpose_backend_test.py
+          python3 tests/job_delete_backend_test.py
           python3 tests/design_jobs_backend_test.py
           python3 tests/job_billing_backend_test.py
           python3 tests/work_order_backend_test.py
