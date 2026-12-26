@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const vm = require('node:vm');
 const crypto = require('node:crypto').webcrypto;
 const code = fs.readFileSync('assets/hostinger.js', 'utf8');
-const calls = [], timers = new Map(), delays = new Map(); let nextTimer = 0, docs = [], snapshots = [], failure = false;
+const calls = [], timers = new Map(), delays = new Map(); let nextTimer = 0, docs = [], snapshots = [], failure = false, same = false;
 const context = { URL, FormData, Blob, crypto, Set, Promise, console, performance,
   location: { hash: '#projects.pending-sheet', reload() {} },
   document: { baseURI: 'https://example.test/', hidden: false, addEventListener() {} },
@@ -21,6 +21,7 @@ const context = { URL, FormData, Blob, crypto, Set, Promise, console, performanc
     }
     if (action === 'batch') {
       if (failure) throw new Error('offline');
+      if (same) return res({lists:{}}); // nothing changed since the last refresh
       const lists = {}; for (const p of u.searchParams.get('paths').split(',')) lists[p] = structuredClone(docs);
       return res(({lists}));
     }
@@ -59,8 +60,12 @@ const flush = async () => { for (let i = 0; i < 5; i++) { const fns=[...timers.v
   const waits=()=>Math.min(...[...timers].filter(t=>t[1].name==='pollNow').map(t=>delays.get(t[0])));
   const running=context.UmangServer.pollNow(); db.collection('leads').onSnapshot(()=>{}); await running; assert.equal(waits(),100);
   await context.UmangServer.pollNow(); assert.equal(waits(),60000);
-  failure=true; await context.UmangServer.pollNow(); await tick(); assert.equal(errors,1);
-  failure=false; await context.UmangServer.pollNow(); await tick();
+  // One refresh without an answer is asked again after 2 and 5 seconds and nobody is told. After the third the screens are told and it is tried every 10 seconds; the first answer gives them their lists again, also when nothing changed.
+  const slept=[],through=async p=>{let done=false;p.then(()=>{done=true;});while(!done){await tick();for(const [id,fn] of [...timers])if([2000,5000].includes(delays.get(id))){slept.push(delays.get(id));timers.delete(id);fn();}await tick();}},asked=()=>calls.filter(c=>c.action==='batch').length;
+  let n=asked(),seen=snapshots.length;failure=true;const once=context.UmangServer.pollNow();await tick();await tick();failure=false;await through(once);assert.equal(errors,0);assert.equal(asked()-n,2);assert.deepEqual(slept.splice(0),[2000]);assert.equal(waits(),60000);
+  n=asked();failure=true;await through(context.UmangServer.pollNow());assert.equal(errors,1);assert.equal(asked()-n,3);assert.deepEqual(slept.splice(0),[2000,5000]);assert.equal(waits(),10000);
+  n=asked();await through(context.UmangServer.pollNow());assert.equal(asked()-n,1);assert.equal(waits(),10000);
+  same=true;seen=snapshots.length;failure=false;await through(context.UmangServer.pollNow());await tick();assert.equal(snapshots.length,seen+1);assert.equal(waits(),60000);await through(context.UmangServer.pollNow());assert.equal(snapshots.length,seen+1);same=false;await through(context.UmangServer.pollNow());await tick();
   assert.equal(snapshots.at(-1)[0].next,2);
   unsubscribe();
   assert.match(context.UmangServer.blobURL('abc'),/api\/index.php\?action=blob&id=abc/);

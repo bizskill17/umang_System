@@ -36,7 +36,7 @@
   /* All open lists refresh together in ONE request (one MySQL connection), at most once a minute while
      the tab is visible, never while it is hidden, and straight away after a save, on focus or a screen change.
      Shared hosting caps MySQL connections per hour, so this keeps usage low. */
-  var POLL_MS = 60000, pollTimer = null, polling = false, pollAgain = false;
+  var POLL_MS = 60000, LOST_MS = 10000, lost = false, pollTimer = null, polling = false, pollAgain = false;
   var cache = {};  // path -> { v: token from the server, rows } — also kept on this device (see store)
   /* Lists are kept in this browser's IndexedDB, per signed-in user, so opening the app shows the last data
      straight away and only the records that changed since are downloaded. Cleared on sign-out. */
@@ -69,8 +69,16 @@
   function schedule(ms) {
     clearTimeout(pollTimer); pollTimer = null;
     if (!subscriptions.size) return;
-    if (document.hidden && ms >= POLL_MS) return;
+    if (document.hidden && ms >= LOST_MS) return;
     pollTimer = setTimeout(pollNow, ms);
+  }
+  /* One refresh without an answer is no lost connection (the internet was away for a moment, the computer has just woken up): it is asked again after 2 and after 5 seconds.
+     Only then the screens are told. From then on it is tried every 10 seconds, and with the first answer the note goes away by itself. */
+  async function ask(query) {
+    for (var i = 0; ; i++) {
+      try { return await request('batch', query, true); }
+      catch (e) { if (lost || i > 1 || !e || e.code !== 'unavailable') throw e; await new Promise(function (r) { setTimeout(r, i ? 5000 : 2000); }); }
+    }
   }
   async function pollNow() {
     clearTimeout(pollTimer); pollTimer = null;
@@ -93,7 +101,7 @@
         // Lists this device has never downloaded: show the "Loading data…" badge if it takes a moment.
         var firstTime = paths.some(function (p) { return !cache[p]; }), busyT = firstTime ? setTimeout(function () { if (window.UmangBusy) window.UmangBusy(true); }, 400) : null;
         var result;
-        try { result = await request('batch', { paths: paths.join(','), vers: vers.join(',') }, true); }
+        try { result = await ask({ paths: paths.join(','), vers: vers.join(',') }); lost = false; }
         finally { if (busyT) { clearTimeout(busyT); if (window.UmangBusy) window.UmangBusy(false); } }
         server.part = !!result.part; var lists = result.lists || {}, delta = result.delta || {}, sv = result.vers || {}, changed = {};
         paths.forEach(function (p) {
@@ -105,18 +113,18 @@
           if (changed[p]) persist(p);
         });
         var td = performance.now();
-        subs.forEach(function (s) { if (subscriptions.has(s) && cache[s.path] && (changed[s.path] || !s.got)) { s.got = true; s.deliver(cache[s.path].rows); } });
+        subs.forEach(function (s) { if (subscriptions.has(s) && cache[s.path] && (changed[s.path] || !s.got || s.lost)) { s.got = true; s.lost = false; s.deliver(cache[s.path].rows); } });
         var L = speed.last || {}, fl = Object.keys(lists), dl = Object.keys(delta);
         speed.add(speed.sync, { at: new Date(), lists: paths.length, ms: L.ms, srv: L.srv, kb: L.kb, show: Math.round(performance.now() - td),
           full: fl.map(function (p) { return p.replace('masters/', '').replace('/rows', '') + ' ' + (lists[p] || []).length; }),
           changed: dl.reduce(function (n, p) { return n + (delta[p].rows || []).length + (delta[p].del || []).length; }, 0) });
       }
-    } catch (e) { subs.forEach(function (s) { if (subscriptions.has(s)) s.fail(e); }); }
+    } catch (e) { lost = !!e && e.code === 'unavailable'; subs.forEach(function (s) { if (subscriptions.has(s) && !s.lost) s.fail(e); }); }
     finally {
       polling = false;
       if (pollAgain) { pollAgain = false; schedule(50); }
       // A screen opened or a record saved while this refresh was running has asked for one more: that one stays. It is not put off to the next minute.
-      else if (!pollTimer) schedule(POLL_MS);
+      else if (!pollTimer) schedule(lost ? LOST_MS : POLL_MS);
     }
   }
   server.jobPdf = function(id, bytes) { if (!bytes) return request('jobpdf', { id: id }); var f = new FormData(); f.append('id', id); f.append('file', new Blob([bytes], { type: 'application/pdf' }), 'job.pdf'); return request('jobpdf', f); };
@@ -152,7 +160,7 @@
           var sub = { path: path,
             run: function () { schedule(100); },
             deliver: function (rows) { if (rows === previous) return; previous = rows; var docs = rows.map(snap); next({ docs: docs, size: docs.length, empty: !docs.length, metadata: {}, docChanges: function () { return []; } }); },
-            fail: function (e) { previous = undefined; if (error) error(e); } };
+            fail: function (e) { previous = undefined; sub.lost = true; if (error) error(e); } };
           subscriptions.add(sub); schedule(100);
           return function () { subscriptions.delete(sub); };
         }
@@ -167,6 +175,7 @@
   var user = { isOwner: async function () { await server.ready; return !!(server.user && server.user.owner); }, can: async function () { await server.ready; return !!server.user; }, me: async function () { await server.ready; return server.user; }, profiles: async function (ids) { var result = await request('list', { path: 'masters/users/rows' }, true), out = {}; result.docs.forEach(function (r) { if (ids.indexOf(r.id) !== -1) out[r.id] = { name: r.data.name }; }); return out; }, search: async function (q) { var result = await request('list', { path: 'masters/users/rows' }, true); return result.docs.filter(function (r) { return String(r.data.name).toLowerCase().indexOf(String(q).toLowerCase()) !== -1; }).map(function (r) { return { id: r.id, name: r.data.name }; }); } };
   window.claude = { use: async function (name) { await server.ready; return { db: db, assets: assets, downloads: downloads, user: user }[name] || null; } };
   window.addEventListener('focus', function () { schedule(100); });
+  window.addEventListener('online', function () { schedule(100); });
   document.addEventListener('visibilitychange', function () { if (document.hidden) { clearTimeout(pollTimer); pollTimer = null; } else schedule(100); });
   window.addEventListener('hashchange', function () { schedule(300); });
 })();

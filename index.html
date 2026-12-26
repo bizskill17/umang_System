@@ -1952,13 +1952,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var COLL_NAME = new Intl.Collator("en", { numeric: true, sensitivity: "base" });
   function byName(a, b) { return COLL_NAME.compare(String(a.name || ""), String(b.name || "")); }
 
+  var down = false; // no answer from the server just now: what is on the screen stays, with a note above it; assets/hostinger.js tries again by itself
   function watch(coll) {
     if (!db || subs[coll]) return;
     subs[coll] = db.collection("masters/" + coll + "/rows").onSnapshot(function (snap) {
-      if (window.UmangServer) dbState = "ready";
+      if (window.UmangServer) { dbState = "ready"; down = false; }
       data[coll] = snap.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; });
       if (cur && (MASTERS[cur].coll === coll || needs(cur).indexOf(coll) !== -1)) rerender();
-    }, function () { subs[coll] = null; dbState = "error"; render(); });
+    }, function () { if (window.UmangServer) { down = true; rerender(); return; } subs[coll] = null; dbState = "error"; render(); });
   }
   function needs(key) {
     var out = [];
@@ -2170,7 +2171,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var loaded = !!data[coll];
     if (dbState === "loading" || (dbState === "ready" && !loaded)) h += '<p class="mv-note">Loading saved entries…</p>';
     if (dbState === "none") h += '<p class="mv-note warn">Saving isn’t available in this view. Check the database connection and sign in to save entries.</p>';
-    if (dbState === "error") h += '<p class="mv-note warn">The connection to saved data was lost. Reload the page to try again.</p>';
+    if (dbState === "error" || down) h += '<p class="mv-note warn">Connection lost. The app is trying again by itself…</p>';
     if (def.note) h += '<p class="mv-note">' + esc(def.note) + "</p>";
     if (editing) h += formHtml(def);
     if (!editing) {
@@ -2561,13 +2562,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!db) return;
     MCOLL.forEach(function (c) {
       if (subs[c]) return;
-      subs[c] = db.collection("masters/" + c + "/rows").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; M[c] = s.docs.map(doc2obj); rerender(); }, lost);
+      subs[c] = db.collection("masters/" + c + "/rows").onSnapshot(function (s) { up(); M[c] = s.docs.map(doc2obj); rerender(); }, lost);
     });
-    if (!subs.leads) subs.leads = db.collection("leads").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; leads = s.docs.map(doc2obj).filter(function (l) { return !(l._p > 1); }); rerender(); }, lost);
-    if (!subs.quotes) subs.quotes = db.collection("quotations").onSnapshot(function (s) { if (window.UmangServer) dbState = "ready"; quotes = s.docs.map(doc2obj).filter(function (q) { return !(q._p > 1); }); rerender(); }, lost);
+    if (!subs.leads) subs.leads = db.collection("leads").onSnapshot(function (s) { up(); leads = s.docs.map(doc2obj).filter(function (l) { return !(l._p > 1); }); rerender(); }, lost);
+    if (!subs.quotes) subs.quotes = db.collection("quotations").onSnapshot(function (s) { up(); quotes = s.docs.map(doc2obj).filter(function (q) { return !(q._p > 1); }); rerender(); }, lost);
   }
   function doc2obj(d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; }
-  function lost() { dbState = "error"; rerender(); }
+  var down = false; // no answer from the server just now: what is on the screen stays, with a note above it
+  function up() { if (window.UmangServer) { dbState = "ready"; down = false; } }
+  function lost() { if (window.UmangServer) down = true; else dbState = "error"; rerender(); }
   function errMsg(e) {
     if (e && e.code === "quota_exceeded") return "The data store is full. Contact the administrator.";
     if (e && e.msg && e.code !== "unavailable") return e.msg; // the server says why: no right, only viewing as another person …
@@ -2593,7 +2596,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function notes() {
     var h = "";
     if (dbState === "none") h += '<p class="mv-note warn">Saving isn’t available in this view. Check the database connection and sign in to save leads.</p>';
-    if (dbState === "error") h += '<p class="mv-note warn">The connection to saved data was lost. Reload the page to try again.</p>';
+    if (dbState === "error" || down) h += '<p class="mv-note warn">Connection lost. The app is trying again by itself…</p>';
     if (canWrite === false) h += '<p class="mv-note">You can view leads. Ask the owner for edit access to add or change them.</p>';
     if (ui.msg) h += '<p class="mv-note ok" role="status">' + esc(ui.msg) + "</p>";
     return h;
@@ -3571,9 +3574,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (path === "masters/items/rows") U.watch("masters/part-names/rows"); // the names of items: see U.nm
     if (!U.db || subs[path]) return;
     subs[path] = U.db.collection(path).onSnapshot(function (s) {
-      if (window.UmangServer) U.state = "ready";
+      if (window.UmangServer) { U.state = "ready"; U.down = false; }
       U.data[path] = s.docs.map(function (d) { var o = Object.assign({}, d.data()); o.id = d.id; return o; }); emit();
-    }, function () { U.state = "error"; emit(); });
+    }, function () { if (window.UmangServer) U.down = true; else U.state = "error"; emit(); }); // no answer from our server just now: what is on the screen stays, with a note above it
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
@@ -3989,7 +3992,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.notes = function () {
     var h = "";
     if (U.state === "none") h += '<p class="mv-note warn">Saving isn’t available in this view. Check the database connection and sign in.</p>';
-    if (U.state === "error") h += '<p class="mv-note warn">The connection to saved data was lost. Reload the page to try again.</p>';
+    if (U.state === "error" || U.down) h += '<p class="mv-note warn">Connection lost. The app is trying again by itself…</p>';
     if (U.canWrite === false) h += '<p class="mv-note">You can view this. Ask the owner for edit access to add or change entries.</p>';
     if (flashMsg) h += '<p class="mv-note ok" role="status">' + U.esc(flashMsg) + "</p>";
     return h;
