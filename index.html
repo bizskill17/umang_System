@@ -1335,6 +1335,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["dashboard", "Recce Dashboard", "Recce assigned, completed, denied and pending at a glance."],
       ["in-progress", "Recce In Progress", "Open site surveys with sites assigned, completed, denied, canceled and pending."],
       ["worked", "Recce Worked", "Every site visit logged, with who updated it and when."],
+      ["group:installation", "Installation"], // the same four screens as in Projects (owner, 26/12/2026); see assets/installation.js
+      ["assign-installation", "Assign Installation", "Delivered items waiting to be given to a person or a vendor for installation.", 1],
+      ["pending-installation", "Pending Installation", "Installation given but not finished. Record the installed quantity here.", 1],
+      ["installation-pending", "Installation Certificate Pending", "Challans fully installed, waiting for the certificate signed by the client.", 1],
+      ["installation-master", "Installation Master", "Every installation with who did it and how much is done.", 1],
       ["label:Master"],
       ["completed", "Completed Recce", "Surveys with no sites left pending."],
       ["master", "Recce Master", "Every survey with its full visit history, downloadable as PDF."],
@@ -3530,8 +3535,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
-  var CTX = null, PARTS = new WeakMap(), OPEN = /^(quotations\.(prepare|checking|sending)|leads\.(prepare-quotation|checking|sending)|projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|invoices\..*|outsource\..*|requisition\..*)$/;
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(quotations\.(prepare|checking|sending)|leads\.(prepare-quotation|checking|sending)|projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|recce\.(assign-installation|pending-installation|installation-pending|installation-master)|invoices\..*|outsource\..*|requisition\..*)$/;
   var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
+  U.screen = function () { return CTX || ""; };
   U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
   function partRows(p, a) {
     var i = CTX ? CTX.indexOf(".") : -1, slug = CTX ? CTX.slice(0, i) : "", max = !CTX || OPEN.test(CTX) ? 2 : HOME[slug] && HOME[slug].test(p) && !/\.add$/.test(CTX) ? 0 : 1;
@@ -7011,7 +7017,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     amt: ["Amount", function (d) { var a = dAmt(d); return a ? U.money(a) : ""; }, "numcell"]
   };
   U.page("projects.delivered", function () { return dlist(["sl", "no", "pno", "qno", "cust", "date", "idoc", "idate", "by", "mode", "qty", "amt"].map(function (k) { return DC[k]; }), function () { return true; }, function (d) { return U.downloads ? '<button type="button" class="mv-btn ghost sm" data-dpdf="' + esc(d.id) + '" title="Download Dispatch PDF">PDF</button>' : ""; }); });
-  U.page("projects.installation-pending", function () { return dlist(["sl", "no", "ono", "cust", "date", "by"].map(function (k) { return DC[k]; }), function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d)); }, function (d) { return U.btn("d-cert", d.id, "Upload certificate", true); }, "No installation certificates pending. A challan comes here after everything on it is installed."); });
+  U.page("projects.installation-pending", function () { return dlist(["sl", "no", "ono", "cust", "date", "by"].map(function (k) { return DC[k]; }), function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d) && U.INS.sees(d)); }, function (d) { return U.btn("d-cert", d.id, "Upload certificate", true); }, "No installation certificates pending. A challan comes here after everything on it is installed."); });
   U.page("projects.delivery-items", function () {
     if (!base([U.m("vendors")])) return U.loading;
     var st = U.st(), rows = [];
@@ -7452,7 +7458,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     },
     recce: {
       "in-progress": function () { return cnt("recce", U.recceInProgress || open); },
-      worked: function () { return cnt("recce_updates"); }, completed: function () { return cnt("recce", function (r) { return r.status === "Completed"; }); }, master: function () { return cnt("recce"); }
+      worked: function () { return cnt("recce_updates"); }, completed: function () { return cnt("recce", function (r) { return r.status === "Completed"; }); }, master: function () { return cnt("recce"); },
+      "assign-installation": function () { return U.INS ? U.INS.toAssign().length : 0; }, "pending-installation": function () { return U.INS ? U.INS.count(true) : 0; }, "installation-master": function () { return U.INS ? U.INS.count() : 0; },
+      "installation-pending": function () { return cnt("dispatches", function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d) && U.INS.sees(d)); }); }
     },
     design: {
       "in-progress": function () { return cnt("designs", U.designInProgress); }, "client-approval": function () { return U.designApprovalRows ? U.designApprovalRows().length : cnt("designs", U.designPendingApproval); }, "pending-jobs": function () { return U.PJ ? U.PJ.waitLines().length : 0; }, "pending-assign": function () { return U.DJ ? U.DJ.taskCount() : 0; },

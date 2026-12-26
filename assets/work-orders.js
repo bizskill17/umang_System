@@ -38,7 +38,7 @@ function billed(w){return !!String(w.bill_reference||'').trim();}
 function woLinks(key){return containing(key).map(function(w){return button('wo-view',w.id,E(w.no||'Draft')+(w.revision?' R'+w.revision:''))+button('wo-pdf',w.id,'PDF')+button('wo-list',w.id,'Size List');}).join(' ');}
 function rowTask(row){if(row.ins)return row.ins.vendor_id?'installations:'+row.ins.id+':'+row.ins.vendor_id:'';if(row.a&&row.a.vendor_id)return 'job_assign:'+row.a.id+':'+row.a.vendor_id;var r=row.r||row.d||row;
  if(typeof r.id==='string'&&r.id.indexOf(':')>=0&&r.source){var b=r.id.split(':'),k={assignment:'job_assign',project:'projects',delivery:'dispatches',installation:'installations'}[b[0]]||b[0];return k+':'+b.slice(1).join(':')+':'+vendorId(r.vendor);}
- var key=P.cur||'',kind=key.indexOf('recce.')===0?'recce':key.indexOf('design.')===0?'designs':key.indexOf('projects.')===0?(r.items&&r.mode_type?'dispatches':r.controller!==undefined||r.sheet_status!==undefined?'projects':''):'';
+ var key=(P.cur||'').replace(/^recce\.(?=.*installation)/,'projects.'),kind=key.indexOf('recce.')===0?'recce':key.indexOf('design.')===0?'designs':key.indexOf('projects.')===0?(r.items&&r.mode_type?'dispatches':r.controller!==undefined||r.sheet_status!==undefined?'projects':''):'';
  if(!kind||!r.id)return '';var v=kind==='projects'?vendorId(r.outsource_to||r.vendor_id):kind==='dispatches'?(r.mode_type==='Outsource'?r.party:''):r.vendor_id;return v?kind+':'+r.id+':'+v:'';
 }
 /* ---------- Action column in Outsource: icons only. The button's name shows on hover and is read out by screen readers. ---------- */

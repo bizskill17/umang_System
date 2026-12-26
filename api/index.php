@@ -403,6 +403,26 @@ function recceWork(string $path, string $id, string $action, array $data): bool 
     if ($path === 'recce_updates') return $action === 'set' && document($path, $id) === null && recceMine(document('recce', (string)($data['recce_id'] ?? '')));
     return $path === 'recce' && $action === 'update' && !array_diff(array_keys($data), ['done','status','ppt','updatedAt']) && in_array($data['status'] ?? 'In Progress', ['In Progress','Completed'], true) && recceMine(document($path, $id));
 }
+/* The four Installation screens stand in Recce too (owner, 26/12/2026). Add or Edit on one of them there lets a person give and update installations and save the certificate
+   of a challan, nothing else of Projects. With Data: Own only for Recce: only what is given to them, or belongs to a project or lead they own or control. */
+const RECCE_INS = ['recce.assign-installation','recce.pending-installation','recce.installation-pending','recce.installation-master'];
+function recceOwnOnly(): bool { global $user; if (!partUser()) return false; return is_array($user['data_own'] ?? null) ? in_array('recce', $user['data_own'], true) : true; }
+function insMine(array $b): bool {
+    global $user; $me = (string)($user['id'] ?? ''); if ($me === '') return false; if (($b['assignee'] ?? '') === $me) return true;
+    $p = document('projects', (string)($b['project_id'] ?? '-')) ?? []; $l = !empty($p['lead_id']) ? (document('leads', (string)$p['lead_id']) ?? []) : [];
+    return in_array($me, [$p['owner'] ?? '', $p['controller'] ?? '', $l['owner_id'] ?? '', $l['assigned_to'] ?? ''], true);
+}
+function insWork(string $path, string $id, string $action, array $d): bool {
+    if (!in_array($path, ['installations','dispatches'], true) || !in_array($action, ['set','update'], true)) return false;
+    $w = writeRights(); if ($w === null || !array_intersect(RECCE_INS, $w)) return false; $own = recceOwnOnly(); $old = document($path, $id);
+    if ($path === 'installations') { if (!$own) return true; if ($old) return insMine($old);
+        $ch = document('dispatches', (string)($d['dispatch_id'] ?? '')) ?? []; $from = !empty($d['from']) ? document('installations', (string)$d['from']) : null; // "from": the rest of an installation of theirs goes to another person
+        return insMine(['project_id' => $ch['project_id'] ?? '']) || $from && ($from['dispatch_id'] ?? '') === ($d['dispatch_id'] ?? '') && insMine($from); }
+    if ($action !== 'update' || !$old || empty($old['installation']) || array_diff(array_keys($d), ['install_cert','install_date','install_at','install_by','updatedAt'])) return false;
+    if (!$own || insMine(['project_id' => $old['project_id'] ?? ''])) return true;
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='installations' AND body LIKE ?", ['%"dispatch_id":"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $r) if ((json_decode($r, true)['assignee'] ?? '') === (string)$GLOBALS['user']['id']) return true;
+    return false;
+}
 function permittedWrite(string $path): bool {
     global $user;
     if (!empty($user['owner'])) return true;
@@ -688,7 +708,7 @@ if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vend
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 $designerItem = $path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? []));
-$recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? [])) || sideWrite($path, $id, $action, (array)($input['data'] ?? []));
+$recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? [])) || sideWrite($path, $id, $action, (array)($input['data'] ?? [])) || insWork($path, $id, $action, (array)($input['data'] ?? []));
 if (!empty($user['viewing']) && in_array($path, ['masters/users/rows', 'masters/user-roles/rows'], true)) reject('Users, passwords and rights can be changed only in your own view.', 403, 'view_only');
 if (!permittedWrite($path) && !$designerItem && !$recceWork) reject('You do not have permission to save here. Contact the administrator.', 403);
 if ($action !== 'acquire' && !$designerItem && !$recceWork && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
