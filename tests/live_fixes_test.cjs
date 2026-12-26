@@ -18,7 +18,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   const L=(id,n,fu)=>a('leads',id,{lead_no:'26-27/'+n,seq:n,fy:'26-27',date:D,firm_id:'f1',customer_id:'c1',lead_category_id:'lc',lead_subcategory_id:'ls',lead_source_id:'lr',owner_id:'u1',assigned_to:'u1',priority:'High',status:'Active',last_fu:fu});
   const auto={status:'Pending Follow Up',date:'',next_date:'',remarks:'1st Follow-up',auto:true};await L('l1',1,auto);await L('l2',2,auto);await L('l3',3,{status:'Follow Up Again',date:'2026-01-01',next_date:'2026-01-02',remarks:'Call'});
   },D);await fresh(page);
- const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(600);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
+ const go=async r=>{await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForTimeout(600);await fresh.shown(page);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),r);};
  const text=()=>page.innerText('body'),shot=async n=>{if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/'+n+'.png'});},sel=async(id,v)=>{await page.selectOption(id,v,{force:true});await page.waitForTimeout(250);},get=(c,id)=>page.evaluate(([c,id])=>JSON.parse(JSON.stringify(U.get(c,id)||null)),[c,id]);
  // The buttons of a wide list are inside the visible part without scrolling sideways.
  const actsSeen=async()=>assert(await page.evaluate(()=>[...document.querySelectorAll('td.act')].filter(t=>t.offsetParent).every(t=>{const w=t.closest('.mv-table-wrap').getBoundingClientRect(),r=t.getBoundingClientRect();return r.right<=w.right+2&&r.left>=w.left;})),'actions in view');
