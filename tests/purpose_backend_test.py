@@ -78,9 +78,19 @@ def main():
                 assert says(credit(cmd='cancel_order',project_id=p,status=400,lines={s1:{'qty':3,'charge':'0'}}),'already delivered')
                 r=credit(cmd='cancel_order',project_id=p,lines={s1:{'qty':4,'charge':'0'}});assert r['final'] and not r['notes'] and get('projects',p)['status']=='Canceled' and get('jobs',j)['items'][0]['qty']==4,r
                 assert says(update('projects',p,{'purpose':'Regular'},400),'order is canceled')
+                # Demo: approved and never billed like the others; its challan needs remarks, here too and not only in the form
+                assert says(P('n6',400,purpose='Demo'),'Choose who approved this Demo project')
+                p,q=project(ql('0',10,100,1000));j,(s1,)=typed(p,dict(qty=10));x0=send(p,j,1);update('projects',p,{'purpose':'Demo','approved_by':'a2'});assert get('projects',p)['purpose']=='Demo'
+                assert says(bill(p,s1,100,400),'billing is not required')
+                D1=lambda status=200,**k:put('dispatches',new('x'),dict({'project_id':p,'customer_id':'c1','date':D,'items':[{'job_id':j,'lid':'L1','qty':1}]},**k),status)
+                for k in ({},{'remarks':''},{'remarks':'  '}):assert says(D1(400,**k),'required for a Demo project'),k
+                x='x'+str(count[0]+1);D1(remarks='To be shown for ten days');assert get('dispatches',x)['remarks']=='To be shown for ten days'
+                assert says(update('dispatches',x,{'remarks':''},400),'required for a Demo project');update('dispatches',x,{'remarks':'Shown'});update('dispatches',x0,{'delivered_by':'u7'})   # the one saved before it was a Demo may stay without
+                update('projects',p,{'purpose':'Regular'});D1();b=due(p,s1,300)   # bought after all: what is delivered is billed, and remarks are optional again
+                p,q=project();j,(s1,)=typed(p,dict(qty=2));foc(p);send(p,j,1)   # Sample: no remarks needed
                 # a Regular order still asks for its rates and charges
                 p,q=project(fee);j,(s1,)=typed(p,dict(qty=10));assert says(credit(cmd='cancel_order',project_id=p,status=400,lines={s1:{'qty':4,'charge':'0'},q+':9':{'charge':'0'}}),'has no rate yet')
-                print('Purpose passed: three people approve, never billed, back to Regular, returns and Cancel Order without a value, name of a user put right once.')
+                print('Purpose passed: three people approve, never billed, back to Regular, Demo with remarks on its challan, returns and Cancel Order without a value, name of a user put right once.')
             finally:
                 proc.terminate();proc.wait(timeout=10)
                 if os.environ.get('SHOWLOG'):print((root/'server.log').read_text()[-3000:])

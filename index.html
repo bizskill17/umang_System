@@ -1413,6 +1413,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["pending-sheet", "Pending Sheet", "Projects waiting for their project sheet to be submitted."],
       ["in-progress", "Projects In Progress", "Open projects. Raise recce or design work against a project from here."],
       ["foc", "FOC Projects", "Sample, Warranty and Charity projects: free of cost, so billing is not required."],
+      ["demo", "Demo Projects", "Projects given as a demo: free of cost, so billing is not required."],
       ["group:job", "Job"],
       ["add-job", "Add Job", "Raise a job against a project: its items, and the steps each of them needs.", 1],
       ["job-dashboard", "Job Dashboard", "Jobs by stage and status at a glance.", 1],
@@ -5677,11 +5678,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function sortJobs(a, b) { return (b.j.fy || "").localeCompare(a.j.fy || "") || (b.j.seq || 0) - (a.j.seq || 0) || a.n - b.n; }
 
   /* ================= Projects ================= */
-  /* Purpose of a project (owner, 26/12/2026). All but Regular are free of cost: never billed, no quotation needed, approved by one of three people. The same in projectPurpose, api/index.php. */
-  var PURPOSES = ["Regular", "Sample", "Warranty", "Charity"], FOC_BY = ["amit jain", "ankit jain", "bikash jain"];
+  /* Purpose of a project (owner, 26/12/2026). All but Regular are free of cost: never billed, no quotation needed, approved by one of three people. The same in projectPurpose, api/index.php.
+     Demo (added the same day) has a view of its own beside FOC Projects, and its delivery challan needs remarks. */
+  var PURPOSES = ["Regular", "Sample", "Warranty", "Charity", "Demo"], FOC_BY = ["amit jain", "ankit jain", "bikash jain"];
   function purposeOf(p) { return (p && p.purpose) || "Regular"; }
   function isFoc(p) { return purposeOf(p) !== "Regular"; }
-  U.isFoc = isFoc;
+  function isDemo(p) { return purposeOf(p) === "Demo"; }
+  function freeView(view) { return view === "foc" || view === "demo"; }
+  U.isFoc = isFoc; U.isDemo = isDemo;
   function focPeople(v) { return U.rows(U.m("users")).filter(function (u) { return (u.status !== "Inactive" && FOC_BY.indexOf(String(u.name || "").trim().replace(/\s+/g, " ").toLowerCase()) !== -1) || (v && v.approved_by === u.id); }).sort(U.byName); }
   function approvedFree() { return U.rows("quotations").filter(function (q) { return q.status === "Approved" && !q.project_id && !U.by("projects", "quotation_id", q.id).some(function (p) { return p.quotation_id === q.id; }); }); }
   var YN = function () { return [{ id: "Yes", name: "Yes" }, { id: "No", name: "No" }]; };
@@ -6149,9 +6153,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Completed Date", function (p) { return '<span class="nowrap">' + U.dt((p.completion || {}).date, (p.completion || {}).at) + "</span>"; }],
       ["Firm", function (p) { var f = U.mrows("firm").find(function (x) { return x.id === p.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
       ["Work Order", function (p) { return esc(p.work_order || p.workOrder || p.order_no || ""); }],
-      ["Action", TACT[work] ? function (p) { var h = TACT[work](p); return h ? '<span class="ico-acts">' + h + "</span>" : ""; } : function (p) { return pActs(p, view === "foc" ? "master" : view); }, "act"]
+      ["Action", TACT[work] ? function (p) { var h = TACT[work](p); return h ? '<span class="ico-acts">' + h + "</span>" : ""; } : function (p) { return pActs(p, freeView(view) ? "master" : view); }, "act"]
     ];
-    if (view === "foc") cols.splice(5, 0, ["Approved By", function (p) { return esc(U.user(p.approved_by)); }], ["Status", PC.status[1]], ["Billing Status", function () { return "Not Required"; }]);
+    if (freeView(view)) cols.splice(5, 0, ["Approved By", function (p) { return esc(U.user(p.approved_by)); }], ["Status", PC.status[1]], ["Billing Status", function () { return "Not Required"; }]);
     if (work === "Pending Quotation") { cols.splice(cols.findIndex(function (c) { return c[0] === "Qtn No"; }), 1); cols.splice(4, 0, ["Quotation", quoteState]); } // where its quotation stands, in place of the quotation number
     return cols;
   }
@@ -6159,8 +6163,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var WNEED = { "Pending Quotation": ["quote_followups", "app_settings", U.m("gst"), U.m("send-mode")], "In Recce": ["recce_updates"], "Pending Work Order": ["app_settings"] };
   function plist2(filter, view) {
     if (!base(["recce", "designs", "design_updates"].concat(view === "ip" ? ["sales_returns", "credit_notes", "bill_waivers", "work_orders", "installations"] : []))) return U.loading;
-    var st = U.st(), all = U.rows("projects").filter(filter), whos = U.fopts(st, "who", all, heads, "users"), tiles = "", foc = view === "foc", // Purpose always offers all of them, his wish
-      bar = U.bar(st, [{ k: "purpose", label: "Purpose", first: "All", opts: optList(foc ? PURPOSES.slice(1) : PURPOSES) }].concat(foc ? [{ k: "appr", label: "Approved By", first: "All people", opts: U.fopts(st, "appr", all, function (p) { return p.approved_by; }, "users") }] : [], [{ k: "who", label: "Owner or controller", first: "All people", opts: whos }]), true);
+    var st = U.st(), all = U.rows("projects").filter(filter), whos = U.fopts(st, "who", all, heads, "users"), tiles = "", free = freeView(view), // Purpose always offers all of them, his wish; in Demo Projects there is only one
+      bar = U.bar(st, (view === "demo" ? [] : [{ k: "purpose", label: "Purpose", first: "All", opts: optList(free ? PURPOSES.slice(1, -1) : PURPOSES) }]).concat(free ? [{ k: "appr", label: "Approved By", first: "All people", opts: U.fopts(st, "appr", all, function (p) { return p.approved_by; }, "users") }] : [], [{ k: "who", label: "Owner or controller", first: "All people", opts: whos }]), true);
     var rows = all.filter(function (p) { if (st.who && p.owner !== st.who && p.controller !== st.who) return false; if (st.purpose && purposeOf(p) !== st.purpose) return false; if (st.appr && p.approved_by !== st.appr) return false; return U.match(st, [p.no, cust(p), (pQuote(p) || {}).no, U.leadNo(p.lead_id)].join(" "), p.date, shown(p)); })
       .sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
     // The counts follow the search and the other filters; the chosen tile then filters the list.
@@ -6169,7 +6173,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     bar = tiles + bar; if (view === "ip" && tileOf(st.work)) return bar + taskList(rows, st.work);
     if (view === "ip" && st.work === "Pending Job Creation") { var jr = pendRows(rows).filter(function (r) { return U.match({ q: st.q }, [rowText(r), (pQuote(r.p) || {}).no].join(" "), "", r); }), jh = pendTable(jr); U._onlyN = null; return bar + jh + '<p class="mv-count">' + many(jr.length, "row") + " in " + many(rows.length, "project") + "</p>"; }
     return bar +
-      U.table(pCols(view, view === "ip" ? st.work : ""), rows, function () { return "click-row p-row"; }, U.rows("projects").some(filter) ? "No projects match." : ({ ip: "No projects in progress.", canceled: "No canceled projects.", foc: "No FOC projects yet." })[view] || "No projects yet.").replace(/<tr class="click-row p-row">/g, function () { return '<tr class="click-row p-row">'; }) + U.count(rows.length, "project");
+      U.table(pCols(view, view === "ip" ? st.work : ""), rows, function () { return "click-row p-row"; }, U.rows("projects").some(filter) ? "No projects match." : ({ ip: "No projects in progress.", canceled: "No canceled projects.", foc: "No FOC projects yet.", demo: "No Demo projects yet." })[view] || "No projects yet.").replace(/<tr class="click-row p-row">/g, function () { return '<tr class="click-row p-row">'; }) + U.count(rows.length, "project");
   }
   U.page("projects.in-progress", function () { return plist2(working, "ip"); });
   U.page("projects.pending-quotation", function () {
@@ -6291,7 +6295,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Approved On", function (r) { return '<span class="nowrap">' + U.dmyt(r.ln.u.createdAt) + "</span>"; }], ["Designer", function (r) { return esc(madeBy(r.ln.k)); }], ["Remarks", function (r) { return lineNote(r.ln); }], ["Design No", function (r) { return '<button type="button" class="link-no" data-a="design-history" data-id="' + esc(r.ln.d.id) + '">' + esc(r.ln.d.no) + "</button>"; }]]),
       ro ? [] : [["Action", function (r) { return '<span class="ico-acts">' + lineActs(r.p, r.ln.id) + "</span>"; }, "act"]]), rows, function (r) { return PICK.ids[r.ln.id] ? "dj-on" : ""; }, all.length ? "No designs match." : "Every approved design is in a job.") + '<p class="mv-count">' + (old ? many(rows.length, "approved line") + ", " : "") + many(rows.reduce(function (s, r) { return s + r.ln.n; }, 0), old ? "design" : "approved design") + "</p>";
   });
-  U.page("projects.foc", function () { return plist2(isFoc, "foc"); });
+  U.page("projects.foc", function () { return plist2(function (p) { return isFoc(p) && !isDemo(p); }, "foc"); });
+  U.page("projects.demo", function () { return plist2(isDemo, "demo"); });
   U.page("projects.master", function () { return plist2(function () { return true; }, "master"); });
   U.page("projects.canceled", function () { return plist2(function (p) { return p.status === "Canceled"; }, "canceled"); });
   U.act("p-recce", function (id) { var p = proj(id); P.forms["recce.add"] = { v: { date: U.today(), src: "P:" + id }, err: "", saving: false }; P.keepForm = true; location.hash = "recce.add"; void p; });
@@ -7010,8 +7015,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.page("projects.add-delivery", function () {
     if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles")])) return U.loading;
     return U.formPage("projects.add-delivery", {
-      init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }, readExtra: function (fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }, submit: "Save Delivery",
-      validate: function (v) { var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; return null; },
+      init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks' + (isDemo(proj(v.project_id)) ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }, readExtra: function (fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }, submit: "Save Delivery",
+      validate: function (v) { var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; if (isDemo(proj(v.project_id)) && !String(v.remarks || "").trim()) return "Write the Delivery Remarks. They are required for a Demo project."; return null; },
       save: async function (v) {
         var p = proj(v.project_id), kind = modeKind(v.mode), body = Object.assign(U.pick(v, D_FIELDS(v)), { mode: U.nm("delivery-modes", v.mode) ? v.mode : "", mode_type: kind, customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: kind === "Outsource" ? v.party_vendor : kind === "In House" ? v.party_user : "", items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return Object.assign({ job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }, v.installation && d.install === false ? { install: false } : {}); }) });
         // the DC number is given by the server in the same save, like the job number
@@ -7534,7 +7539,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     },
     projects: {
       "pending-sheet": function () { return U.PJ ? cnt("projects", U.PJ.sheetPending) : 0; },
-      "pending-create": function () { return U.PJ ? U.PJ.approvedFree().length : 0; }, "pending-quotation": function () { return U.PJ ? cnt("projects", U.PJ.needQuote) : 0; }, "pending-jobs": function () { return U.PJ ? U.PJ.pendRows(U.rows("projects")).length : 0; }, "in-progress": function () { return U.PJ ? cnt("projects", U.PJ.working) : 0; }, foc: function () { return cnt("projects", U.isFoc); },
+      "pending-create": function () { return U.PJ ? U.PJ.approvedFree().length : 0; }, "pending-quotation": function () { return U.PJ ? cnt("projects", U.PJ.needQuote) : 0; }, "pending-jobs": function () { return U.PJ ? U.PJ.pendRows(U.rows("projects")).length : 0; }, "in-progress": function () { return U.PJ ? cnt("projects", U.PJ.working) : 0; }, foc: function () { return cnt("projects", function (p) { return U.isFoc(p) && !U.isDemo(p); }); }, demo: function () { return cnt("projects", U.isDemo); },
       "job-work-orders": function () { return U.WO && U.WO.pendingCount ? U.WO.pendingCount() : 0; },
       "jobs-in-progress": function () { return cnt("jobs", function (j) { return j.status === "Pending" || j.status === "In Progress"; }); },
       "quality-check-due": function () { return U.PJ ? U.PJ.jobItemsFlat(function (r) { return U.PJ.qcPendingItem(r.j, r.it); }).length : 0; },

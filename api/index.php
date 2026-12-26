@@ -418,8 +418,8 @@ function recceWork(string $path, string $id, string $action, array $data): bool 
     if ($path === 'recce_updates') return $action === 'set' && document($path, $id) === null && recceMine(document('recce', (string)($data['recce_id'] ?? '')));
     return $path === 'recce' && $action === 'update' && !array_diff(array_keys($data), ['done','status','ppt','updatedAt']) && in_array($data['status'] ?? 'In Progress', ['In Progress','Completed'], true) && recceMine(document($path, $id));
 }
-/* Purpose of a project (owner, 26/12/2026): Regular, Sample, Warranty or Charity. A project without one is Regular. The others are free of cost (FOC): never billed, no quotation needed, and approved by one of three people. */
-const FOC_PURPOSE = ['Sample', 'Warranty', 'Charity'];
+/* Purpose of a project (owner, 26/12/2026): Regular, Sample, Warranty, Charity or Demo. A project without one is Regular. The others are free of cost (FOC): never billed, no quotation needed, and approved by one of three people. */
+const FOC_PURPOSE = ['Sample', 'Warranty', 'Charity', 'Demo'];
 const FOC_BY = ['amit jain', 'ankit jain', 'bikash jain'];
 function isFoc(?array $p): bool { return in_array($p['purpose'] ?? '', FOC_PURPOSE, true); }
 function projectPurpose(string $id, array &$b, ?array $old): void {
@@ -887,6 +887,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs') foreach (['need_outsource', 'installer'] as $k) { unset($body[$k]); if (!empty($old[$k])) $body[$k] = $old[$k]; } // changed only by jobtasks
     if ($path === 'job_assign') { fabGuard($body, $old); osGuard($body, $old); }
     if ($path === 'jobs' && !$old) yearNumber($body, 'jobs', 'job', 'Job number');
+    // The challan of a Demo project needs remarks (owner, 26/12/2026). One saved before the project became a Demo may stay without.
+    if ($path === 'dispatches' && trim((string)($body['remarks'] ?? '')) === '' && (!$old || trim((string)($old['remarks'] ?? '')) !== '') && ((document('projects', (string)($body['project_id'] ?? '')) ?? [])['purpose'] ?? '') === 'Demo') businessError('Write the Delivery Remarks. They are required for a Demo project.');
     if ($path === 'dispatches' && !$old) yearNumber($body, 'dispatches', 'dc', 'DC No.');
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
