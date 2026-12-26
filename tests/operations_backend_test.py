@@ -279,11 +279,12 @@ def main():
                 mixed=mk('fmix','File mixed',allowed_views=screens,data_own=['recce','quotations','complaints']);v=shown(mixed)
                 assert v['leads']==['fl','fz'] and v['projects']==['fp','fp2','fpz'] and v['recce']==[] and v['quotations']==[] and v['complaints']==[],v
                 # Pending Prepare Quotation (owner, 25/12/2026): who may open it gets every open project that has no quotation yet, marked _nq; of a project that is not their own only the short form, which can't be saved.
+                # With Own only for Quotations: only their own projects (owner, 26/12/2026). So the others below have Data: All for Quotations and Own only for the rest.
                 NP=lambda i,**k:put('projects',i,dict({'status':'In Progress','no':'N/'+i,'customer_id':'c1','firm_id':'f1','owner':'zz','date':'2026-12-25','remarks':'HIDDEN','po_no':'HIDDEN','billing_name':'HIDDEN','sheet_contact_number':'9000000009'},**k))
                 for i in ['n1','n2','n3','n4','n5']:NP(i,**{'n4':{'status':'Completed'},'n5':{'order_canceled':{'by':'zz','date':'2026-12-25','reason':'x'}}}.get(i,{}))
                 put('quotations','nq6',{'status':'Approved','customer_id':'c1','made_by':'zz'});NP('n6',quotation_id='nq6');NP('n7',owner='qp')
                 put('quotations','nq2',{'status':'Pending Checking','customer_id':'c1','project_id':'n2','made_by':'zz'});put('quotations','nq3',{'status':'Canceled','customer_id':'c1','project_id':'n3','made_by':'zz'})
-                qv=['quotations.prepare','quotations.add'];qp=mk('qp','Quote Preparer',allowed_views=qv,perm_add=['quotations.add'],perm_edit=['quotations.prepare'],data_own=everything)
+                qv=['quotations.prepare','quotations.add'];qp=mk('qp','Quote Preparer',allowed_views=qv,perm_add=['quotations.add'],perm_edit=['quotations.prepare'],data_own=[x for x in everything if x!='quotations'])
                 def noq(cl):
                     r=cl.call('batch&paths=projects&vers=')['lists']['projects'];return {x['id']:x['data'] for x in r if x['data'].get('_nq') and x['id'].startswith('n')},json.dumps([x for x in r if x['id'].startswith('n') and x['id']!='n7'])
                 got,raw=noq(qp);assert sorted(got)==['n1','n3','n7'],sorted(got)
@@ -291,10 +292,12 @@ def main():
                 assert got['n7']['remarks']=='HIDDEN' and '_p' not in got['n7'] and '_np' not in got['n7'],'their own project in full'
                 # Without the view right nothing more is sent; a person who sees all projects but only their own quotations is told the truth too.
                 g2,raw2=noq(mk('qn','Not Allowed',allowed_views=['quotations.master'],data_own=everything));assert g2=={} and raw2=='[]',raw2
-                g3,_=noq(mk('qa','All Projects',allowed_views=qv,data_own=['quotations']));assert sorted(g3)==['n1','n3','n7'] and not any(x.get('_np') for x in g3.values()),sorted(g3)
+                g3,_=noq(mk('qa','All Projects',allowed_views=qv,data_own=['quotations']));assert g3=={},sorted(g3)
+                NP('n8',controller='qo');put('leads','nl',{'customer_id':'c1','firm_id':'f1','owner_id':'qo'});NP('n9',lead_id='nl');qo=mk('qo','Own Quotes',allowed_views=qv,data_own=everything);g4,raw4=noq(qo);assert sorted(g4)==['n8','n9'] and '_np' not in raw4,sorted(g4)
+                for i in ['n8','n9']:update('projects',i,{'status':'Completed'})
                 assert not any(x['data'].get('_nq') for x in c.call('batch&paths=projects&vers=')['lists']['projects']),'the owner app works it out itself'
                 # The short form is never saved over the project, also by a person who may edit projects.
-                qe=mk('qe','Quote Editor',allowed_views=qv+['projects.in-progress'],perm_add=['quotations.add'],perm_edit=['projects.in-progress'],data_own=everything)
+                qe=mk('qe','Quote Editor',allowed_views=qv+['projects.in-progress'],perm_add=['quotations.add'],perm_edit=['projects.in-progress'],data_own=[x for x in everything if x!='quotations'])
                 for act,d in [('update',{'remarks':'x'}),('set',{'status':'In Progress','no':'N/n1','customer_id':'c1'}),('delete',None)]:
                     e=qe.call(act,dict({'path':'projects','id':'n1'},**({'data':d} if d else {})),expected=403);assert 'not in your part' in json.dumps(e),e
                 assert c.call('get&path=projects&id=n1')['data']['remarks']=='HIDDEN'
@@ -302,6 +305,19 @@ def main():
                 qp.call('set',{'path':'quotations','id':'nq1','data':{'status':'Approved','made_for':'project','customer_id':'c1','firm_id':'f1','project_id':'n1','made_by':'qp','date':'2026-12-25','total':118,'items':[]}})
                 assert sorted(noq(qp)[0])==['n3','n7'] and sorted(noq(qe)[0])==['n3','n7'];assert '_nq' not in c.call('get&path=projects&id=n1')['data']
                 c.call('update',{'path':'projects','id':'n3','data':{'remarks':'y','_nq':1,'_np':1}});r=c.call('get&path=projects&id=n3')['data'];assert '_nq' not in r and '_np' not in r,'the marks are never stored'
+                # Own only in Quotations: Pending Prepare, Checking and Sending too. Checking also brings what the person is the Checker of, only while it waits, and only with the view right.
+                QS=['quotations.prepare','quotations.checking','quotations.sending','quotations.master'];put('leads','ol',{'customer_id':'c1','firm_id':'f1','owner_id':'own1'});put('projects','op',{'status':'In Progress','customer_id':'c1','owner':'zz','controller':'own1'})
+                for i,s,k in [('w1','Pending Prepare Quotation',{}),('w2','Pending Prepare Quotation',{'assigned_to':'own1'}),('w3','Pending Checking',{'checker':'zz'}),('w4','Pending Checking',{'checker':'own1'}),('w5','Pending Checking',{'made_by':'own1','checker':'zz'}),('w6','Pending Sending',{'checker':'own1'}),('w7','Pending Sending',{'sales_person':'own1'}),('w8','Pending Sending',{'lead_id':'ol'}),('w9','Pending Checking',{'project_id':'op'})]:put('quotations','o'+i,dict({'status':s,'customer_id':'c1','made_by':'zz','assigned_to':'zz','sales_person':'zz','remarks':'HIDE '+i},**k))
+                def qs(cl):
+                    r=cl.call('batch&paths=quotations&vers=')['lists']['quotations'];return {x['id'][1:]:x['data'].get('_p',0) for x in r if x['id'].startswith('ow')}
+                o1=mk('own1','Own One',allowed_views=QS,data_own=['quotations']);want={'w2':0,'w4':2,'w5':0,'w7':0,'w8':0,'w9':0};assert qs(o1)==want,qs(o1)
+                assert qs(mk('own1','Own One',allowed_views=QS,role_id='emp'))==want,'the role Employee without the table'
+                assert qs(mk('own1','Own One',allowed_views=['quotations.master'],data_own=['quotations']))=={k:v for k,v in want.items() if k!='w4'}
+                assert set(qs(mk('own1','Own One',allowed_views=QS,data_own=['leads'])))=={'w%d'%n for n in range(1,10)},'Data: All shows all'
+                o1=mk('own1','Own One',allowed_views=QS,perm_add=[],perm_edit=QS,data_own=['quotations']);o1.call('update',{'path':'quotations','id':'ow3','data':{'remarks':'x'}},expected=403);o1.call('update',{'path':'quotations','id':'ow6','data':{'remarks':'x'}},expected=403)
+                o1.call('update',{'path':'quotations','id':'ow4','data':{'status':'Pending Sending'}});assert 'w4' not in qs(o1)
+                # A browser that still holds the lists of the older rule gets them again, although no record has changed.
+                t=o1.call('batch&paths=quotations&vers=')['vers']['quotations'];assert 'r2-' in t and not o1.call('batch&paths=quotations&vers='+t)['lists'];old=t.split('r2-')[0]+'-'+'0'*16;assert o1.call('batch&paths=quotations&vers='+old)['lists'].get('quotations')
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

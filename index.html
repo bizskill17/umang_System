@@ -3580,14 +3580,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
-  var CTX = null, PARTS = new WeakMap(), OPEN = /^(quotations\.(prepare|checking|sending)|leads\.(prepare-quotation|checking|sending)|projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|recce\.(assign-installation|pending-installation|installation-pending|installation-master)|invoices\..*|outsource\..*|requisition\..*)$/;
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|recce\.(assign-installation|pending-installation|installation-pending|installation-master)|invoices\..*|outsource\..*|requisition\..*)$/;
   var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
   U.screen = function () { return CTX || ""; };
   U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
   function partRows(p, a) {
     var i = CTX ? CTX.indexOf(".") : -1, slug = CTX ? CTX.slice(0, i) : "", max = !CTX || OPEN.test(CTX) ? 2 : HOME[slug] && HOME[slug].test(p) && !/\.add$/.test(CTX) ? 0 : 1;
+    if (CTX === "quotations.prepare" && p === "projects") max = 2; // the projects without a quotation: the server marks which ones (_nq)
+    var chk = p === "quotations" && /^(quotations|leads)\.checking$/.test(CTX || "") ? U.meId() : "", ok = function (r) { return (r._p || 0) <= max || (chk && r.checker === chk && r._p < 3); }, k = max + chk; // what the Checker has to check
     var all = PARTS.get(a); if (!all) PARTS.set(a, all = {});
-    return all[max] || (all[max] = a.some(function (r) { return (r._p || 0) > max; }) ? a.filter(function (r) { return (r._p || 0) <= max; }) : a);
+    return all[k] || (all[k] = a.every(ok) ? a : a.filter(ok));
   }
   U.rows = function (p) { var a = U.data[p] || []; return a.length && window.UmangServer && p.indexOf("masters/") !== 0 ? partRows(p, a) : a; };
   U.has = function () { for (var i = 0; i < arguments.length; i++) if (U.data[arguments[i]] === undefined) return false; return true; };

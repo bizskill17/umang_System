@@ -75,7 +75,8 @@ function partScope(): array {
     foreach (['job_assign','installations'] as $p) foreach ($D[$p] as $id => $b) if ($at($p, (string)$id, 0)) { $set('jobs', (string)($b['job_id'] ?? ''), 2); $set('dispatches', (string)($b['dispatch_id'] ?? ''), 2); }
     // 4. Screens that show everything to those who have the view right
     $all = function (array $paths) use (&$D, $set): void { foreach ($paths as $p) foreach ($D[$p] as $id => $b) $set($p, (string)$id, 2); };
-    foreach (['Pending Prepare Quotation'=>['quotations.prepare','leads.prepare-quotation'], 'Pending Checking'=>['quotations.checking','leads.checking'], 'Pending Sending'=>['quotations.sending','leads.sending']] as $status => $views) if (partRight($views)) foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') === $status) $set('quotations', (string)$id, 2);
+    // Quotations are not among them: with Own only also Pending Prepare Quotation, Checking and Sending hold only their own (owner, 26/12/2026). The Checker gets the ones given to them, while they wait for checking.
+    if (partRight(['quotations.checking','leads.checking'])) foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') === 'Pending Checking' && ($b['checker'] ?? '') === $me) $set('quotations', (string)$id, 2);
     $goods = ['projects','jobs','job_assign','qc','dispatches','installations','sales_returns'];
     if (partRight(['projects.quality-check-due','projects.pending-delivery','projects.add-delivery','projects.delivered','projects.delivery-items','projects.sales-returns'])) $all($goods);
     if (partRight(['invoices.'])) $all(array_merge($goods, ['quotations','wastage'], PART_MONEY, PART_VENDOR));
@@ -94,11 +95,11 @@ function partScope(): array {
     }
     // Tasks Pending Assigning: a designer gives the steps of the jobs made from their own designs to a machine or a vendor (owner, 25/12/2026).
     if (partRight(['design.pending-assign'])) foreach ($D['jobs'] as $id => $b) if (($b['designer'] ?? '') === $me && !in_array($b['status'] ?? '', ['Canceled'], true)) { $set('jobs', (string)$id, 1); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
-    // Pending Prepare Quotation also shows every open project that has no quotation yet (owner, 25/12/2026). A canceled quotation does not count.
-    $noQuote = [];
+    // Pending Prepare Quotation also shows every open project that has no quotation yet (owner, 25/12/2026); with Own only for Quotations, their own projects. A canceled quotation does not count.
+    $noQuote = []; $allQ = in_array('quotations', partOpen(), true);
     if (partRight(['quotations.prepare'])) {
         $has = []; foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled') { $has['q:' . $id] = 1; if (is_string($b['project_id'] ?? null)) $has['p:' . $b['project_id']] = 1; }
-        foreach ($D['projects'] as $id => $b) if (($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')])) $noQuote[$id] = 1;
+        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')])) $noQuote[$id] = 1;
     }
     // The tick "Assign Outsource": every task marked Required Outsource, of whichever designer, is shown to this person (owner, 25/12/2026).
     if (osTick()) foreach ($D['jobs'] as $id => $b) if (!empty($b['need_outsource']) && !in_array($b['status'] ?? '', ['Canceled','Completed'], true)) { $set('jobs', (string)$id, 2); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
@@ -128,13 +129,14 @@ function partScope(): array {
 /* What a job form needs of a project. Only the fields named here are sent, so nothing added later slips through. */
 function partBare(array $b): array { return array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','rec_at','createdAt','updatedAt']))) + ['_p' => 2]; }
 function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
-/* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list. */
+/* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list.
+   r2 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
 function partBatch(array $paths, array $tokens, int $cur): array {
-    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail; $lists = $vers = [];
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r2'; $lists = $vers = [];
     foreach ($paths as $p) {
         $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
         $rows = partRows($p === 'project_rates' ? djRatesOwn() : partNow()[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);
-        if (!preg_match('/^e\d+c\d+-([0-9a-f]{16})$/', $had, $m) || $m[1] !== $mark) $lists[$p] = $rows;
+        if (!preg_match('/^e\d+c\d+(?:r\d+)?-([0-9a-f]{16})$/', $had, $m) || $m[1] !== $mark) $lists[$p] = $rows;
         $vers[$p] = $now . '-' . $mark;
     }
     return [$lists, $vers];
