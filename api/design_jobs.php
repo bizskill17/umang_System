@@ -64,11 +64,11 @@ function djBase(array $it, array $r): float {
     $q = (float)$it['qty']; if (($r['per'] ?? '') === 'area') $q *= (float)$it['width'] * (float)$it['height'] * (DJ_AREA[strtolower(trim((string)$it['uom']))] ?? 0);
     return round($q * (float)$r['rate'] * (1 - min(100, max(0, (float)($r['disc'] ?? 0))) / 100), 2);
 }
-/* The rate of an item in the approved quotations of the project; null when it is not there or there are two different ones. */
+/* The rate of an item in the approved quotations of the project; a rate per running inch is neither per sq. ft. nor per piece, so it is not taken; null when it is not there or there are two different ones. */
 function djAuto(string $pid): callable {
     $name = function (string $id): string { static $m = []; return $m[$id] ??= strtolower(preg_replace('/\s+/', ' ', trim((string)((document('masters/part-names/rows', $id) ?? document('masters/items/rows', $id) ?? [])['name'] ?? '')))); };
     $by = []; foreach (pfQuotations($pid) as $q) if (($q['status'] ?? '') === 'Approved' && ($q['mode'] ?? '') !== 'upload') foreach ((array)($q['items'] ?? []) as $it) {
-        if (($it['kind'] ?? '') === 'charge' || !((float)($it['rate'] ?? 0) > 0) || empty($it['item_id'])) continue;
+        if (($it['kind'] ?? '') === 'charge' || perInch($it) || !((float)($it['rate'] ?? 0) > 0) || empty($it['item_id'])) continue;
         $sized = (float)($it['width'] ?? 0) > 0 && (float)($it['height'] ?? 0) > 0 && isset(DJ_AREA[strtolower(trim((string)($it['uom'] ?? '')))]);
         $r = ['rate' => (float)$it['rate'], 'per' => $sized ? 'area' : 'piece', 'disc' => (float)($it['disc_pct'] ?? 0), 'gst' => (string)(float)($it['gst_pct'] ?? 0)]; $by[$name((string)$it['item_id'])][json_encode($r)] = $r;
     }

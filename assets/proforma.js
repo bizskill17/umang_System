@@ -8,7 +8,7 @@ function proj(id){return U.get('projects',id)||{};}function cust(o){return U.nm(
 function money(v){return U.money(v);}function live(p){return p.status!=='Canceled';}
 function by(){return{k:'by',label:'Update By',type:'select',req:1,opts:function(){return U.mact('users');},first:'Choose a person'};}
 function name(it){return U.nm('items',it.item_id)||it.description||'Item';}
-function size(it){return it.width?it.width+' × '+it.height+(it.uom?' '+it.uom:''):'';}
+function size(it){return U.sizeText(it,true);}
 
 // ---------- what can be billed ----------
 function quotes(pid){var p=proj(pid);return U.rows('quotations').filter(function(q){return q.status!=='Canceled'&&q.mode!=='upload'&&q.no&&(q.id===p.quotation_id||q.project_id===pid);});}
@@ -121,7 +121,7 @@ U.act('pf-unlock',function(id){var i=U.get('invoices',id);if(!i)return;U.modal({
 U.isAdmin=function(){var A=window.UmangAuth||{};U.watch(U.m('user-roles'));var r=A.row&&U.get(U.m('user-roles'),A.row.role_id);return!!(A.full||A.isOwner||(r&&String(r.name).trim().toLowerCase()==='admin'));};
 
 // ---------- view and PDF ----------
-function lineRows(p){return(p.lines||[]).map(function(l,i){return[String(i+1),name(l)+(l.description&&l.item_id?' - '+l.description:'')+(size(l)?' ('+size(l)+')':''),l.qno||'',l.qty!==''&&l.qty!=null?U.num(l.qty)+' '+(l.pc?'Nos':l.uom||''):'Lumpsum',U.num(l.base),(l.gst_pct||0)+'%',U.num(r2(num(l.base)+num(l.gst)))];});}
+function lineRows(p){return(p.lines||[]).map(function(l,i){return[String(i+1),name(l)+(l.description&&l.item_id?' - '+l.description:'')+(size(l)?' ('+size(l)+')':''),l.qno||'',l.qty!==''&&l.qty!=null?U.num(l.qty)+' '+(l.pc||U.perInch(l)?'Nos':l.uom||''):'Lumpsum',U.num(l.base),(l.gst_pct||0)+'%',U.num(r2(num(l.base)+num(l.gst)))];});}
 U.act('pf-view',function(id){var p=U.get('proformas',id);if(!p)return;U.modal({mod:'invoices',wide:1,title:'Proforma '+p.no+(p.revision?' R'+p.revision:''),sub:E(cust(p))+' · '+E(proj(p.project_id).no)+' · '+E(stat(p)),fields:[],submit:'Close',save:function(){return Promise.resolve('');},intro:function(){p=U.get('proformas',id)||p;
  var h=p.type==='Advance'?'<p class="mv-note">Advance of <b>'+money(p.total)+'</b>. It isn’t posted in Tally as an invoice.</p>':U.table([['#',function(r){return r[0];}],['Item or Charge',function(r){return'<b>'+E(r[1])+'</b>';}],['Quotation',function(r){return E(r[2]);}],['Qty',function(r){return E(r[3]);}],['Before GST',function(r){return r[4];},'numcell'],['GST',function(r){return r[5];},'numcell'],['With GST',function(r){return r[6];},'numcell']],lineRows(p))+'<div class="qi-totals view"><div><span>Before GST</span><b>'+money(p.subtotal)+'</b></div><div><span>GST</span><b>'+money(p.gst)+'</b></div><div><span>Round Off</span><b>'+money(p.round_off)+'</b></div><div class="grand"><span>After GST</span><b>'+money(p.total)+'</b></div></div>';
  if(p.tally)h+='<p class="mv-note ok">Tally Invoice <b>'+E(p.tally.no)+'</b> · '+U.dmy(p.tally.date)+' · '+money(p.tally.amount)+' · posted by '+E(U.user(p.tally.by))+'. This proforma is locked.</p>';if(p.cancel)h+='<p class="mv-note warn">Canceled by '+E(U.user(p.cancel.by))+': '+E(p.cancel.reason)+'</p>';if(p.notes)h+='<p>'+E(p.notes)+'</p>';

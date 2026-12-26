@@ -15,16 +15,16 @@ function money(x){var m=/^(?:(?:₹|rs\.?|inr)\s*)?(\d[\d,]*\.?\d*|\.\d+)\s*(?:\
 // what the descriptions of this client were matched with in earlier quotations
 function past(cust){var m={};if(cust)U.rows('quotations').filter(function(q){return q.customer_id===cust;}).sort(function(a,b){return String(a.createdAt).localeCompare(String(b.createdAt));}).forEach(function(q){(q.items||[]).forEach(function(l){var k=key(l.description);if(k&&l.item_id&&!U.isCharge(l))m[k]=l.item_id;});});return m;}
 function toItems(sheet,cust){
- var c=columns(sheet);if(!c)return null;var ours={},fees={},old=past(cust),units={},gsts={},odd={},n={unit:0,qty:0,rate:0,gst:0,size:0},out=[],sum=function(r){return r.join('|').toLowerCase();},skip=SAMPLE.map(sum),live={};
+ var c=columns(sheet);if(!c)return null;var ours={},fees={},old=past(cust),units={},gsts={},odd={},n={unit:0,qty:0,rate:0,gst:0,size:0},out=[],sum=function(r){return r.join('|').toLowerCase();},skip=SAMPLE.map(sum),live={},run=U.mact('uom').map(function(x){return x.name;}).filter(U.runInch)[0]||'';
  U.goods('').forEach(function(x){ours[key(x.name)]=x.id;live[x.id]=1;});U.goods('',true).forEach(function(x){fees[key(x.name)]=x.id;});U.mact('uom').forEach(function(x){units[key(x.name)]=x.name;});U.mact('gst').forEach(function(x){gsts[+x.name]=String(x.name);});
  sheet.slice(c.from).forEach(function(r){var g=function(f){return c.at[f]==null?'':txt(r[c.at[f]]);};if(!r.some(function(x){return txt(x);}))return;
   var words=g('words'),more=g('more'),it=g('item'),said=[words||it,more].filter(Boolean).join(' - '),w=D.number(g('width')),h=D.number(g('height')),q=D.number(g('qty')),raw=g('uom');
   if(skip.indexOf(sum([words,g('width'),g('height'),g('qty'),raw,g('rate'),g('gst')]))>=0||(key(words)==='example item'&&!g('width')&&!g('height')&&g('qty')==='1'))return; // the example rows of the template, also of the older one
   if(!said&&!g('width')&&!g('height')&&!g('qty'))return;if(/^(grand |sub ?-?)?total\b/i.test(said)&&!w[0]&&!h[0]&&!raw)return;
   var find=function(m){return m[key(it)]||m[key(words)]||m[key(more)]||m[key(said)]||'';},id=find(ours),fee=id?'':find(fees);if(!id&&!fee&&live[old[key(said)]])id=old[key(said)];
-  var u=units[key(raw)]||units[key(D.unitOf(raw))]||(raw?'':units[key(w[1]||h[1])]||''),rate=money(g('rate')),tax=/^\s*(\d*\.?\d+)\s*%?\s*$/.exec(g('gst')),gst='';
+  var u=units[key(raw)]||units[key(D.unitOf(raw))]||(U.runInch(raw)?run:'')||(raw?'':units[key(w[1]||h[1])]||''),rate=money(g('rate')),tax=/^\s*(\d*\.?\d+)\s*%?\s*$/.exec(g('gst')),gst='';
   if(tax){tax=+tax[1];if(tax>0&&tax<1)tax=Math.round(tax*10000)/100;gst=gsts[tax]||'';} // Excel keeps 18% as 0.18
-  [w,h].forEach(function(z){if(z[1]&&units[key(z[1])]!==u)z[0]='';}); // a side in another unit is filled by hand
+  [w,h].forEach(function(z){if(z[1]&&units[key(z[1])]!==u&&!(z[1]==='Inch'&&U.runInch(u)))z[0]='';}); // a side in another unit is filled by hand
   var x={item_id:id||fee,description:said,width:w[0],height:h[0],qty:q[0],uom:u,rate:rate,gst_pct:gst,make:'Production'};
   if(fee){var lump=!g('qty');delete x.make;Object.assign(x,{kind:'charge',basis:lump?'lump':'qty',width:'',height:''},lump?{qty:'1',uom:''}:{});}
   if(raw&&!u&&x.basis!=='lump'){n.unit++;odd[raw]=1;}if(!(num(x.qty)>0))n.qty++;if(rate==='')n.rate++;if(g('gst')&&!gst)n.gst++;if(!fee&&((g('width')&&!x.width)||(g('height')&&!x.height)))n.size++;
@@ -50,6 +50,6 @@ U.act('q-match',function(){U.render();var st=state(),g=st?groups(st.v.items):[];
 U.QS={left:function(items){return groups(items).length;},
  button:function(items){var n=groups(items).length;return'<button type="button" class="mv-btn ghost sm dl-mi" id="q-match" data-a="q-match"'+(n?'':' hidden')+'>Match Items <i>'+n+'</i></button>';},
  note:function(v){return v._qs?'<p class="qs-msg'+(v._qs.bad?' bad':'')+'" role="status">'+U.esc(v._qs.m)+'</p>':'';},
- empty:function(it,k){return!!it._sig&&(k==='rate'?it.rate===''||it.rate==null:k==='qty'?!(num(it.qty)>0):k==='uom'?!it.uom:k==='width'||k==='height'?!it[k]&&!!it[k==='width'?'height':'width']:k==='item_id'?!it.item_id:false);}};
+ empty:function(it,k){return!!it._sig&&(k==='rate'?it.rate===''||it.rate==null:k==='qty'?!(num(it.qty)>0):k==='uom'?!it.uom:k==='width'||k==='height'?!it[k]&&(U.runInch(it.uom)&&!U.isCharge(it)?k==='height':!!it[k==='width'?'height':'width']):k==='item_id'?!it.item_id:false);}};
 var s=document.createElement('style');s.textContent='.qs-msg{margin:0;font-size:13.5px;line-height:1.4;color:#166534}.qs-msg.bad{color:#92400e}#q-match[hidden]{display:none}.qi-table [aria-invalid=true],.qi-table [aria-invalid=true]~.ss-btn{border-color:#dc2626!important;background:#fff5f5}';document.head.appendChild(s);
 })();

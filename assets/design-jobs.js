@@ -62,8 +62,9 @@ function makeOrder(keys){var need=['recce','designs','jobs','job_assign','projec
 // The first quantity counts, also after an order was canceled: what the client doesn't pay is then in the waivers.
 function srcs(pid){var o={};U.by('jobs','project_id',pid).forEach(function(j){if(j.project_id!==pid||(j.status==='Canceled'&&!j.short_close))return;((j.short_close||{}).items||j.items||[]).forEach(function(x){if(J.isD(x.src))o[x.src]={j:j,x:x};});});return o;}
 function saved(pid){return(U.get('project_rates',pid)||{}).rates||{};}
-/* The rate of the same item in the approved quotations; nothing when it is not there or there are two different ones. */
-function auto(pid){var by={},p=J.proj(pid);U.rows('quotations').filter(function(q){return q.status==='Approved'&&q.mode!=='upload'&&(q.id===p.quotation_id||q.project_id===pid);}).forEach(function(q){(q.items||[]).forEach(function(it){if(U.isCharge(it)||!(num(it.rate)>0)||!it.item_id)return;
+/* The rate of the same item in the approved quotations; nothing when it is not there or there are two different ones.
+   A rate per running inch is neither per sq. ft. nor per piece, so it is not taken: the rate of that design is typed. */
+function auto(pid){var by={},p=J.proj(pid);U.rows('quotations').filter(function(q){return q.status==='Approved'&&q.mode!=='upload'&&(q.id===p.quotation_id||q.project_id===pid);}).forEach(function(q){(q.items||[]).forEach(function(it){if(U.isCharge(it)||U.perInch(it)||!(num(it.rate)>0)||!it.item_id)return;
  var sized=num(it.width)>0&&num(it.height)>0&&AREA[String(it.uom||'').trim().toLowerCase()],r={rate:num(it.rate),per:sized?'area':'piece',disc:num(it.disc_pct),gst:String(num(it.gst_pct))},n=key(U.nm('items',it.item_id));if(n)(by[n]=by[n]||{})[JSON.stringify(r)]=r;});});
  return function(item){var m=by[key(U.nm('items',item))],k=m?Object.keys(m):[];return k.length===1?m[k[0]]:null;};}
 // a design without a size has a rate per piece only

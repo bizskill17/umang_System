@@ -27,6 +27,8 @@ function vfVendor(string $value): string {
     $matches=array_values(array_filter(vfRows('masters/vendors/rows'),fn($v)=>strcasecmp(trim($v['name']??''),trim($value))===0));return count($matches)===1?$matches[0]['id']:'';
 }
 const VF_AREA=['foot'=>1,'inch'=>1/144,'cm'=>1/900,'metre'=>10.7639]; // the same factors as in quotations: a side in this unit, the area in sq. ft.
+/* Running Inch (owner, 26/12/2026): such a quotation line is height x quantity x rate, and its quantity is in pieces. The same as U.perInch in index.html. */
+function perInch(array $it): bool { return ($it['kind'] ?? '') !== 'charge' && (float)($it['height'] ?? 0) > 0 && preg_match('/^r(unning|un|ng)?inch(es)?$/D', (string)preg_replace('/[^a-z]/', '', strtolower((string)($it['uom'] ?? '')))) === 1; }
 /* Rounds a half up after leaving out the noise of floating point (13 digits). The form does exactly the same (rnd in work-orders.js), so both always show one total. */
 function vfRound(float $x): float { return round((float)sprintf('%.12e',$x),0,PHP_ROUND_HALF_UP); }
 /* Size of the thing a task is for: a part has its own size; the only part of an item, or the whole item, has the size of the item. */
@@ -84,7 +86,7 @@ function vfSource(array $ref): array {
     if(!is_numeric($qty)||!is_finite((float)$qty)||(float)$qty<=0||(float)$qty>1000000000)vfFail('The task quantity is invalid. Correct the assignment first.');
     $source=['kind'=>$kind,'source_id'=>$id,'vendor_id'=>$vendor,'assignment_key'=>$kind.':'.$id.':'.$vendor,'department'=>['recce'=>'Recce','designs'=>'Design','job_assign'=>$r['stage']??'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind],
       'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)(?:\.(\d+))?$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')'.(isset($ln[2])?'-'.$ln[2]:''):''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
-      'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>str_starts_with((string)($item['src']??''),'D:')?'Nos':($item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job'))),
+      'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>str_starts_with((string)($item['src']??''),'D:')||perInch($item)?'Nos':($item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job'))),
       'description'=>$description?:['recce'=>'Recce','designs'=>'Design','job_assign'=>'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind].' task','assigned_date'=>$r['date']??'','target'=>$r['target']??$r['due']??$job['target']??'','status'=>$r['status']??(!empty($r['closed'])?'Completed':'In Progress'),'photo'=>$item['photo']??$itemMaster['photo']??$r['attach']??$r['doc']??null];
     // What the Work Order PDF is grouped by, and what the size list shows for each row.
     $iname=trim((string)($itemMaster['name']??''));$size=$item?vfSize($item,$pt0):[];if($size&&isset(VF_AREA[strtolower((string)$source['uom'])]))$source['uom']='Nos';

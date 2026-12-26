@@ -1893,7 +1893,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     "m-items": { coll: "items", one: "Item", many: "Items", fields: [["name", "Item Name", "text", 1], ["photo", "Photo", "image"], ["category", "Category", "stage", 0, { choices: ["Charge"] }]], cols: ["name", "photo", "category"] },
     "m-materials": { coll: "materials", one: "Material", many: "Materials", fields: [["name", "Material Name", "text", 1, { unique: true }], ["unit_id", "Unit", "select", 0, { of: "uom" }], ["rate", "Inventory Rate (₹)", "number", 0, { hint: "The margin is added to this rate when the material is sold to a vendor." }], ["gst_pct", "GST %", "number"]], cols: ["name", "unit_id", "rate", "gst_pct"] },
     "m-stores": { coll: "stores", one: "Store", many: "Stores", fields: [["firm_id", "Firm", "select", 1, { of: "firm" }], ["name", "Store Name", "text", 1, { unique: true }], ["location", "Location", "text"]], cols: ["firm_id", "name", "location"] },
-    "m-uom": { coll: "uom", one: "UOM", many: "UOM", fields: [["name", "UOM", "text", 1]], cols: ["name"], note: "Foot, Inch, cm and Metre are fixed units used to work out area. They are locked and can't be edited." },
+    "m-uom": { coll: "uom", one: "UOM", many: "UOM", fields: [["name", "UOM", "text", 1]], cols: ["name"], note: "Foot, Inch, cm and Metre are fixed units used to work out area. They are locked and can't be edited. In a quotation, Running Inch is Height × Quantity × Rate; please keep this name." },
     "m-gst": { coll: "gst", one: "GST %", many: "GST rates", fields: [["name", "GST %", "number", 1]], cols: ["name"] },
     "m-part-names": { coll: "part-names", one: "Part Name", many: "Part Names", fields: [["name", "Part Name", "text", 1, { unique: true }], ["photo", "Photo", "image"], ["category", "Category", "stage", 0, { choices: ["Charge"] }]], cols: ["name", "photo", "category"] },
     "m-job-steps": { coll: "job-steps", one: "Job Step", many: "Job Steps", fields: [["name", "Step Name", "text", 1, { unique: true, hint: "The name can\u2019t be changed later. Make the step inactive and add a new one instead." }], ["order", "Order", "number", 0, { hint: "Steps are shown in this order, for example 10, 20, 30." }]], cols: ["name", "order"], note: "Every active step gets its own Assign, Pending and Master pages under Projects. Assembly is always there and is not in this list." },
@@ -4711,22 +4711,34 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var QB = ["quotations", "quote_followups", "app_settings", U.m("firm"), U.m("items"), U.m("uom"), U.m("gst"), U.m("send-mode")];
   function qBase() { return U.base(QB); }
   var AREA = { foot: 1, inch: 1 / 144, cm: 1 / 900, metre: 10.7639 };
+  /* Running Inch (owner, 26/12/2026): Before GST = Height × Quantity × Rate. The quantity is in pieces (letters), the width is not used and may be left empty.
+     A line saved earlier without a height has its running inches in Quantity, so it stays Quantity × Rate. A charge has no size. */
+  U.runInch = function (u) { return /^r(unning|un|ng)?inch(es)?$/.test(String(u || "").toLowerCase().replace(/[^a-z]/g, "")); };
+  function perInch(it) { return !!it && it.kind !== "charge" && U.runInch(it.uom) && parseFloat(it.height) > 0; }
+  U.perInch = perInch;
   function calc(it) {
     var w = it.width, h = it.height, q = parseFloat(it.qty) || 0, f = AREA[String(it.uom || "").trim().toLowerCase()];
     var area = (String(w || "").trim() !== "" && String(h || "").trim() !== "" && String(it.qty || "").trim() !== "" && f) ? q * (parseFloat(w) || 0) * (parseFloat(h) || 0) * f : "";
-    var mult = area !== "" ? area : q, rate = parseFloat(it.rate) || 0;
+    var mult = area !== "" ? area : perInch(it) ? q * parseFloat(h) : q, rate = parseFloat(it.rate) || 0;
     var base = mult * rate, dp = Math.max(0, Math.min(100, parseFloat(it.disc_pct) || 0)), disc = base * dp / 100, tax = Math.max(0, base - disc);
     var gp = Math.max(0, parseFloat(it.gst_pct) || 0), gst = tax * gp / 100;
     return { area: area === "" ? "" : U.round2(area), base: U.round2(base), disc: U.round2(disc), gst: U.round2(gst), amount: U.round2(tax + gst) };
   }
-  function totals(items, ro) {
+  // A saved line in Running Inch keeps the amount it was saved with, so a quotation made before this rule does not change by itself; opening it in Edit and saving works it out again.
+  function kept(it) { return perInch(it) && it.base != null && it.amount != null ? { area: "", base: Number(it.base) || 0, disc: Number(it.disc) || 0, gst: Number(it.gst) || 0, amount: Number(it.amount) || 0 } : calc(it); }
+  function totals(items, ro, saved) {
     var t = { subtotal: 0, discount: 0, gst: 0, total: 0 };
-    (items || []).forEach(function (it) { var c = calc(it); t.subtotal += c.base; t.discount += c.disc; t.gst += c.gst; t.total += c.amount; });
+    (items || []).forEach(function (it) { var c = (saved ? kept : calc)(it); t.subtotal += c.base; t.discount += c.disc; t.gst += c.gst; t.total += c.amount; });
     t.round_off = U.round2(ro); t.total = U.round2(t.total + (parseFloat(ro) || 0));
     t.subtotal = U.round2(t.subtotal); t.discount = U.round2(t.discount); t.gst = U.round2(t.gst);
     return t;
   }
   U.qCalc = calc;
+  /* The size of a quotation or job line as text. A line in Running Inch may have a height only; its unit stands with the size, as the quantity is in pieces. */
+  U.sizeText = function (it, unit) {
+    var tx = function (v) { return v == null || v === 0 ? "" : String(v).trim(); }, w = tx(it.width), h = tx(it.height), run = perInch(it), s = w ? w + " × " + h : run ? "Height " + h : "";
+    return s && it.uom && (unit || run) ? s + " " + it.uom : s;
+  };
   U.dsize = function (l) { return l && Number(l.width) > 0 ? '<span class="nowrap">' + U.num(l.width) + " \u00d7 " + U.num(l.height) + " " + esc(l.uom) + "</span>" : ""; }; // the size of a design; empty when it has none
   /* Every quotation line keeps a permanent key (lk), so a job stays linked to its line when other lines are added or removed.
      Lines saved before keys existed use their position, which is what older jobs refer to. */
@@ -4765,7 +4777,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function isCharge(it) { return !!it && it.kind === "charge"; }
   function lump(it) { return isCharge(it) && it.basis !== "qty"; }
   U.isCharge = isCharge; U.isLump = lump;
-  U.qtyText = function (it) { return lump(it) ? "Lumpsum" : [it.qty, it.uom].filter(function (x) { return x !== "" && x != null; }).join(" "); };
+  U.qtyText = function (it) { return lump(it) ? "Lumpsum" : [it.qty, perInch(it) ? "Nos" : it.uom].filter(function (x) { return x !== "" && x != null; }).join(" "); };
   window.UmangLazy = Object.assign(window.UmangLazy || {}, { goods: function (sel) { // in a job row the value starts with "I:"
     var cur = sel.value, pre = sel.getAttribute("data-pre") || "", keep = [].slice.call(sel.options).filter(function (o) { return !o.value || (pre && o.value.indexOf(pre) !== 0); }).map(function (o) { return o.outerHTML; }).join("");
     sel.innerHTML = keep + U.goods(cur.indexOf(pre) === 0 ? cur.slice(pre.length) : "").map(function (x) { return '<option value="' + esc(pre + x.id) + '">' + esc(x.name) + "</option>"; }).join(""); sel.value = cur;
@@ -4975,6 +4987,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         }
         var items = (v.items || []).filter(function (it) { return it.item_id || it.description || it.qty || it.rate; });
         if (!items.length) return "Add at least one item.";
+        var cur = v._id && U.get("quotations", v._id), noH = function (x) { return !isCharge(x) && U.runInch(x.uom) && !(parseFloat(x.height) > 0); };
         for (var i = 0; i < items.length; i++) {
           var it = items[i], n = "Item " + (v.items.indexOf(it) + 1);
           if (!it.item_id && !it.description) return n + ": choose an item or enter a description.";
@@ -4982,10 +4995,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if (it._sig && !it.uom && !lump(it)) return n + ": choose a unit."; // from a sheet
           if (it.rate === "" || isNaN(parseFloat(it.rate))) return n + (lump(it) ? ": enter the amount in Rate." : ": enter a rate.");
           if (isCharge(it) && !(parseFloat(it.rate) > 0)) return n + ": the charge must be above 0.";
-          if ((it.width !== "" || it.height !== "") && !(it.width !== "" && it.height !== "")) return n + ": enter both width and height, or neither.";
+          if (noH(it)) { var was = cur && it.lk != null && U.qLine(cur, it.lk); if (!was || !noH(was)) return n + ": enter the height. For " + it.uom + ", Before GST is Height × Quantity × Rate."; }
+          else if (!perInch(it) && (it.width !== "" || it.height !== "") && !(it.width !== "" && it.height !== "")) return n + ": enter both width and height, or neither.";
         }
         if (v.expiry < v.date) return "The expiry date can’t be before the quotation date.";
-        var cur = v._id && U.get("quotations", v._id); return cur ? jobClash(cur, items, v.mode) || null : null;
+        return cur ? jobClash(cur, items, v.mode) || null : null;
       },
       save: async function (v) {
         var was = v._id && U.get("quotations", v._id);
@@ -5060,7 +5074,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var l = (q.versions || []).slice().reverse(); if (!l.length) return "";
     return '<section class="q-versions"><h3>Earlier versions</h3>' + l.map(function (x) {
       return "<details><summary><b>R" + esc(x.rev) + "</b> · " + money(x.total) + " · " + esc(x.status) + " · changed " + U.dmyt(x.replaced_at) + (x.replaced_by ? " by " + esc(U.user(x.replaced_by)) : "") + (x.reason ? ": " + esc(x.reason) : "") + "</summary>" +
-        (x.mode === "upload" ? '<p class="mf-hint">' + (x.file ? U.fileLink(x.file, "Open quotation file") : "No file attached.") + "</p>" : U.table([["Item", function (it) { return "<b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? " " + esc(it.description) : ""); }], ["Size", function (it) { return it.width ? esc(it.width + " × " + it.height) : ""; }], ["Qty", function (it) { return esc(U.qtyText(it)); }, "numcell"], ["Rate", function (it) { return U.num(it.rate); }, "numcell"], ["Amount", function (it) { return money(it.amount); }, "numcell"]], x.items || [])) + "</details>";
+        (x.mode === "upload" ? '<p class="mf-hint">' + (x.file ? U.fileLink(x.file, "Open quotation file") : "No file attached.") + "</p>" : U.table([["Item", function (it) { return "<b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? " " + esc(it.description) : ""); }], ["Size", function (it) { return esc(U.sizeText(it)); }], ["Qty", function (it) { return esc(U.qtyText(it)); }, "numcell"], ["Rate", function (it) { return U.num(it.rate); }, "numcell"], ["Amount", function (it) { return money(it.amount); }, "numcell"]], x.items || [])) + "</details>";
     }).join("") + "</section>";
   }
   function openForm(q, rev) {
@@ -5085,7 +5099,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     h += '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>#</th><th>Item</th><th>Location</th><th>Size</th><th class="numcell">Qty</th><th class="numcell">Area</th><th class="numcell">Rate</th><th class="numcell">Disc %</th><th class="numcell">GST %</th><th class="numcell">Amount</th></tr></thead><tbody>';
     (q.items || []).forEach(function (it, i) {
-      h += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? "<br>" + esc(it.description) : "") + (isCharge(it) || it.make ? '<br><span class="dim">' + lineType(it) + "</span>" : "") + "</td><td>" + esc(it.location) + "</td><td class='nowrap'>" + (it.width ? esc(it.width + " × " + it.height) : "") + "</td><td class='numcell'>" + esc(U.qtyText(it)) + (it.chk === "pending" ? '<br><span class="late">To be checked</span>' : "") + "</td><td class='numcell'>" + (it.area === "" || it.area == null ? "" : U.num(it.area)) + "</td><td class='numcell'>" + U.num(it.rate) + "</td><td class='numcell'>" + esc(it.disc_pct) + "</td><td class='numcell'>" + esc(it.gst_pct) + "</td><td class='numcell'>" + money(it.amount) + "</td></tr>";
+      h += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? "<br>" + esc(it.description) : "") + (isCharge(it) || it.make ? '<br><span class="dim">' + lineType(it) + "</span>" : "") + "</td><td>" + esc(it.location) + "</td><td class='nowrap'>" + esc(U.sizeText(it)) + "</td><td class='numcell'>" + esc(U.qtyText(it)) + (it.chk === "pending" ? '<br><span class="late">To be checked</span>' : "") + "</td><td class='numcell'>" + (it.area === "" || it.area == null ? "" : U.num(it.area)) + "</td><td class='numcell'>" + U.num(it.rate) + "</td><td class='numcell'>" + esc(it.disc_pct) + "</td><td class='numcell'>" + esc(it.gst_pct) + "</td><td class='numcell'>" + money(it.amount) + "</td></tr>";
     });
     h += "</tbody></table></div>";
     h += '<div class="qi-totals view"><div><span>Amount</span><b>' + money(q.subtotal) + "</b></div><div><span>Discount</span><b>" + money(q.discount) + "</b></div><div><span>GST</span><b>" + money(q.gst) + "</b></div><div><span>Round Off</span><b>" + money(q.round_off) + '</b></div><div class="grand"><span>Total after GST</span><b>' + money(q.total) + "</b></div></div>";
@@ -5168,7 +5182,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var left = c.y; c.y = start; if (q.expiry) { label("Valid till", X2); lines(U.dmy(q.expiry).replace(/-/g, "/"), 160, { x: X2 }); c.y -= 6; } if (U.user(q.sales_person)) { label("Sales person", X2); lines(U.user(q.sales_person), R - X2, { x: X2 }); }
       c.y = Math.min(left, c.y) - 14;
       // Items. Size and area are shown only when some line has them.
-      var calc = items.map(U.qCalc), sized = items.some(function (it) { return has(it.width) || has(it.height); }), areaOn = calc.some(function (k) { return k.area !== ""; }), tax = calc.some(function (k) { return k.gst; }), disc = calc.some(function (k) { return k.disc; });
+      var calc = items.map(kept), sized = items.some(function (it) { return has(it.width) || has(it.height); }), areaOn = calc.some(function (k) { return k.area !== ""; }), tax = calc.some(function (k) { return k.gst; }), disc = calc.some(function (k) { return k.disc; });
       var cols = [["No.", 26], ["Item", 0]].concat(sized ? [["Size", 62]] : [], [["Qty", 48, 1]], areaOn ? [["Area\n(sq ft)", 46, 1]] : [], [["Rate", 60, 1]], disc ? [["Disc.", 36, 1]] : [], tax ? [["GST", 36, 1]] : [], [["Amount before GST", tax ? 62 : 76, 1]], tax ? [["Amount with GST", 62, 1]] : []);
       if (!tax) cols[cols.length - 1][0] = "Amount"; if (tax) cols.forEach(function (k) { var w = { "Size": 52, "Qty": 42, "Rate": 52, "GST": 34, "Disc.": 34 }[k[0]]; if (w) k[1] = w; });
       cols[1][1] = TW - cols.reduce(function (t, k) { return t + k[1]; }, 0);
@@ -5179,11 +5193,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var k = calc[i], uom = has(it.uom), wide = cols[1][1] - 10, work = [];
         function add(t, o) { if (has(t)) c.wrap(has(t), o.bold ? c.B : c.F, o.size, wide).forEach(function (ln) { work.push([ln, o]); }); }
         add(U.nm("items", it.item_id) || "Item", { size: 10, bold: 1 }); add(it.description, { size: 9 });
-        var cell = { "No.": [String(i + 1)], "Size": has(it.width) || has(it.height) ? [has(it.width) + " x " + has(it.height)].concat(uom ? [uom] : []) : [""],
+        var run = perInch(it), byH = run && Math.abs(U.qCalc(it).base - k.base) < .01; // Height x Qty x Rate; a line saved before this rule prints as it was
+        var cell = { "No.": [String(i + 1)], "Size": has(it.width) || has(it.height) ? [run && !has(it.width) ? "Height " + has(it.height) : has(it.width) + " x " + has(it.height)].concat(uom ? [uom] : []) : [""],
           "Qty": lump(it) ? ["Lumpsum"] : [U.num(it.qty)].concat(uom && !(has(it.width) || has(it.height)) ? [uom] : []), "Area\n(sq ft)": [k.area === "" ? "" : U.num(k.area)],
-          "Rate": [rs(it.rate)].concat(k.area === "" ? [] : ["per sq ft"]), "Disc.": [Number(it.disc_pct) ? U.num(it.disc_pct) + "%" : ""], "GST": [Number(it.gst_pct) ? U.num(it.gst_pct) + "%" : ""] };
+          "Rate": [rs(it.rate)].concat(byH ? ["per running", "inch"] : k.area === "" ? [] : ["per sq ft"]), "Disc.": [Number(it.disc_pct) ? U.num(it.disc_pct) + "%" : ""], "GST": [Number(it.gst_pct) ? U.num(it.gst_pct) + "%" : ""] };
         // A long description runs on to the next page.
-        var cells = cols.map(function (g, z) { return z === 1 ? null : cell[g[0]] || [rs(g[0] === "Amount with GST" ? k.amount : k.base - k.disc)]; }), need = Math.max(work.length, 2) * 12.5 + 12, first = true, from = 0;
+        var cells = cols.map(function (g, z) { return z === 1 ? null : cell[g[0]] || [rs(g[0] === "Amount with GST" ? k.amount : k.base - k.disc)]; }), need = Math.max.apply(null, [work.length, 2].concat(run ? cells.map(function (a) { return a ? a.length : 0; }) : [])) * 12.5 + 12, first = true, from = 0;
         if (need < 600) { if (c.need(need + 4)) thead(); }
         while (first || from < work.length) {
           var fit = Math.max(3, Math.floor((c.y - M - 16) / 12.5)), part = work.slice(from, from + fit), rows = first ? Math.max(part.length, Math.max.apply(null, cells.map(function (a) { return a ? a.filter(Boolean).length : 0; }))) : part.length, h = rows * 12.5 + 12, y0 = c.y - 16, x = X;
@@ -5193,7 +5208,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         }
       });
       // Totals on the right, amount in words on the left
-      var t = totals(items, q.round_off || 0);
+      var t = totals(items, q.round_off || 0, true);
       c.need(120); c.y -= 24; var ty = c.y, TX = R - 205;
       function sum(a, b) { c.text(a, TX, { size: 10.5 }); c.text(b, R, { size: 10.5, right: 1 }); c.y -= 17; }
       if (t.gst || t.discount || t.round_off) { sum(t.gst ? "Before GST" : "Subtotal", rs(t.subtotal)); if (t.discount) sum("Discount", "- " + rs(t.discount)); if (t.gst) sum("GST", rs(t.gst)); if (Math.abs(t.round_off) > 0.0001) sum("Round off", rs(t.round_off)); c.y += 6; c.hline(TX, R, c.y, 1.6, NAVY); c.y -= 17; }
@@ -5259,7 +5274,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         items.forEach(function (x) { if (/^\d+$/.test(x.lk)) nk = Math.max(nk, Number(x.lk) + 1); });
         Object.assign(it, calc(it), { lk: String(nk++), chk: "pending", add_by: v.by, add_at: new Date().toISOString(), add_reason: String(v.reason).trim() }); items.push(it);
         var ver = Object.assign(snapshot(q), { replaced_at: it.add_at, replaced_by: v.by, reason: "Charge added: " + nm + " " + money(it.amount) + ". " + it.add_reason });
-        await U.upd("quotations", id, Object.assign(totals(items, q.round_off), { items: items, line_seq: nk, revision: (q.revision || 0) + 1, versions: (q.versions || []).concat([ver]), history: (q.history || []).concat([{ status: "Charge added", at: it.add_at, date: U.today(), by: v.by, remarks: nm + ": " + it.add_reason }]) }));
+        await U.upd("quotations", id, Object.assign(totals(items, q.round_off, true), { items: items, line_seq: nk, revision: (q.revision || 0) + 1, versions: (q.versions || []).concat([ver]), history: (q.history || []).concat([{ status: "Charge added", at: it.add_at, date: U.today(), by: v.by, remarks: nm + ": " + it.add_reason }]) }));
         return nm + " " + money(it.amount) + " added to quotation " + q.no + ". It waits for checking.";
       } });
   });
@@ -5444,7 +5459,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       return U.bar(st, [], true) + U.table([
         ["Quotation No.", function (r) { return '<b class="nowrap">' + esc(r.q.no) + "</b>"; }], ["Date", function (r) { return '<span class="nowrap">' + U.qDate(r.q) + "</span>"; }], ["Customer", function (r) { return esc(qCust(r.q)); }],
         ["Item", function (r) { return "<b>" + esc(U.nm("items", r.item_id)) + "</b>" + (r.description ? " " + esc(r.description) : ""); }, "strong"], ["Location", function (r) { return esc(r.location); }],
-        ["Size", function (r) { return r.width ? esc(r.width + " × " + r.height) : ""; }], ["Qty", function (r) { return esc(U.qtyText(r)); }, "numcell"], ["Area", function (r) { return r.area === "" || r.area == null ? "" : U.num(r.area); }, "numcell"],
+        ["Size", function (r) { return esc(U.sizeText(r)); }], ["Qty", function (r) { return esc(U.qtyText(r)); }, "numcell"], ["Area", function (r) { return r.area === "" || r.area == null ? "" : U.num(r.area); }, "numcell"],
         ["Rate", function (r) { return U.num(r.rate); }, "numcell"], ["GST %", function (r) { return esc(r.gst_pct); }, "numcell"], ["Amount", function (r) { return money(r.amount); }, "numcell"], ["Status", function (r) { return esc(r.q.status); }]
       ], rows, null, "No items yet.") + U.count(rows.length, "item line");
     }
@@ -5498,7 +5513,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (stage === ASM) { if (multi(it)) add(asmView(it)); } else partsOf(it).forEach(function (p) { if ((p.steps || []).indexOf(stage) !== -1) add(partView(it, p)); }); }); }); return o;
   }
   function toAssign(stage) { return stageUnits(stage).filter(function (r) { return r.j.status !== "Completed" && avail(r.j, r.it, stage) > 0; }); }
-  function sizeOf(it) { return [it.width ? it.width + " × " + it.height + " " + it.uom : "", it.note || ""].filter(Boolean).join(" · "); }
+  function sizeOf(it) { return [U.sizeText(it, true), it.note || ""].filter(Boolean).join(" · "); }
   function qcRecs(jid, lid) { return (U.idx("qc", "jl", function (r) { return r.job_id + "|" + r.lid; }).get(jid + "|" + lid) || []).slice().sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); }); }
   function passed(jid, lid) { return q3(qcRecs(jid, lid).reduce(function (s, r) { return s + n(r.passed); }, 0)); }
   function onHold(jid, lid) { var r = qcRecs(jid, lid); return r.length ? n(r[r.length - 1].hold) : 0; }
@@ -5803,7 +5818,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function lineOf(u, d, p) { return { id: u.id, u: u, d: d, p: p, n: okN(u, d), k: d.designer || (d.vendor_id ? "v:" + d.vendor_id : "") }; }
   function isD(s) { return String(s || "").indexOf("D:") === 0; }
   function rowLine(d, l, u, p) { var x = lineOf(u, d, p); x.id = "D:" + d.id + ":" + l.k; x.row = l; x.n = 1; return x; }
-  U.pcs = function (it) { return isD(it.src) ? "Nos" : it.uom || ""; }; // a design is counted in pieces; its unit belongs to the size
+  U.pcs = function (it) { return isD(it.src) || U.perInch(it) ? "Nos" : it.uom || ""; }; // a design, and a line in Running Inch, is counted in pieces; its unit belongs to the size
   function byDesign(j) { return (j.items || []).some(function (x) { return isD(x.src); }); }
   function lineById(id) { if (isD(id)) { var a = id.split(":"), dd = U.get("designs", a[1]), l = dd && (dd.lines || []).filter(function (x) { return x.k === a[2]; })[0]; return l && l.st === "approved" ? rowLine(dd, l, U.get("design_updates", l.ok) || { id: "", createdAt: l.at }, null) : null; } var u = U.get("design_updates", id), d = u && U.get("designs", u.design_id); return d ? lineOf(u, d, null) : null; }
   function madeBy(k) { return !k ? "" : k.indexOf("v:") === 0 ? U.nm("vendors", k.slice(2)) : U.user(k); }
@@ -6376,7 +6391,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fillParts(it);
       var sel = jiSel(it), manual = !it.src, a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lab = function (t) { return ' aria-label="' + esc(t + " for job " + (i + 1)) + '"'; };
       var o = '<option value="">' + (lines.length ? "Select Quotation Item" : "Select Item") + "</option>";
-      if (lines.length) o += lines.filter(function (l) { return l.src === sel || (l.max > 1e-6 && !v.jitems.some(function (x, k) { return k !== i && x.src === l.src; })); }).map(function (l) { return '<option value="' + esc(l.src) + '"' + (l.src === sel ? " selected" : "") + ">" + esc(itemName(l) || "Item") + (l.width ? " (" + esc(l.width + "×" + l.height) + ")" : "") + "</option>"; }).join("");
+      if (lines.length) o += lines.filter(function (l) { return l.src === sel || (l.max > 1e-6 && !v.jitems.some(function (x, k) { return k !== i && x.src === l.src; })); }).map(function (l) { return '<option value="' + esc(l.src) + '"' + (l.src === sel ? " selected" : "") + ">" + esc(itemName(l) || "Item") + (l.width ? " (" + esc(l.width + "×" + l.height) + ")" : U.perInch(l) ? " (" + esc(U.sizeText(l)) + ")" : "") + "</option>"; }).join("");
       if (others.length) o += (long ? [it.src ? null : U.item(it.item_id)].filter(Boolean) : it.src ? others : U.goods(it.item_id)).map(function (x) { return '<option value="I:' + esc(x.id) + '"' + ("I:" + x.id === sel ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("");
       var dim = function (k) { return manual ? '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '"' + lab(k === "width" ? "Width" : "Height") + ' data-oninput="ji-calc">' : '<input type="text" class="erp-ro" value="' + esc(it[k]) + '" readonly tabindex="-1"' + lab(k === "width" ? "Width" : "Height") + ">"; };
       var lk = it._lock > 0;
@@ -6514,7 +6529,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var q = U.get("quotations", qid); if (!q) return; var f = P.forms["projects.add-job"]; if (f) U.render();
     var lines = (q.items || []).map(function (it, i) { return { it: it, i: i }; }).filter(function (x) { return !U.isCharge(x.it); }), vals = {};
     lines.forEach(function (x) { vals["mk_" + x.i] = x.it.make || ""; vals["ds_" + x.i] = x.it.description || ""; vals["lc_" + x.i] = x.it.location || ""; });
-    var fs = []; lines.forEach(function (x) { var w = x.it.width ? " (" + x.it.width + "\u00d7" + x.it.height + (x.it.uom ? " " + x.it.uom : "") + ")" : "";
+    var fs = []; lines.forEach(function (x) { var w = x.it.width ? " (" + x.it.width + "\u00d7" + x.it.height + (x.it.uom ? " " + x.it.uom : "") + ")" : U.perInch(x.it) ? " (" + U.sizeText(x.it) + ")" : "";
       fs.push({ k: "h_" + x.i, label: (x.i + 1) + ". " + (U.nm("items", x.it.item_id) || "Item") + w + " \u00b7 Qty " + U.num(x.it.qty), type: "head" });
       fs.push({ k: "mk_" + x.i, label: "Item Type", type: "select", req: 1, first: "Choose", opts: function () { return [{ id: "Production", name: "Production" }, { id: "Readymade", name: "Readymade" }]; } });
       fs.push({ k: "lc_" + x.i, label: "Location", type: "text" });
@@ -6630,7 +6645,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function jobView(j) {
     var cols = usedSteps(j.items || []), h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Item No.</th><th>Item</th><th class="numcell">Qty</th>' + cols.map(function (s) { return '<th class="numcell">' + esc(s) + "</th>"; }).join("") + '<th class="numcell">QC passed</th><th class="numcell">On hold</th><th class="numcell">Delivered</th></tr></thead><tbody>';
     (j.items || []).forEach(function (m) { jobRows(m).forEach(function (w) { var it = w.it;
-      h += "<tr" + (w.sub ? ' class="pt-sub"' : "") + "><td class='nowrap'>" + esc(jno(j, it)) + "</td><td>" + (w.sub ? esc(it.part || "Part") + (it.pwidth ? '<br><span class="dim">' + esc(it.pwidth + " × " + it.pheight + " " + (it.punit || it.uom || "")) + "</span>" : "") + (it.note ? '<br><span class="dim">' + esc(it.note) + "</span>" : "") : typePill(it) + " <b>" + esc(itemName(it)) + "</b>" + (it.width ? '<br><span class="dim">' + esc(it.width + " × " + it.height + " " + it.uom) + "</span>" : "")) + "</td><td class='numcell'>" + U.num(it.qty) + "</td>";
+      h += "<tr" + (w.sub ? ' class="pt-sub"' : "") + "><td class='nowrap'>" + esc(jno(j, it)) + "</td><td>" + (w.sub ? esc(it.part || "Part") + (it.pwidth ? '<br><span class="dim">' + esc(it.pwidth + " × " + it.pheight + " " + (it.punit || it.uom || "")) + "</span>" : "") + (it.note ? '<br><span class="dim">' + esc(it.note) + "</span>" : "") : typePill(it) + " <b>" + esc(itemName(it)) + "</b>" + (U.sizeText(it) ? '<br><span class="dim">' + esc(U.sizeText(it, true)) + "</span>" : "")) + "</td><td class='numcell'>" + U.num(it.qty) + "</td>";
       cols.forEach(function (s) { var u = w.step(s); h += "<td class='numcell'>" + (!u ? '<span class="dim">—</span>' : U.num(out(j.id, u.lid, s)) + '<span class="dim"> / ' + U.num(u.qty) + "</span>") + "</td>"; });
       h += w.sub ? "<td></td><td></td><td></td></tr>" : "<td class='numcell'>" + U.num(passed(j.id, it.lid)) + "</td><td class='numcell'>" + U.num(onHold(j.id, it.lid)) + "</td><td class='numcell'>" + U.num(dispatched(j.id, it.lid)) + "</td></tr>";
     }); });
@@ -6685,7 +6700,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var st = U.st(), rows = []; U.rows("jobs").forEach(function (j) { (j.items || []).forEach(function (it, i) { rows.push({ j: j, it: it, n: i + 1, p: proj(j.project_id) }); }); });
     rows = rows.filter(function (r) { return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it)].join(" "), r.j.date); }).sort(sortJobs);
     return U.bar(st, [], true) + U.table([["Job No.", function (r) { return '<b class="nowrap">' + esc(jno(r.j, r.it)) + "</b>"; }], ["Project", function (r) { return esc(r.p.no); }], ["Customer", function (r) { return esc(cust(r.j)); }],
-      ["Item", function (r) { return esc(itemName(r.it)); }, "strong"], ["Size", function (r) { return r.it.width ? esc(r.it.width + " × " + r.it.height + " " + r.it.uom) : ""; }], ["Qty", function (r) { return U.num(r.it.qty); }, "numcell"],
+      ["Item", function (r) { return esc(itemName(r.it)); }, "strong"], ["Size", function (r) { return esc(U.sizeText(r.it, true)); }], ["Qty", function (r) { return U.num(r.it.qty); }, "numcell"],
       ["Stages", function (r) { return r.it.steps.length ? esc(r.it.steps.join(" › ")) : itType(r.it) === "Readymade" ? "Readymade" : '<span class="dim">None</span>'; }], ["QC passed", function (r) { return U.num(passed(r.j.id, r.it.lid)); }, "numcell"], ["Delivered", function (r) { return U.num(dispatched(r.j.id, r.it.lid)); }, "numcell"], ["Job status", function (r) { return esc(r.j.status); }]], rows, null, "No job items yet.") + U.count(rows.length, "item line");
   });
   U.page("projects.job-dashboard", function () {
@@ -6951,7 +6966,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       save: async function (v) { await U.upd("dispatches", id, { install_cert: v.cert, install_date: v.date, install_at: U.now(), install_by: v.by }); return "Installation certificate saved for " + d.no + "."; } });
   });
   function dMode(d) { return d.mode_type ? d.mode_type + (d.party ? " · " + (d.mode_type === "Outsource" ? U.nm("vendors", d.party) : U.user(d.party)) : "") : U.nm("delivery-modes", d.mode); }
-  function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (isD(it.src)) rate = U.DJ ? U.DJ.pieceRate(j.project_id, it.src) : 0; else if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = U.qLine(q, sp[1]); if (ql) rate = n(ql.rate); } return { j: j, it: it, rate: rate }; }
+  function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (isD(it.src)) rate = U.DJ ? U.DJ.pieceRate(j.project_id, it.src) : 0; else if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = U.qLine(q, sp[1]); if (ql) rate = U.perInch(ql) && n(ql.qty) > 0 && ql.base != null ? n(ql.base) / n(ql.qty) : n(ql.rate); } return { j: j, it: it, rate: rate }; }
   function dAmt(d) { return U.round2((d.items || []).reduce(function (s, x) { return s + n(x.qty) * dLine(x).rate; }, 0)); }
   function dQno(d) { var s = {}; (d.items || []).forEach(function (x) { var l = dLine(x); var no = l.j.quotation_id ? (U.get("quotations", l.j.quotation_id) || {}).no : (l.it.src ? (U.get("quotations", l.it.src.split(":")[0]) || {}).no : ""); if (no) s[no] = 1; }); var p = proj(d.project_id), pq = p.quotation_id && (U.get("quotations", p.quotation_id) || {}).no; if (!Object.keys(s).length && pq) s[pq] = 1; return Object.keys(s).join(", "); }
   async function dPdf(id, btn) {
