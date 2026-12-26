@@ -24,8 +24,9 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  let q=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('quotations')[0])));assert.deepEqual(q.items.map(i=>[i.kind||'',i.basis||'',i.qty,i.lk]),[['','','10','0'],['','','10','1'],['charge','lump','1','2'],['charge','qty','10','3']]);assert.deepEqual(q.items.map(i=>i.make||''),['Production','Readymade','','']);assert.equal(q.subtotal,50000+10000+15000+1500);
  const pdf=await page.evaluate(async()=>typeof U.qtyText(U.rows('quotations')[0].items[2]));assert.equal(pdf,'string');
  await page.evaluate(async id=>{await U.upd('quotations',id,{status:'Approved',approved_at:'2026-12-02'});await U.db.collection('projects').doc('p1').set({no:'P1',seq:1,fy:'26-27',date:'2026-12-03',due:'2026-12-30',customer_id:'c1',firm_id:'f1',lead_id:'l1',quotation_id:id,owner:'u1',status:'In Progress'});},q.id);
- // Only goods are left to make.
- await go('projects.pending-jobs');let t=await page.locator('body').innerText();assert(/Glow Sign Board: 10/.test(t)&&/Standee: 10/.test(t)&&!/Installation Charges:/.test(t),t.slice(0,900));
+ // Without an approved design only the ready-made item can get its job now: it stands in the tile of Projects In Progress, not in the view Pending Job Creation. The board waits for its design.
+ const tileJ=async()=>{await go('projects.in-progress');await page.evaluate(()=>{const t=[...document.querySelectorAll('#mod-live .ls-tile')].find(t=>t.dataset.id==='Pending Job Creation');if(t&&t.getAttribute('aria-pressed')!=='true')t.click();});await page.waitForTimeout(300);const x=await page.locator('body').innerText();await page.evaluate(()=>{U.P.st={};});return x;};
+ await go('projects.pending-jobs');let t=await page.locator('body').innerText();assert(t.includes('Every approved design is in a job.')&&!/Standee: 10/.test(t),t.slice(0,900));t=await tileJ();assert(/Standee: 10/.test(t)&&!/Glow Sign Board: 10/.test(t)&&!/Installation Charges:/.test(t),t.slice(0,900));
  await page.evaluate(()=>U.db.doc('counters/job-'+U.fy(U.today())).set({next:456}));await go('projects.add-job');await page.selectOption('#up_project_id','p1');await page.waitForTimeout(300);assert.equal(await page.locator('.ji-tr').count(),2);assert.equal(await page.inputValue('[name="ji_type_0"]'),'Production');assert.equal(await page.inputValue('[name="ji_type_1"]'),'Readymade');assert(await page.locator('[name="ji_type_0"]').isDisabled(),'type set on the quotation is locked');assert.equal(await page.locator('[data-a="ji-allprod"]').count()+await page.locator('[data-a="ji-charge"]').count(),0);assert(await page.locator('[data-a="ji-add"]').isDisabled(),'nothing left to add');assert(!(await page.locator('body').innerText()).includes('Readymade: no parts'));await shot('job-prefilled');
  await page.fill('[name="ji_qty_0"]','6');await page.fill('[name="ji_qty_1"]','6');
  await save();assert((await err()).includes('tick at least one applicable step'));
@@ -35,8 +36,8 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  await save();assert((await err()).includes('in all rows together (11)'));
  await page.fill('[name="ji_qty_2"]','4');await shot('add-job');await save();
  let j=await page.evaluate(()=>JSON.parse(JSON.stringify(U.rows('jobs')[0])));assert.deepEqual(j.items.map(i=>[i.lid,i.type,i.qty,i.steps.length]),[['L1','Production',6,1],['L2','Readymade',6,0],['L3','Readymade',4,0]]);
- // Four boards are left, so the project stays in Pending Job Creation; numbers show everywhere; readymade goes to QC at once.
- await go('projects.pending-jobs');t=await page.locator('body').innerText();assert(/Glow Sign Board: 4 of 10/.test(t)&&!/Standee:/.test(t));await shot('left');
+ // Four boards are left and no design is open, so the project stays in the tile Pending Job Creation; numbers show everywhere; readymade goes to QC at once.
+ t=await tileJ();assert(/Glow Sign Board: 4 of 10/.test(t)&&!/Standee:/.test(t));await shot('left');
  await go('projects.in-progress');assert((await page.locator('body').innerText()).includes('P1'));
  await go('projects.assign-printing');t=await page.locator('body').innerText();assert(/456\(1\)/.test(t)&&!/456\(2\)/.test(t)&&!/456\(3\)/.test(t));
  await go('projects.quality-check-due');t=await page.locator('body').innerText();assert(/456\(3\)/.test(t)&&!/456\(1\)/.test(t));await shot('qc');

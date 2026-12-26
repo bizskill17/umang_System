@@ -19,8 +19,8 @@ const fs=require('fs'),assert=require('assert'),path=require('path');
  await a('recce','r1',{no:'R1',date:'2026-10-01',target:'2026-10-10',lead_id:'l1',customer_id:'c1',vendor_id:'v1',status:'In Progress',units:2,done:{completed:0}});
  });
  const go=async(hash)=>{await page.evaluate(h=>location.hash=h,hash);await page.waitForTimeout(350);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),hash);};
- await go('projects.pending-jobs');assert((await page.locator('#mod-live').innerText()).includes('P1'));assert(!(await page.locator('#mod-live tbody').innerText()).includes('P2'));
- await go('projects.in-progress');{const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('P2')&&t.includes('P1'),'a project is in progress before its first job too');}assert.deepEqual(await page.evaluate(()=>[U.PJ.workOf(U.get('projects','p1')),U.PJ.workOf(U.get('projects','p2'))]),[['Pending Sheet','Pending Job Creation','In Recce','In Design','Pending Work Order'],['Pending Sheet','Pending Quotation','In Delivery']]);
+ await go('projects.pending-jobs');assert((await page.locator('#mod-live').innerText()).includes('Every approved design is in a job.'),'P1 has a design, but it is not approved yet');
+ await go('projects.in-progress');{const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('P2')&&t.includes('P1'),'a project is in progress before its first job too');}assert.deepEqual(await page.evaluate(()=>[U.PJ.workOf(U.get('projects','p1')),U.PJ.workOf(U.get('projects','p2'))]),[['Pending Sheet','In Recce','In Design','Pending Work Order'],['Pending Sheet','Pending Quotation','In Delivery']]);
  await go('projects.pending-delivery');assert.equal(await page.locator('#mod-live tbody tr').count(),1);assert((await page.locator('#mod-live tbody').innerText()).includes('6'));
  for(const slug of ['leads','recce','design','quotations','projects']){await go(slug+'.dashboard');assert(await page.locator('#mod-live .kpi').count()>=4,slug);assert(await page.locator('#mod-live [data-ops="excel"]').count()>=3,slug);}
  await page.screenshot({path:'/tmp/umang-dashboard.png',fullPage:true});

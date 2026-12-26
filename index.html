@@ -1369,7 +1369,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["dashboard", "Project Dashboard", "Projects by status and owner at a glance."],
       ["pending-create", "Pending Create Project", "Approved quotations that don't have a project yet."],
       ["pending-quotation", "Projects Pending Quotation", "Projects without an approved quotation. A job can be made only after the quotation is approved."],
-      ["pending-jobs", "Pending Job Creation", "Active projects with quotation items still to be put in a job."],
+      ["pending-jobs", "Pending Job Creation", "Designs approved by the client that have no job yet."],
       ["pending-sheet", "Pending Sheet", "Projects waiting for their project sheet to be submitted."],
       ["in-progress", "Projects In Progress", "Open projects. Raise recce or design work against a project from here."],
       ["group:job", "Job"],
@@ -5640,7 +5640,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var ref = await U.add("projects", body);
         if (window.UmangServer && window.UmangServer.pollNow) await window.UmangServer.pollNow(); // the server wrote the project on the quotation
         else if (v.quotation_id) await U.upd("quotations", v.quotation_id, { project_id: ref.id });
-        return { go: P.projectCreateReturn || "projects.pending-sheet", msg: "Project " + body.no + " created. Submit its project sheet next; then it goes to Pending Job Creation." };
+        return { go: P.projectCreateReturn || "projects.pending-sheet", msg: "Project " + body.no + " created. Submit its project sheet next." };
       }
     });
   });
@@ -5696,7 +5696,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         body.sheet_updated_at = U.now(); body.sheet_updated_by = who;
         if (!draft) { body.sheet_submitted_at = body.sheet_updated_at; body.sheet_submitted_by = who; }
         await U.upd("projects", v._id, body);
-        return { go: "projects.pending-sheet", msg: draft ? "Project sheet draft saved. Submit it to send the project to Pending Job Creation." : "Project sheet submitted. The project is now in Pending Job Creation." };
+        return { go: "projects.pending-sheet", msg: draft ? "Project sheet draft saved. A job can be made only after it is submitted." : "Project sheet submitted. Its designs come to Pending Job Creation when the client has approved them." };
       }
     });
     var st = U.st(), rows = U.rows("projects").filter(sheetPending).filter(function (p) {
@@ -5824,7 +5824,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return o;
   }
   function byNew(a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); }
-  function jobWait(p) { return pendJob(p) || openLines(p).length > 0; } // under Pending Job Creation
+  function jobOpen(p) { return pendJob(p) || openLines(p).length > 0; } // something of the project has no job yet
+  // A design of the project is still to be given, finished or approved: it stands under Assign Designer or In Design.
+  function waitsDesign(p) { return noDesigner(p) || ofProject("designs", p).some(function (d) { return U.designInProgress(d) || U.designPendingApproval(d); }); }
+  // What needs a job without waiting for a design: ready-made items, and what is left on the quotation when no design is open.
+  function leftNow(l, p) { return waitsDesign(p) ? l.filter(function (x) { return x.make === "Readymade"; }) : l; }
+  function jobWait(p) { return openLines(p).length > 0 || (pendJob(p) && (!waitsDesign(p) || leftNow(goodsLeft(p), p).length > 0)); } // the tile Pending Job Creation of Projects In Progress
   // Projects In Progress: every open project, from the day it is created until it is completed or canceled. The tiles say how far it is.
   function working(p) { return p.status === "In Progress"; }
 
@@ -5995,7 +6000,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (U.ro()) return "";
     var h = "", s = projState(p), open = p.status === "In Progress";
     if (open && view === "ip") { h += pIco("recce", "p-recce", p.id, "Assign Recce") + pIco("design", "p-design", p.id, "Assign Design") + (sheetFirst(p) || needQuote(p) ? "" : pIco("job", "p-job", p.id, "Add Job")); if (s.jobs && s.pending_delivery > 0 && dlines(p.id).length) h += pIco("truck", "p-deliver", p.id, "Update Delivery"); }
-    if (open && (s.jobs || onlyCharges(p) || p.order_canceled) && !s.active && s.pending_delivery <= 0 && !jobWait(p)) h += pIco("done", "p-complete", p.id, "Complete Project");
+    if (open && (s.jobs || onlyCharges(p) || p.order_canceled) && !s.active && s.pending_delivery <= 0 && !jobOpen(p)) h += pIco("done", "p-complete", p.id, "Complete Project");
     if (p.status !== "Canceled") h += pIco("edit", "p-edit", p.id, "Edit") + (view === "ip" ? '<span class="ico-acts"><button type="button" class="mv-btn primary sm" data-a="p-sheet" data-id="' + esc(p.id) + '">Update Sheet</button><button type="button" class="mv-btn ghost sm" data-ops="project-sheet" data-id="' + esc(p.id) + '">Sheet PDF</button></span>' : U.btn("p-sheet", p.id, "Update Sheet"));
     if (open && view === "master") h += pIco("cancel", "p-cancel", p.id, "Cancel Project");
     return h ? '<span class="ico-acts">' + h + "</span>" : "";
@@ -6034,12 +6039,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     // The counts follow the search and the other filters; the chosen tile then filters the list.
     if (view === "ip") { rows = U.pickRows(rows.map(function (p) { return { p: p }; })).map(function (r) { return r.p; }); tiles = workTiles(rows); if (st.work) { rows = rows.filter(function (p) { return workOf(p).indexOf(st.work) !== -1; }); (WNEED[st.work] || []).forEach(U.watch); } }
     bar = tiles + bar; if (view === "ip" && tileOf(st.work)) return bar + taskList(rows, st.work);
-    if (view === "ip" && st.work === "Pending Job Creation") { var jr = pendRows(rows), jh = pendTable(jr); U._onlyN = null; return bar + jh + '<p class="mv-count">' + many(jr.length, "row") + " in " + many(rows.length, "project") + "</p>"; }
+    if (view === "ip" && st.work === "Pending Job Creation") { var jr = pendRows(rows, true), jh = pendTable(jr); U._onlyN = null; return bar + jh + '<p class="mv-count">' + many(jr.length, "row") + " in " + many(rows.length, "project") + "</p>"; }
     return bar +
       U.table(pCols(view, view === "ip" ? st.work : ""), rows, function () { return "click-row p-row"; }, U.rows("projects").some(filter) ? "No projects match." : ({ ip: "No projects in progress.", pj: "No projects waiting for a job.", canceled: "No canceled projects." })[view] || "No projects yet.").replace(/<tr class="click-row p-row">/g, function () { return '<tr class="click-row p-row">'; }) + U.count(rows.length, "project");
   }
   U.page("projects.in-progress", function () { return plist2(working, "ip"); });
-  /* Pending Job Creation: one row for each project and quotation that still has items left, so Add Job opens with both fixed. */
+  /* One row for each project and quotation that still has items left, so Add Job opens with both fixed. */
   function pendCombos() {
     var out2 = [];
     U.rows("projects").filter(pendJob).forEach(function (p) {
@@ -6064,10 +6069,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Action", function (p) { return !open(p).length && canQuote() ? U.btn("p-quote", p.id, "Add Quotation", true) : ""; }, "act"]];
     return U.bar(st, [{ k: "who", label: "Owner or controller", first: "All people", opts: U.mact("users") }], true) + U.table(cols, rows, null, "Every project has an approved quotation.") + U.count(rows.length, "project");
   });
-  /* Pending Job Creation holds a row for each approved design line without a job. A project that has none shows one row for each quotation with items left, so no project is lost. */
-  function pendRows(ps) {
+  /* Pending Job Creation (owner, 26/12/2026: "only those design which are approved but still not create job"): one row for each approved design without a job, nothing else.
+     Its tile in Projects In Progress also has, for a project without such a design, what needs a job without one (jobWait), so nothing is forgotten. */
+  function pendRows(ps, tile) {
     var by = {}, o = []; pendCombos().forEach(function (r) { (by[r.p.id] = by[r.p.id] || []).push(r); });
-    ps.forEach(function (p) { var c = by[p.id] || [], l = openLines(p); if (!l.length) { o = o.concat(c); return; }
+    ps.forEach(function (p) { var c = by[p.id] || [], l = openLines(p);
+      if (!l.length) { if (tile && jobWait(p)) o = o.concat(c.map(function (r) { return { p: r.p, q: r.q, left: leftNow(r.left, p) }; }).filter(function (r) { return r.left.length || !waitsDesign(p); })); return; }
       l.forEach(function (x) { o.push({ p: p, ln: x, qs: c.map(function (r) { return r.q; }), left: c.reduce(function (s, r) { return s.concat(r.left); }, []) }); }); });
     return o;
   }
@@ -6135,7 +6142,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 
   function rowCols(of) { var g = function (f) { return function (r) { var x = of(r); return x && x.row ? f(x.row) : ""; }; }; return [["Design Description", g(function (l) { return '<span class="cell-wrap">' + esc(l.description) + "</span>"; })], ["Location", g(function (l) { return esc(l.location); })], ["Size", g(function (l) { return U.dsize(l); })], ["Quantity", g(function (l) { return "<b>" + U.num(l.qty) + "</b>"; }), "numcell"]]; }
   // One table for Pending Job Creation (page and tile). Without approved lines it is the same as before.
-  function pendTable(rows) {
+  function pendTable(rows, none) {
     var any = rows.some(function (r) { return r.ln; }), tick = any && !U.ro(), num2 = function (f) { return function (r) { return r.ln ? f(r.ln) : ""; }; };
     if (tick) picks();
     var rw = rows.some(function (r) { return r.ln && r.ln.row; }), qOf = function (r) { return r.ln ? r.qs : [r.q]; }, cols = (tick ? [[pickHead(rows), function (r) { return r.ln ? pickCell(r.ln) : " "; }, "pick"]] : []).concat([
@@ -6153,7 +6160,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Target Date", function (r) { return '<span class="nowrap' + (r.p.due < U.today() ? " late" : "") + '">' + U.dmy(r.p.due) + "</span>"; }],
       ["Project Owner", function (r) { return esc(U.user(r.p.owner)); }],
       ["Action", function (r) { return U.ro() ? "" : r.ln ? '<span class="ico-acts">' + lineActs(r.p, r.ln.id) + "</span>" : '<button type="button" class="mv-btn primary sm" data-a="p-job" data-id="' + esc(r.p.id + "|" + (r.q ? r.q.id : "")) + '">Add Job</button>'; }, "act"]]);
-    return (tick ? pickBar() : "") + U.table(cols, rows, function (r) { return r.ln && PICK.ids[r.ln.id] ? "dj-on" : ""; }, "No projects waiting for a job.");
+    return (tick ? pickBar() : "") + U.table(cols, rows, function (r) { return r.ln && PICK.ids[r.ln.id] ? "dj-on" : ""; }, none || "No projects waiting for a job.");
   }
   // One tick for the whole list only when all its lines can go in one job.
   function pickHead(rows) { var l = rows.filter(function (r) { return r.ln; }); PICK.all = l.map(function (r) { return [r.ln.id, pickKey(r.ln)]; }); // the whole list, also what stands on its other pages
@@ -6162,7 +6169,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (!base(["recce", "designs", "design_updates"])) return U.loading;
     var st = U.st(), rows = pendRows(U.rows("projects").filter(function (p) { return !st.who || p.owner === st.who || p.controller === st.who; }).sort(byNew)).filter(function (r) { return U.match(st, rowText(r), rowDay(r)); });
     var bar = U.bar(st, [{ k: "who", label: "Owner or controller", first: "All people", opts: U.mact("users") }], true); rows = U.pickRows(rows);
-    return bar + pendTable(rows) + U.count(rows.length, "row");
+    return bar + pendTable(rows, "Every approved design is in a job.") + U.count(rows.length, "row");
   });
   /* Design: the approved lines of each designer that are not in a job yet. Whoever may open this view may make their job (design.add-job is the same form). */
   U.page("design.pending-jobs", function () {
@@ -7710,11 +7717,11 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/operations.css?v=20261110wrap">
 <link rel="stylesheet" href="assets/lead-dashboard.css?v=20261113b1">
-<script src="assets/operations.js?v=20261225c"></script>
+<script src="assets/operations.js?v=20261226a"></script>
 <script src="assets/lead-dashboard.js?v=20261117ld9"></script>
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261117dk5"></script>
-<script src="assets/dashboards.js?v=20261221b"></script>
+<script src="assets/dashboards.js?v=20261226a"></script>
 <script src="assets/dashboards2.js?v=20261225a"></script>
 <script src="assets/messaging.js?v=20261113b2"></script>
 <script src="assets/migration.js?v=20261113m4"></script>

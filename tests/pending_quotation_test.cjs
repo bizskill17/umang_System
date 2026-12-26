@@ -53,7 +53,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
   await go('leads.prepare-quotation');assert.equal(await page.locator('#mod-live [data-a="q-prepare"]').count(),1);assert.equal(await page.locator('#mod-live [data-a="p-quote"]').count(),0);}
  assert.equal(await offered('p1'),false);assert((await add({quotation_id:'q1'})).includes('not approved yet'));
  await page.evaluate(async()=>{await U.upd('quotations','q1',{status:'Approved',approved_once:true});});await fresh(page);
- assert.equal(await has('projects.pending-quotation','26-27/1'),false);assert.equal(await has('projects.pending-jobs','26-27/1'),true);assert.equal(await offered('p1'),true);assert.equal(await add({quotation_id:'q1'}),'');
+ assert.equal(await has('projects.pending-quotation','26-27/1'),false);assert.equal(await has('projects.pending-jobs','26-27/1'),false,'only approved designs stand there');assert.deepEqual(await page.evaluate(()=>U.PJ.workOf(U.get('projects','p1'))),['Pending Sheet','Assign Designer']);assert.equal(await offered('p1'),true);assert.equal(await add({quotation_id:'q1'}),'');
  o=await srcs();assert(!o.includes('P:p1')&&o.includes('P:p2'));await page.evaluate(()=>U.upd('quotations','q1',{status:'Rejected'}).catch(()=>{}));await fresh(page);if(await page.evaluate(()=>U.get('quotations','q1').status==='Rejected')){o=await srcs();assert(o.includes('P:p1'));}
  // A free rework job needs no quotation.
  assert.equal(await add({project_id:'p2',rework:{ref:'x'}}),'');

@@ -1,4 +1,4 @@
-// Add Job: opened from Pending Job Creation (one row per project and quotation) with project and quotation fixed,
+// Add Job: opened from the tile Pending Job Creation of Projects In Progress (one row per project and quotation) with project and quotation fixed,
 // date and job number given by the system, item type and size from the quotation, Copy Row to split, used items not offered again.
 const moduleRoot=process.env.UMANG_NODE_MODULES||process.env.CODEX_PRIMARY_RUNTIME_NODE_MODULES;
 const {chromium}=moduleRoot?require(moduleRoot+'/playwright'):require('playwright');
@@ -23,9 +23,11 @@ const SHOTS=process.env.JOB_SHOTS||'';
  });
  const go=async(hash)=>{await page.evaluate(h=>location.hash=h,hash);await page.waitForTimeout(350);assert(!(await page.locator('body').innerText()).includes('Something went wrong showing'),hash);};
  const save=async()=>{await page.locator('#u-pform button[type=submit]').last().click();await page.waitForTimeout(450);};
- // One row for each project + quotation.
- await go('projects.pending-jobs');const rows=page.locator('#mod-live tbody tr');assert.equal(await rows.count(),2);
- const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('UC-26/27-0002')&&t.includes('UC-26/27-0003'));
+ // No design is approved, so the view Pending Job Creation is empty. Its tile in Projects In Progress has one row for each project + quotation with ready-made items; the banner waits for its design.
+ await go('projects.pending-jobs');assert((await page.innerText('#mod-live')).includes('Every approved design is in a job.'));
+ const tileJ=async()=>{await go('projects.in-progress');await page.evaluate(()=>{const t=[...document.querySelectorAll('#mod-live .ls-tile')].find(t=>t.dataset.id==='Pending Job Creation');if(t&&t.getAttribute('aria-pressed')!=='true')t.click();});await page.waitForTimeout(300);};
+ await tileJ();const rows=page.locator('#mod-live tbody tr');assert.equal(await rows.count(),2);
+ const t=await page.locator('#mod-live tbody').innerText();assert(t.includes('UC-26/27-0002')&&t.includes('UC-26/27-0003')&&t.includes('3MM Clear Acrylic')&&t.includes('Standee')&&!t.includes('Flex Banner'),t);
  if(SHOTS)await page.locator('#mod-live').screenshot({path:SHOTS+'/pending-jobs.png'});
  await page.locator('[data-a="p-job"][data-id="p1|q1"]').click();await page.waitForTimeout(450);
  const body=await page.locator('#u-pform').innerText();
@@ -50,7 +52,7 @@ const SHOTS=process.env.JOB_SHOTS||'';
  assert.equal(j.no,await page.evaluate(()=>U.fy2(U.today())+' - 456'));assert.equal(j.date,await page.evaluate(()=>U.today()));assert.equal(j.quotation_id,'q1');
  assert.deepEqual(j.items.map(i=>[i.type,i.qty]),[['Readymade',2],['Readymade',3],['Production',2]]);
  // q1 is done; q2 is still waiting.
- await go('projects.pending-jobs');assert.equal(await page.locator('#mod-live tbody tr').count(),1);assert((await page.locator('#mod-live tbody').innerText()).includes('UC-26/27-0003'));
+ await tileJ();assert.equal(await page.locator('#mod-live tbody tr').count(),1);assert((await page.locator('#mod-live tbody').innerText()).includes('UC-26/27-0003'));
  // Pencil beside the quotation: item type, description and location change at once, with no new approval.
  await page.locator('[data-a="p-job"][data-id="p1|q2"]').click();await page.waitForTimeout(450);
  assert.equal(await page.inputValue('[name="ji_type_0"]'),'Readymade');
