@@ -25,7 +25,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  const count=()=>page.evaluate(()=>[...document.querySelectorAll('.mv-table tbody tr')].filter(r=>r.getClientRects().length&&!r.querySelector('.mv-nomatch')&&!r.querySelector('td[colspan]')&&r.children.length>1).length);
  const all=await page.evaluate(()=>Object.keys(UmangMenus).filter(s=>s!=='masters').flatMap(s=>UmangMenus[s].items.filter(i=>!/^(group|label):|^m-|\.?add$|^add|dashboard|report|settings/.test(i[0])).map(i=>s+'.'+i[0])));
  let n=0,bad=[],seen={};
- for(const r of all){await go(r);const fs_=await filters();for(const f of fs_){if(['Show','Work status','Task status'].includes(f.label))continue;seen[f.label]=(seen[f.label]||0)+1;
+ for(const r of all){await go(r);const fs_=await filters();for(const f of fs_){if(['Show','Work status','Task status','Purpose'/* always all of them, his wish */].includes(f.label))continue;seen[f.label]=(seen[f.label]||0)+1;
    for(const[v,t]of f.opts){if(/Unused/.test(t)){bad.push(r+' · '+f.label+': offers '+t);continue;}await set(f.id,v);const c=await count(),still=await page.evaluate(id=>(document.getElementById(id)||{}).value,f.id);if(!c||still!==v)bad.push(r+' · '+f.label+' = '+t+': '+c+' rows'+(still!==v?', choice lost':''));n++;}
    await set(f.id,'');}
   if(process.env.LIST)console.log(r+': '+fs_.map(f=>f.label+' ['+f.opts.map(o=>o[1]).join(', ')+']').join(' | '));}

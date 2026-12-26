@@ -19,7 +19,9 @@ function sentQty(pid){var o={};U.by('jobs','project_id',pid).forEach(function(j)
    own: billed from the job. pc: counted in pieces, its unit belongs to the size.
    ahead: goods that were billed from a quotation without a job (possible until 26/12/2026), or whose older job was canceled or made smaller afterwards. That money counts for the typed items of the same name, the oldest job first,
    so the same goods are not billed twice; what finds no such item is in out.ahead. The same as djAhead in api/design_jobs.php. */
-function lines(pid,except){var used=onBills(pid,except),all=except?onBills(pid):used,sent=sentQty(pid),out=[],SR=U.SR,wv=SR?SR.waived(pid):{},bk=SR?SR.backQty(pid):{},cr=SR?SR.credited(pid):{},rb=SR?SR.credited(pid,'return'):{},p0=proj(pid),pool={},low=function(it){return String(U.nm('items',it.item_id)||'').trim().toLowerCase().replace(/\s+/g,' ');};
+/* A project that is free of cost (Sample, Warranty, Charity) has nothing to bill, whatever is in its jobs or quotation. Cancel Order still needs its items: all(). */
+function lines(pid,except){if(U.isFoc(proj(pid))){var none=[];none.ahead=0;return none;}return all(pid,except);}
+function all(pid,except){var used=onBills(pid,except),all=except?onBills(pid):used,sent=sentQty(pid),out=[],SR=U.SR,wv=SR?SR.waived(pid):{},bk=SR?SR.backQty(pid):{},cr=SR?SR.credited(pid):{},rb=SR?SR.credited(pid,'return'):{},p0=proj(pid),pool={},low=function(it){return String(U.nm('items',it.item_id)||'').trim().toLowerCase().replace(/\s+/g,' ');};
  quotes(pid).forEach(function(q){(q.items||[]).forEach(function(it,i){var src=q.id+':'+U.qKey(it,i),b=used[src]||{base:0,qty:0},total=num(it.base!=null?it.base:U.qCalc(it).base),part=U.DJ.quoteLine(p0,src,it,(all[src]||{}).base),charge=U.isCharge(it),qq=num(it.qty),lump=U.isLump(it),left,del,far=charge?0:num((all[src]||{}).base);
   if(far>TOL){far-=num(cr[src])+total*Math.min(1,qq?U.DJ.inOld(src)/qq:0);if(far>TOL)pool[low(it)]=(pool[low(it)]||0)+far;}
   if(part<=0)return;if(part<1){total=r2(total*part);qq=Math.round(qq*part*1000)/1000;}if(total<=0)return;
@@ -37,7 +39,7 @@ function toBill(pid){var l=lines(pid);return sumOf(l.filter(function(x){return x
 function unposted(pid){var used=onBills(pid,'',true);return r2(lines(pid).reduce(function(t,x){var left=x.total-x.waived-(x.ahead||0)-((used[x.src]||{}).base||0);return t+(left>=TOL?left:0);},0));}
 function billable(){return U.rows('projects').filter(function(p){return p.status!=='Canceled'&&(toBill(p.id)>=TOL||waitRate(p.id)>0);});}
 function charges(){var o=[];U.rows('projects').forEach(function(p){if(p.status==='Canceled')return;lines(p.id).forEach(function(x){if(x.charge&&x.left>0)o.push(Object.assign({p:p},x));});});return o;}
-U.BILL={qty:qty,unrated:unrated,waitRate:waitRate,lines:lines,toBill:toBill,unposted:unposted,billable:billable,charges:charges,canMake:function(){return!U.ro()&&(!window.UmangAuth||!window.UmangAuth.allow||window.UmangAuth.allow('invoices','add-proforma'));}};
+U.BILL={qty:qty,unrated:unrated,waitRate:waitRate,lines:lines,all:all,toBill:toBill,unposted:unposted,billable:billable,charges:charges,canMake:function(){return!U.ro()&&(!window.UmangAuth||!window.UmangAuth.allow||window.UmangAuth.allow('invoices','add-proforma'));}};
 
 // ---------- form ----------
 function open(pid,src,edit){var v=edit?{_id:edit.id,date:edit.date,project_id:edit.project_id,type:edit.type,amount:edit.type==='Advance'?edit.total:'',notes:edit.notes||'',round_off:edit.round_off||'',_pre:edit.lines}:{date:U.today(),project_id:pid||'',type:'Bill',_src:src||''};
@@ -68,7 +70,7 @@ U.act('pf-fill',function(k){U.render();var v=P.forms[FK].v,pc=num(v.pct);if(k===
 function advances(pid,except){return r2(U.by('proformas','project_id',pid).filter(function(p){return p.project_id===pid&&p.id!==except&&p.type==='Advance'&&live(p);}).reduce(function(t,p){return t+num(p.total);},0));}
 function fields(v){var ed=!!v._id;return[
  {k:'date',label:'Proforma Date',type:'date',req:1},
- ed?{k:'pv',label:'Project',type:'static',value:function(){return E(proj(v.project_id).no+' · '+cust(proj(v.project_id)));}}:{k:'project_id',label:'Project',type:'select',req:1,live:1,first:'Choose a project',opts:function(){return U.rows('projects').filter(function(p){return p.status!=='Canceled'&&(quotes(p.id).length||p.id===v.project_id);}).sort(function(a,b){return(b.seq||0)-(a.seq||0);}).map(function(p){return{id:p.id,name:p.no+' · '+cust(p)};});}},
+ ed?{k:'pv',label:'Project',type:'static',value:function(){return E(proj(v.project_id).no+' · '+cust(proj(v.project_id)));}}:{k:'project_id',label:'Project',type:'select',req:1,live:1,first:'Choose a project',opts:function(){return U.rows('projects').filter(function(p){return p.status!=='Canceled'&&!U.isFoc(p)&&(quotes(p.id).length||p.id===v.project_id);}).sort(function(a,b){return(b.seq||0)-(a.seq||0);}).map(function(p){return{id:p.id,name:p.no+' · '+cust(p)};});}},
  ed?{k:'tv',label:'Type',type:'static',value:function(){return E(v.type);}}:{k:'type',label:'Type',type:'select',req:1,live:1,first:'Choose',opts:function(){return[{id:'Bill',name:'Bill – needs a tax invoice'},{id:'Advance',name:'Advance – only asks for money'}];}},
  {k:'amount',label:'Advance Amount (with GST)',type:'number',req:1,min:0,step:'any',show:function(v){return v.type==='Advance';}},
  {k:'notes',label:'Notes on the proforma',type:'textarea'}];}
@@ -146,7 +148,7 @@ async function pdf(id,btn){var p=U.get('proformas',id);if(!p)return;var f=U.get(
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('[data-pfpdf]');if(b){e.preventDefault();pdf(b.getAttribute('data-pfpdf'),b);}});
 
 // ---------- project page ----------
-U.projBilling=function(p){if(!U.rows('proformas').length&&!lines(p.id).length)return'';var l=lines(p.id),pf=U.by('proformas','project_id',p.id).filter(function(x){return x.project_id===p.id;}),posted=onBills(p.id,'',true),ps=0;Object.keys(posted).forEach(function(k){ps+=posted[k].base;});
+U.projBilling=function(p){if(U.isFoc(p))return'';if(!U.rows('proformas').length&&!lines(p.id).length)return'';var l=lines(p.id),pf=U.by('proformas','project_id',p.id).filter(function(x){return x.project_id===p.id;}),posted=onBills(p.id,'',true),ps=0;Object.keys(posted).forEach(function(k){ps+=posted[k].base;});
  return'<section class="ld-card"><div class="ld-card-title"><span>Billing</span></div><div class="ld-grid">'+[['Quotation Value (Before GST)',U.DJ.qTotal(p.id)],['On Proformas',sumOf(l,'billed')],['Posted in Tally',r2(ps)]].concat(sumOf(l,'credited')?[['Credit Notes',sumOf(l,'credited')]]:[],sumOf(l,'waived')?[['Not to Be Billed',sumOf(l,'waived')]]:[],[['Left to Bill',sumOf(l,'left')]]).map(function(x){return'<div class="ld-field"><span>'+x[0]+'</span><b>'+money(x[1])+'</b></div>';}).join('')+'</div>'+(pf.length?U.table([C.no,C.date,C.type,C.total,C.tally,C.status],pf.sort(function(a,b){return String(a.date).localeCompare(String(b.date));})):'')+'</section>';};
 document.addEventListener('click',function(e){var b=e.target.closest&&e.target.closest('#u-modal [data-a="pf-view"]');if(b&&!b.closest('#pf-self')){e.preventDefault();e.stopPropagation();var id=b.getAttribute('data-id');U.closeModal();setTimeout(function(){P.acts['pf-view'](id);},0);}},true);
 })();

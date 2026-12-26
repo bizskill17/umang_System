@@ -38,6 +38,7 @@ function pfValidate(string $id, array &$b, ?array $old): void {
     if (!$old && trim((string)($b['no'] ?? '')) !== '') foreach (query("SELECT body FROM umang_documents WHERE collection_path='proformas' AND body LIKE ?", ['%' . trim(json_encode((string)$b['no'], JSON_UNESCAPED_UNICODE), '"') . '%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) if ((json_decode($raw, true)['no'] ?? '') === $b['no']) businessError('This proforma number is already used. Save again.');
     $b['customer_id'] = $p['customer_id'] ?? '';
     if ($b['status'] === 'Canceled') return;
+    if (isFoc(document('projects', (string)$b['project_id'], true))) businessError('This project is free of cost (' . $p['purpose'] . '), so billing is not required.');
     if ($b['type'] === 'Advance') { if (!((float)($b['total'] ?? 0) > 0)) businessError('Enter the advance amount.'); return; }
     // Only a change of the lines is checked again: marking it sent must not fail because the quotation is being revised.
     if ($old && ($old['lines'] ?? []) == ($b['lines'] ?? [])) return;

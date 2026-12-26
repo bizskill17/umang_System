@@ -411,6 +411,24 @@ function recceWork(string $path, string $id, string $action, array $data): bool 
 }
 /* The four Installation screens stand in Recce too (owner, 26/12/2026). Add or Edit on one of them there lets a person give and update installations and save the certificate
    of a challan, nothing else of Projects. With Data: Own only for Recce: only what is given to them, or belongs to a project or lead they own or control. */
+/* Purpose of a project (owner, 26/12/2026): Regular, Sample, Warranty or Charity. A project without one is Regular. The others are free of cost (FOC): never billed, no quotation needed, and approved by one of three people. */
+const FOC_PURPOSE = ['Sample', 'Warranty', 'Charity'];
+const FOC_BY = ['amit jain', 'ankit jain', 'bikash jain'];
+function isFoc(?array $p): bool { return in_array($p['purpose'] ?? '', FOC_PURPOSE, true); }
+function projectPurpose(string $id, array &$b, ?array $old): void {
+    global $user; if (isset($old['purpose_log'])) $b['purpose_log'] = $old['purpose_log']; else unset($b['purpose_log']);
+    $new = (string)($b['purpose'] ?? '') ?: 'Regular'; $was = $old ? ((string)($old['purpose'] ?? '') ?: 'Regular') : ''; if ($new !== 'Regular' && !in_array($new, FOC_PURPOSE, true)) businessError('Choose the purpose of the project.');
+    $foc = $new !== 'Regular'; $by = $foc ? (string)($b['approved_by'] ?? '') : ''; if (isset($b['approved_by']) || $foc) $b['approved_by'] = $by; $by0 = (string)($old['approved_by'] ?? ''); if ($old && $new === $was && $by === $by0) return;
+    if ($foc && (!$old || $by !== $by0 || $was === 'Regular')) { $u = $by === '' ? null : document('masters/users/rows', $by); $n = strtolower(preg_replace('/\s+/', ' ', trim((string)($u['name'] ?? '')))); if (!$u || ($u['status'] ?? '') === 'Inactive' || !in_array($n, FOC_BY, true)) businessError('Choose who approved this ' . $new . ' project: Amit Jain, Ankit Jain or Bikash Jain.'); }
+    if ($old && $foc !== in_array($was, FOC_PURPOSE, true)) {
+        if (!empty($old['order_canceled'])) businessError('This order is canceled, so its purpose can\'t be changed.');
+        if ($foc) {
+            foreach (query("SELECT body FROM umang_documents WHERE collection_path='proformas' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $x = json_decode($raw, true); if (($x['project_id'] ?? '') === $id && ($x['status'] ?? '') !== 'Canceled') businessError('Proforma ' . ($x['no'] ?? '') . ' is made for this project. Cancel it first.'); }
+            foreach (query("SELECT body FROM umang_documents WHERE collection_path='invoices' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $x = json_decode($raw, true); if (($x['project_id'] ?? '') === $id && ($x['status'] ?? '') !== 'Canceled') businessError('Invoice ' . ($x['no'] ?? '') . ' is made for this project, so it stays Regular.'); }
+        } else foreach (query("SELECT body FROM umang_documents WHERE collection_path='sales_returns' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $raw) { $x = json_decode($raw, true); if (($x['project_id'] ?? '') === $id && ($x['status'] ?? '') === 'Active' && ($x['outcome'] ?? '') === 'Credit') businessError('Goods came back from this project (' . ($x['no'] ?? '') . '). Cancel that return, change the purpose, and enter the return again, so that the bill is right.'); }
+    }
+    if ($old || $foc) $b['purpose_log'] = array_slice(array_merge((array)($old['purpose_log'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'from' => $was, 'to' => $new, 'by0' => $by0, 'by1' => $by]]), -100);
+}
 const RECCE_INS = ['recce.assign-installation','recce.pending-installation','recce.installation-pending','recce.installation-master'];
 function recceOwnOnly(): bool { global $user; if (!partUser()) return false; return is_array($user['data_own'] ?? null) ? in_array('recce', $user['data_own'], true) : true; }
 function insMine(array $b): bool {
@@ -587,6 +605,19 @@ require __DIR__ . '/design_jobs.php'; // jobs from approved designs, their rates
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';
 require __DIR__ . '/credits.php';
+// Once only: a wrong first name of a user is put right (owner, 26/12/2026). Everything that names the user goes by the id, so nothing else changes.
+if ($user && !document('_migrations', 'user-name-v1')) {
+    txBegin();
+    try {
+        if (!document('_migrations', 'user-name-v1')) {
+            $us = []; foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/users/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) $us[(string)$r['id']] = json_decode($r['body'], true) ?: [];
+            $nameOf = fn($u) => strtolower(preg_replace('/\s+/', ' ', trim((string)($u['name'] ?? '')))); $hit = array_keys(array_filter($us, fn($u) => $nameOf($u) === 'vikash jain')); $there = array_filter($us, fn($u) => $nameOf($u) === 'bikash jain'); $did = '';
+            if (count($hit) === 1 && !$there) { $did = (string)$hit[0]; query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode(array_merge($us[$did], ['name' => 'Bikash Jain']), JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'masters/users/rows', $did]); }
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','user-name-v1',?)", [json_encode(['at' => gmdate('c'), 'user' => $did])]);
+        }
+        txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang user name: ' . get_class($e)); }
+}
 // Once only: the older jobs lose their link to the quotation (see djUnlink in design_jobs.php).
 if ($user && !document('_migrations', 'old-job-link-v1')) {
     txBegin();
@@ -809,8 +840,9 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
             businessError(($old['made_for'] ?? '') === 'project' ? 'This quotation has changed since you opened it. Open it again to edit.' : 'An approved quotation goes back to checking when it is changed.');
         if ($changed) { if (quotationInJobs($id, $body, $old) !== '') { djUnlink(jobProjects($id)); if (($no = quotationInJobs($id, $body, $old)) !== '') businessError($no); } pfQuotationGuard($id, $body, $old); }
     }
+    if ($path === 'projects') projectPurpose($id, $body, $old);
     if ($path === 'proformas') pfValidate($id, $body, $old);
-    if ($path === 'invoices') { if ($old) pfInvoiceGuard($body, $old); rcInvoiceGuard($body, $old); }
+    if ($path === 'invoices') { if (!$old && isFoc(document('projects', (string)($body['project_id'] ?? '')))) businessError('This project is free of cost, so billing is not required.'); if ($old) pfInvoiceGuard($body, $old); rcInvoiceGuard($body, $old); }
     if ($path === 'payments' && (float)($body['amount'] ?? 0) != (float)($old['amount'] ?? 0)) businessError('Money is recorded from Add Receipt now. Refresh the page and try again.');
     if ($path === 'installations') checkInstallation($id, $body, $old);
     if ($path === 'masters/job-steps/rows') { // the name is written on every assignment, so it never changes

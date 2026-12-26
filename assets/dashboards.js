@@ -78,7 +78,7 @@ function pStage(p,J,D){var js=J[p.id]||[];if(U.PJ.sheetPending(p))return'sheet';
  var qc=false,dl=false,pend=false;js.forEach(function(j){(j.items||[]).forEach(function(it){if(U.PJ.qcDue(j,it)>0)qc=true;if(U.PJ.deliverable(j,it)>0)dl=true;if(n(it.qty)-U.PJ.dispatched(j.id,it.lid)>1e-6)pend=true;});});
  if(qc)return'qc';if(dl)return'deliver';if(pend)return'production';
  if((D[p.id]||[]).some(function(d){return d.installation&&!d.install_cert;}))return'install';
- if(!U.by('invoices','project_id',p.id).some(function(i){return i.project_id===p.id&&i.bill_type==='Full'&&i.status!=='Canceled';}))return'billing';return'close';}
+ if(!U.isFoc(p)&&!U.by('invoices','project_id',p.id).some(function(i){return i.project_id===p.id&&i.bill_type==='Full'&&i.status!=='Canceled';}))return'billing';return'close';}
 DK.define('projects',{title:'Project Dashboard',eyebrow:'Projects · sheet → jobs → production → QC → delivery → billing',subline:'overdue means past the project target date',
  need:['projects','jobs','job_assign','qc','dispatches','invoices','wastage','quotations',U.m('firm'),U.m('machines'),U.m('job-steps')],
  targets:[{k:'assign',name:'Production assignment',note:'Used when an assignment has no target date',def:3}],

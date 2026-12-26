@@ -9,7 +9,7 @@ const PART_PATHS = ['leads','quotations','quote_followups','projects','recce','r
     'proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','material_requisitions','work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
 const PART_MONEY = ['proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','bill_waivers'];
 const PART_VENDOR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
-const PART_STUB = ['no','lead_no','fy','seq','ym','status','customer_id','firm_id','lead_id','project_id','quotation_id','job_id','dispatch_id','owner_id','assigned_to','owner','controller','order_canceled','lead_category_id','lead_subcategory_id','lead_subcategory_ids'];
+const PART_STUB = ['no','lead_no','fy','seq','ym','status','customer_id','firm_id','lead_id','project_id','quotation_id','job_id','dispatch_id','owner_id','assigned_to','owner','controller','purpose','approved_by','order_canceled','lead_category_id','lead_subcategory_id','lead_subcategory_ids'];
 const PART_LINKS = ['lead_id'=>'leads','project_id'=>'projects','quotation_id'=>'quotations','job_id'=>'jobs','dispatch_id'=>'dispatches','recce_id'=>'recce','design_id'=>'designs','complaint_id'=>'complaints','proforma_id'=>'proformas','invoice_id'=>'invoices','receipt_id'=>'receipts','installation_id'=>'installations'];
 
 function partUser(): bool {
@@ -99,7 +99,7 @@ function partScope(): array {
     $noQuote = []; $allQ = in_array('quotations', partOpen(), true);
     if (partRight(['quotations.prepare'])) {
         $has = []; foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled') { $has['q:' . $id] = 1; if (is_string($b['project_id'] ?? null)) $has['p:' . $b['project_id']] = 1; }
-        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')])) $noQuote[$id] = 1;
+        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isFoc($b) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')])) $noQuote[$id] = 1;
     }
     // The tick "Assign Outsource": every task marked Required Outsource, of whichever designer, is shown to this person (owner, 25/12/2026).
     if (osTick()) foreach ($D['jobs'] as $id => $b) if (!empty($b['need_outsource']) && !in_array($b['status'] ?? '', ['Canceled','Completed'], true)) { $set('jobs', (string)$id, 2); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
