@@ -10,12 +10,12 @@ function given(did,x){return U.by('installations','dispatch_id',did).filter(func
 /* One row for each item of a challan that needs installation. A challan with a certificate is finished, however it was done. */
 function lines(d){if(!d.installation||d.install_cert)return[];var m={};(d.items||[]).forEach(function(x){if(x.install===false)return;var k=x.job_id+'|'+x.lid;if(m[k])m[k].qty=q3(m[k].qty+num(x.qty));else m[k]={ins:{},d:d,x:x,qty:num(x.qty)};});return Object.keys(m).map(function(k){var r=m[k],g=given(d.id,r.x);r.used=q3(g.reduce(function(t,a){return t+(a.closed?num(a.done):num(a.qty));},0));r.done=q3(g.reduce(function(t,a){return t+num(a.done);},0));r.left=q3(r.qty-r.used);return r;});}
 function done(d){return lines(d).every(function(r){return r.done>=r.qty-1e-6;});}
-/* The same screens stand in Recce. There, with Data: Own only for Recce, a person sees the installations given to them, and all those of the projects or leads they own or control. */
-function ownRecce(){if(!/^recce\./.test(U.screen()))return false;var u=(window.UmangAuth||{}).row||{};if(Array.isArray(u.data_own))return u.data_own.indexOf('recce')>=0;return !!u.role_id&&/^\s*employee\s*$/i.test(U.nm('user-roles',u.role_id)||'');}
+/* The same screens stand in the section Installation. There, with Data: Own only for Installation, a person sees the installations given to them, and all those of the projects or leads they own or control. */
+function ownIns(){if(!/^installation\./.test(U.screen()))return false;var u=(window.UmangAuth||{}).row||{};if(Array.isArray(u.data_own))return u.data_own.indexOf('installation')>=0;return !!u.role_id&&/^\s*employee\s*$/i.test(U.nm('user-roles',u.role_id)||'');}
 function myProject(pid){var m=U.meId(),p=U.get('projects',pid)||{},l=U.get('leads',p.lead_id)||{};return!!m&&[p.owner,p.controller,l.owner_id,l.assigned_to].indexOf(m)>=0;}
-function sees(d){return!ownRecce()||myProject(d.project_id)||U.by('installations','dispatch_id',d.id).some(function(a){return a.assignee===U.meId();});}
-function seesIns(a){return!ownRecce()||a.assignee===U.meId()||myProject(a.project_id);}
-function toAssign(){var o=[];U.rows('dispatches').forEach(function(d){if(proj(d).status==='Canceled'||ownRecce()&&!myProject(d.project_id))return;lines(d).forEach(function(r){if(r.left>1e-6)o.push(r);});});return o;}
+function sees(d){return!ownIns()||myProject(d.project_id)||U.by('installations','dispatch_id',d.id).some(function(a){return a.assignee===U.meId();});}
+function seesIns(a){return!ownIns()||a.assignee===U.meId()||myProject(a.project_id);}
+function toAssign(){var o=[];U.rows('dispatches').forEach(function(d){if(proj(d).status==='Canceled'||ownIns()&&!myProject(d.project_id))return;lines(d).forEach(function(r){if(r.left>1e-6)o.push(r);});});return o;}
 U.INS={lines:lines,done:done,toAssign:toAssign,sees:sees,count:function(open){return U.rows('installations').filter(function(a){return(!open||!a.closed)&&seesIns(a);}).length;},left:function(pid){return U.by('dispatches','project_id',pid).filter(function(d){return d.project_id===pid&&d.installation&&!d.install_cert;}).length;}};
 function who(stage){return J.whoFields(stage,true).filter(function(f){return f.k!=='machine_id';});}
 function key(r){return r.d.id+'|'+r.x.job_id+'|'+r.x.lid;}
@@ -39,5 +39,5 @@ U.act('ins-change',function(id){var a=U.get('installations',id);if(!a)return;var
  validate:function(v){var w=J.whoOf(v);return!v.person&&!v.vendor_id?'Choose a person or a vendor.':w.assignee===(a.assignee||'')&&w.vendor_id===(a.vendor_id||'')?'Choose someone else.':null;},
  save:async function(v){var w=J.whoOf(v),t=v.target||a.target;if(num(a.done)>0){await U.upd('installations',id,{closed:true,qty:q3(a.done)});await U.add('installations',{dispatch_id:a.dispatch_id,job_id:a.job_id,lid:a.lid,project_id:a.project_id,customer_id:a.customer_id||'',qty:left,done:0,closed:false,assignee:w.assignee,vendor_id:w.vendor_id,date:U.today(),target:t,remarks:v.remarks,log:[],from:id});}
   else await U.upd('installations',id,{assignee:w.assignee,vendor_id:w.vendor_id,target:t,changed:(a.changed||[]).concat([{at:U.now(),from:J.whoName(a),to:J.whoName(w),remarks:v.remarks}])});return'Installation given to '+J.whoName(w)+'.';}});});
-['assign-installation','pending-installation','installation-pending','installation-master'].forEach(function(k){U.page('recce.'+k,function(){return P.pages['projects.'+k]();});});
+['assign-installation','pending-installation','installation-pending','installation-master'].forEach(function(k){U.page('installation.'+k,function(){return P.pages['projects.'+k]();});});
 })();

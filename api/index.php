@@ -256,7 +256,16 @@ function document(string $path, string $id, bool $lock = false): ?array {
     $raw = query('SELECT body FROM umang_documents WHERE collection_path=? AND id=?' . ($lock ? ' FOR UPDATE' : ''), [$path, $id])->fetchColumn();
     return $raw === false ? null : json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
 }
+/* Until 26/12/2026 the Installation screens stood in Recce. Their rights go on in the section Installation, with the choice of Data that Recce had: nobody gets more or less.
+   $all: also for a person with all screens or with the role's rights only, who has none of the older names (used once, by installation-section-v1). */
+function insMoved(array $u, bool $all = false): array {
+    $had = false; $old = ['recce.assign-installation','recce.pending-installation','recce.installation-pending','recce.installation-master'];
+    foreach (['allowed_views','perm_add','perm_edit'] as $k) if (is_array($u[$k] ?? null) && array_intersect($old, $u[$k])) { $had = true; $u[$k] = array_values(array_unique(array_map(fn($v) => in_array($v, $old, true) ? 'installation.' . substr($v, 6) : $v, $u[$k]))); }
+    if (($had || $all) && is_array($u['data_own'] ?? null) && in_array('recce', $u['data_own'], true) && !in_array('installation', $u['data_own'], true)) $u['data_own'][] = 'installation';
+    return $u;
+}
 function safeUser(array $body): array {
+    $body = insMoved($body);
     $body['has_password'] = !empty($body['pw_hash']);
     unset($body['pw_hash'], $body['pw_salt']); return $body;
 }
@@ -409,8 +418,6 @@ function recceWork(string $path, string $id, string $action, array $data): bool 
     if ($path === 'recce_updates') return $action === 'set' && document($path, $id) === null && recceMine(document('recce', (string)($data['recce_id'] ?? '')));
     return $path === 'recce' && $action === 'update' && !array_diff(array_keys($data), ['done','status','ppt','updatedAt']) && in_array($data['status'] ?? 'In Progress', ['In Progress','Completed'], true) && recceMine(document($path, $id));
 }
-/* The four Installation screens stand in Recce too (owner, 26/12/2026). Add or Edit on one of them there lets a person give and update installations and save the certificate
-   of a challan, nothing else of Projects. With Data: Own only for Recce: only what is given to them, or belongs to a project or lead they own or control. */
 /* Purpose of a project (owner, 26/12/2026): Regular, Sample, Warranty or Charity. A project without one is Regular. The others are free of cost (FOC): never billed, no quotation needed, and approved by one of three people. */
 const FOC_PURPOSE = ['Sample', 'Warranty', 'Charity'];
 const FOC_BY = ['amit jain', 'ankit jain', 'bikash jain'];
@@ -429,8 +436,10 @@ function projectPurpose(string $id, array &$b, ?array $old): void {
     }
     if ($old || $foc) $b['purpose_log'] = array_slice(array_merge((array)($old['purpose_log'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'from' => $was, 'to' => $new, 'by0' => $by0, 'by1' => $by]]), -100);
 }
-const RECCE_INS = ['recce.assign-installation','recce.pending-installation','recce.installation-pending','recce.installation-master'];
-function recceOwnOnly(): bool { global $user; if (!partUser()) return false; return is_array($user['data_own'] ?? null) ? in_array('recce', $user['data_own'], true) : true; }
+/* Installation is a section of its own (owner, 26/12/2026), with the same four screens as in Projects. Add or Edit on one of them there lets a person give and update installations
+   and save the certificate of a challan, nothing else of Projects. With Data: Own only: only what is given to them, or belongs to a project or lead they own or control. */
+const INS_VIEWS = ['installation.assign-installation','installation.pending-installation','installation.installation-pending','installation.installation-master'];
+function insOwnOnly(): bool { global $user; if (!partUser()) return false; return is_array($user['data_own'] ?? null) ? in_array('installation', $user['data_own'], true) : true; }
 function insMine(array $b): bool {
     global $user; $me = (string)($user['id'] ?? ''); if ($me === '') return false; if (($b['assignee'] ?? '') === $me) return true;
     $p = document('projects', (string)($b['project_id'] ?? '-')) ?? []; $l = !empty($p['lead_id']) ? (document('leads', (string)$p['lead_id']) ?? []) : [];
@@ -438,7 +447,7 @@ function insMine(array $b): bool {
 }
 function insWork(string $path, string $id, string $action, array $d): bool {
     if (!in_array($path, ['installations','dispatches'], true) || !in_array($action, ['set','update'], true)) return false;
-    $w = writeRights(); if ($w === null || !array_intersect(RECCE_INS, $w)) return false; $own = recceOwnOnly(); $old = document($path, $id);
+    $w = writeRights(); if ($w === null || !array_intersect(INS_VIEWS, $w)) return false; $own = insOwnOnly(); $old = document($path, $id);
     if ($path === 'installations') { if (!$own) return true; if ($old) return insMine($old);
         $ch = document('dispatches', (string)($d['dispatch_id'] ?? '')) ?? []; $from = !empty($d['from']) ? document('installations', (string)$d['from']) : null; // "from": the rest of an installation of theirs goes to another person
         return insMine(['project_id' => $ch['project_id'] ?? '']) || $from && ($from['dispatch_id'] ?? '') === ($d['dispatch_id'] ?? '') && insMine($from); }
@@ -596,6 +605,17 @@ if ($user && !document('_migrations', 'part-names-v1')) {
     require_once __DIR__ . '/part_names.php'; txBegin();
     try { if (!document('_migrations', 'part-names-v1')) { query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','part-names-v1','{}')"); partNamesOnce(); } txCommit(); }
     catch (Throwable $e) { txRollback(); error_log('Umang part names: ' . get_class($e)); }
+}
+// Once only: the rights of the Installation screens move from Recce to the section Installation (see insMoved).
+if ($user && !document('_migrations', 'installation-section-v1')) {
+    txBegin();
+    try {
+        if (!document('_migrations', 'installation-section-v1')) {
+            foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/users/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) { $b = json_decode($r['body'], true); $n = insMoved($b, true); if ($n !== $b) query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($n, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR), 'masters/users/rows', $r['id']]); }
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','installation-section-v1','{}')");
+        }
+        txCommit(); $user = insMoved($user, true);
+    } catch (Throwable $e) { txRollback(); error_log('Umang installation section: ' . get_class($e)); }
 }
 require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
@@ -1143,11 +1163,11 @@ if ($action === 'delete') {
         else { $body['rec_by'] = $user['id']; $body['rec_at'] = $now; }
     }
     if ($path === 'masters/users/rows') {
-        unset($body['has_password'], $body['owner'], $body['id']);
+        unset($body['has_password'], $body['owner'], $body['id']); $body = insMoved($body); // a page opened before the change still sends the older names
         if (empty($body['pw_hash']) && $old) { $body['pw_hash'] = $old['pw_hash'] ?? ''; $body['pw_salt'] = $old['pw_salt'] ?? ''; }
         if (!preg_match('/^[a-f0-9]{64}$/', (string)($body['pw_hash'] ?? '')) || !preg_match('/^[a-f0-9]{32}$/', (string)($body['pw_salt'] ?? ''))) { txRollback(); reject('Set a password for this user.'); }
         foreach (['perm_add', 'perm_edit'] as $pk) if (array_key_exists($pk, $body) && $body[$pk] !== null && (!is_array($body[$pk]) || count(array_filter($body[$pk], 'is_string')) !== count($body[$pk]))) { txRollback(); reject('Invalid rights.'); }
-        if (array_key_exists('data_own', $body) && (!is_array($body['data_own']) || array_diff($body['data_own'], ['leads','recce','design','quotations','projects','invoices','complaints','outsource']))) { txRollback(); reject('Invalid data choice.'); }
+        if (array_key_exists('data_own', $body) && (!is_array($body['data_own']) || array_diff($body['data_own'], ['leads','recce','installation','design','quotations','projects','invoices','complaints','outsource']))) { txRollback(); reject('Invalid data choice.'); }
         if (isset($body['allowed_views']) && (!is_array($body['allowed_views']) || count(array_filter($body['allowed_views'], 'is_string')) !== count($body['allowed_views']))) { txRollback(); reject('Invalid view permissions.'); }
         if (empty($body['name']) || empty($body['email'])) { txRollback(); reject('User name and email are required.'); }
         if (strcasecmp((string)$body['name'], (string)$config['admin_username']) === 0 || strcasecmp((string)$body['email'], (string)$config['admin_username']) === 0) { txRollback(); reject('This administrator login is reserved.'); }

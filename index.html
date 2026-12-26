@@ -79,6 +79,7 @@ main.wrap { padding-block: 28px 48px; }
 
 .m-leads { --c: var(--leads); --t: var(--leads-t); }
 .m-recce { --c: var(--recce); --t: var(--recce-t); }
+.m-installation { --c: #0e7490; --t: #d3f3fa; }
 .m-design { --c: var(--design); --t: var(--design-t); }
 .m-quotations { --c: var(--quote); --t: var(--quote-t); }
 .m-projects { --c: var(--proj); --t: var(--proj-t); }
@@ -455,6 +456,7 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .dim { color: var(--muted); }
 .fu-card.m-leads { --c: var(--leads); --t: var(--leads-t); }
 .fu-card.m-recce { --c: var(--recce); --t: var(--recce-t); }
+.fu-card.m-installation { --c: #0e7490; --t: #d3f3fa; }
 .fu-card.m-design { --c: var(--design); --t: var(--design-t); }
 .fu-card.m-quotations { --c: var(--quote); --t: var(--quote-t); }
 .fu-card.m-projects { --c: var(--proj); --t: var(--proj-t); }
@@ -709,7 +711,7 @@ body.on-home { background: radial-gradient(900px 520px at 12% -10%, #24345e 0%, 
   background: linear-gradient(135deg, var(--a), var(--b)); box-shadow: 0 16px 34px -16px var(--b), inset 0 1px 0 rgba(255,255,255,.45); transition: transform .18s, box-shadow .18s; }
 #home-view .tile:hover { transform: translateY(-3px); box-shadow: 0 22px 40px -14px var(--b), inset 0 1px 0 rgba(255,255,255,.5); filter: none; }
 #home-view .tile:focus-visible { outline: 3px solid #f2f5ff; outline-offset: 3px; }
-#home-view .m-leads { --a: #5fe0c8; --b: #2fbfa8; } #home-view .m-recce { --a: #ffb46b; --b: #f08a3c; } #home-view .m-design { --a: #c79bff; --b: #9b5cf0; }
+#home-view .m-leads { --a: #5fe0c8; --b: #2fbfa8; } #home-view .m-recce { --a: #ffb46b; --b: #f08a3c; } #home-view .m-installation { --a: #6fd6ec; --b: #1f9dbd; } #home-view .m-design { --a: #c79bff; --b: #9b5cf0; }
 #home-view .m-quotations { --a: #8fb8ff; --b: #5b8cf5; } #home-view .m-projects { --a: #8ee39a; --b: #4cc163; } #home-view .m-invoices { --a: #ff9fd2; --b: #ee6fb4; } #home-view .m-complaints { --a: #ff9e9e; --b: #f26a6a; }
 #home-view .hm-wave { position: absolute; inset: 0; width: 100%; height: 100%; z-index: -1; }
 #home-view .hm-wave path:first-child { fill: rgba(255,255,255,.18); } #home-view .hm-wave path + path { fill: rgba(255,255,255,.14); } #home-view .hm-wave circle { fill: rgba(255,255,255,.12); }
@@ -811,7 +813,7 @@ body.in-module .mv-bar .ss-btn { background: rgba(255,255,255,.95); }
 #home-view .tile .icon { background: #fff; color: var(--b); border: 0; }
 #home-view .hm-go { background: rgba(255,255,255,.88); color: #14213d; border: 0; }
 /* ---------- Colourful left menu (module colour) ---------- */
-.side.m-leads { --a: #5fe0c8; --b: #1fa592; } .side.m-recce { --a: #ffb46b; --b: #e07a2c; } .side.m-design { --a: #c79bff; --b: #8a4ae6; }
+.side.m-leads { --a: #5fe0c8; --b: #1fa592; } .side.m-recce { --a: #ffb46b; --b: #e07a2c; } .side.m-installation { --a: #6fd6ec; --b: #147f9c; } .side.m-design { --a: #c79bff; --b: #8a4ae6; }
 .side.m-quotations { --a: #8fb8ff; --b: #4a7be8; } .side.m-projects { --a: #8ee39a; --b: #34a853; } .side.m-invoices { --a: #ff9fd2; --b: #d9529c; } .side.m-complaints { --a: #ff9e9e; --b: #e05050; }
 body.in-module .side[class*="m-"] {
   background: linear-gradient(165deg, color-mix(in srgb, var(--a) 92%, transparent) 0%, color-mix(in srgb, var(--b) 94%, transparent) 45%, color-mix(in srgb, var(--b) 80%, #1b1450) 100%);
@@ -1144,7 +1146,13 @@ body.in-module .side .nav-sec.grp > ul > li > .nav-group { color: var(--sa); fon
       <li><a class="tile m-recce" href="#recce">
         <svg class="hm-wave" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150 C80 110 150 190 300 120 L300 200 L0 200Z"/><path d="M120 200 C170 150 230 170 300 90 L300 200Z"/><circle cx="270" cy="10" r="70"/></svg>
         <span class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/></svg></span>
-        <span class="text"><span class="name">Recce &amp; Installation</span></span>
+        <span class="text"><span class="name">Recce</span></span>
+        <span class="hm-go" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+      </a></li>
+      <li><a class="tile m-installation" href="#installation">
+        <svg class="hm-wave" viewBox="0 0 300 200" preserveAspectRatio="none" aria-hidden="true"><path d="M0 150 C80 110 150 190 300 120 L300 200 L0 200Z"/><path d="M120 200 C170 150 230 170 300 90 L300 200Z"/><circle cx="270" cy="10" r="70"/></svg>
+        <span class="icon"><svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0 5 5L21 13l-8 8-3-3 6-6"/><path d="M14.7 6.3 13 8 3.5 17.5a2.1 2.1 0 0 0 3 3L16 11"/><path d="M14.7 6.3a4 4 0 0 1 4-3.3L16.5 5.2l.6 2 2 .6 2.1-2.1a4 4 0 0 1-1.5 5.6"/></svg></span>
+        <span class="text"><span class="name">Installation</span></span>
         <span class="hm-go" aria-hidden="true"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
       </a></li>
       <li><a class="tile m-design" href="#design">
@@ -1353,19 +1361,21 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["m-designation", "Designation", "Job titles for users and contact persons.", 1],
       ["m-user-document-types", "User Document Types", "Types of documents kept for each user.", 1]
     ]},
-    recce: { name: "Recce & Installation", add: ["add", "Add Recce", "Raise a site survey against a lead or project, with the number of sites, target date and who makes the PPT."], start: "in-progress", items: [
+    recce: { name: "Recce", add: ["add", "Add Recce", "Raise a site survey against a lead or project, with the number of sites, target date and who makes the PPT."], start: "in-progress", items: [
       ["dashboard", "Recce Dashboard", "Recce assigned, completed, denied and pending at a glance."],
       ["in-progress", "Recce In Progress", "Open site surveys with sites assigned, completed, denied, canceled and pending."],
       ["worked", "Recce Worked", "Every site visit logged, with who updated it and when."],
-      ["group:installation", "Installation"], // the same four screens as in Projects (owner, 26/12/2026); see assets/installation.js
-      ["assign-installation", "Assign Installation", "Delivered items waiting to be given to a person or a vendor for installation.", 1],
-      ["pending-installation", "Pending Installation", "Installation given but not finished. Record the installed quantity here.", 1],
-      ["installation-pending", "Installation Certificate Pending", "Challans fully installed, waiting for the certificate signed by the client.", 1],
-      ["installation-master", "Installation Master", "Every installation with who did it and how much is done.", 1],
       ["label:Master"],
       ["completed", "Completed Recce", "Surveys with no sites left pending."],
       ["master", "Recce Master", "Every survey with its full visit history, downloadable as PDF."],
       ["dashboard-settings", "Dashboard Settings", "Choose which sections the Recce Dashboard shows, and the targets."]
+    ]},
+    // Its own section (owner, 26/12/2026), with the same four screens as in Projects; see assets/installation.js
+    installation: { name: "Installation", start: "assign-installation", items: [
+      ["assign-installation", "Assign Installation", "Delivered items waiting to be given to a person or a vendor for installation."],
+      ["pending-installation", "Pending Installation", "Installation given but not finished. Record the installed quantity here."],
+      ["installation-pending", "Installation Certificate Pending", "Challans fully installed, waiting for the certificate signed by the client."],
+      ["installation-master", "Installation Master", "Every installation with who did it and how much is done."]
     ]},
     design: { name: "Design", add: ["add", "Add Design", "Raise a design job with the number of designs, due date and designer."], start: "in-progress", items: [
       ["dashboard", "Design Dashboard", "Designs assigned, completed, approved and pending at a glance."],
@@ -1845,6 +1855,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     document.querySelectorAll('#home-view .tile[href^="#"]').forEach(function (t) { var s = t.getAttribute("href").slice(1); if (!MENUS[s]) return; t.hidden = !modAllowed(s); var li = t.closest("li"); if (li) li.hidden = t.hidden; }); // the place goes with the tile, so no gap is left
     login.hidden = true; document.body.classList.remove("on-login");
     if (slug === "design" || slug === "designs") slug = "design";
+    if (slug === "recce" && /^(assign|pending)-installation$|^installation-(pending|master)$/.test(parts[1] || "")) { location.replace("#installation." + parts[1]); return; } // they stood in Recce for one day; a saved address still opens
     if (MENUS[slug]) { document.body.classList.remove("on-home"); showModule(slug, parts[1]); window.scrollTo(0, 0); return; }
     view.hidden = true; home.hidden = false; setMenu(false);
     document.body.classList.remove("in-module"); document.body.classList.add("on-home");
@@ -2006,7 +2017,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   document.addEventListener("focusin", function (e) { if (e.target.id === "mf-acc-q" && ACC.u && !ACC.q && !ACC.hits.length) ACC.u.search("").then(function (hits) { ACC.hits = hits || []; if (ACC.hits.length) rerender(); }); });
   var PMOPEN = { 0: true };
   function permGroups() {
-    var M = window.UmangMenus || {}, out = [], order = ["leads", "recce", "design", "quotations", "projects", "invoices", "complaints", "outsource", "requisition"];
+    var M = window.UmangMenus || {}, out = [], order = ["leads", "recce", "installation", "design", "quotations", "projects", "invoices", "complaints", "outsource", "requisition"];
     order.forEach(function (slug) {
       var m = M[slug]; if (!m) return; var items = [], gt = {};
       if (m.add) items.push([slug + "." + m.add[0], m.add[1]]);
@@ -2025,7 +2036,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return out;
   }
   window.UmangPermKeys = function () { var o = []; permGroups().forEach(function (g) { g.items.forEach(function (it) { if (!it[2]) o.push(it[0]); }); }); return o; };
-  var DATA_MODS = { leads: 1, recce: 1, design: 1, quotations: 1, projects: 1, invoices: 1, complaints: 1, outsource: 1 };
+  var DATA_MODS = { leads: 1, recce: 1, installation: 1, design: 1, quotations: 1, projects: 1, invoices: 1, complaints: 1, outsource: 1 };
   function isEmpRole(id) { var x = rows("user-roles").find(function (r) { return r.id === id; }); return !!x && String(x.name || "").trim().toLowerCase() === "employee"; }
   /* View Permissions as a table: one row per screen with View, Add and Edit, and for each section Data: All or Own only. */
   function permsHtml(val, vals) {
@@ -3582,7 +3593,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
-  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|recce\.(assign-installation|pending-installation|installation-pending|installation-master)|invoices\..*|outsource\..*|requisition\..*)$/;
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|installation\..*|invoices\..*|outsource\..*|requisition\..*)$/;
   var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
   U.screen = function () { return CTX || ""; };
   U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
@@ -7438,7 +7449,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var nav = document.getElementById("side-nav");
   if (nav) nav.addEventListener("click", function (e) { var a = e.target.closest("a.nav-link[href^='#']"); if (a && a.getAttribute("href").indexOf(".") > 0 && window.matchMedia("(min-width: 1024px)").matches) set(true); });
   // Opening a module (a top tab, a home tile or its name in the path) opens its left menu with it.
-  var MODS = /^#(leads|recce|design|quotations|projects|invoices|complaints|masters|outsource|requisition)$/;
+  var MODS = /^#(leads|recce|installation|design|quotations|projects|invoices|complaints|masters|outsource|requisition)$/;
   document.addEventListener("click", function (e) { var a = e.target.closest && e.target.closest("a[href^='#']"); if (a && MODS.test(a.getAttribute("href"))) set(false); });
   b.addEventListener("click", function () {
     var hidden = !document.body.classList.contains("side-hidden"); set(hidden);
@@ -7455,7 +7466,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function cnt(p, f) { return U.rows(p).filter(f || function () { return true; }).length; }
   function open(r) { return r.status !== "Completed" && r.status !== "Canceled"; }
   var WATCH = {
-    leads: ["leads", "quotations", "projects", "recce", "designs"], recce: ["recce", "recce_updates", "leads", "projects"], design: ["designs", "design_updates", "leads", "projects", "quotations", "jobs"],
+    leads: ["leads", "quotations", "projects", "recce", "designs"], recce: ["recce", "recce_updates", "leads", "projects"], installation: ["installations", "dispatches", "projects", "jobs", "leads"], design: ["designs", "design_updates", "leads", "projects", "quotations", "jobs"],
     quotations: ["quotations", "quote_followups", "projects", "leads"], projects: ["projects", "designs", "design_updates", "quotations", "jobs", "job_assign", "qc", "dispatches", "wastage", "job_templates", "installations", "sales_returns"],
     invoices: ["proformas", "quotations", "invoices", "projects", "jobs", "dispatches", "qc", "job_assign", "receipts", "receipt_allocations", "client_openings", "vendor_payments", "credit_notes", "sales_returns", "bill_waivers"], complaints: ["complaints"], requisition: ["material_requisitions"], masters: []
   };
@@ -7483,7 +7494,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     },
     recce: {
       "in-progress": function () { return cnt("recce", U.recceInProgress || open); },
-      worked: function () { return cnt("recce_updates"); }, completed: function () { return cnt("recce", function (r) { return r.status === "Completed"; }); }, master: function () { return cnt("recce"); },
+      worked: function () { return cnt("recce_updates"); }, completed: function () { return cnt("recce", function (r) { return r.status === "Completed"; }); }, master: function () { return cnt("recce"); }
+    },
+    installation: {
       "assign-installation": function () { return U.INS ? U.INS.toAssign().length : 0; }, "pending-installation": function () { return U.INS ? U.INS.count(true) : 0; }, "installation-master": function () { return U.INS ? U.INS.count() : 0; },
       "installation-pending": function () { return cnt("dispatches", function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d) && U.INS.sees(d)); }); }
     },
@@ -7821,12 +7834,12 @@ document.addEventListener("keydown", function (e) {
 <link rel="stylesheet" href="assets/mobile.css?v=20261226a">
 
 <link rel="stylesheet" href="assets/work-orders.css?v=20261225b">
-<script src="assets/work-orders.js?v=20261226s"></script>
+<script src="assets/work-orders.js?v=20261226i"></script>
 <script src="assets/requisition.js?v=20261226s"></script>
 <script src="assets/design-jobs.js?v=20261226s"></script>
 <script src="assets/proforma.js?v=20261226s"></script>
 <script src="assets/receipts.js?v=20261226s"></script>
-<script src="assets/installation.js?v=20261226s"></script>
+<script src="assets/installation.js?v=20261226i"></script>
 <script src="assets/returns.js?v=20261226s"></script>
 <script src="assets/design-lines.js?v=20261226s"></script>
 <script src="assets/quote-sheet.js?v=20261225a"></script>

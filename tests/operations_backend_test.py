@@ -318,6 +318,35 @@ def main():
                 o1.call('update',{'path':'quotations','id':'ow4','data':{'status':'Pending Sending'}});assert 'w4' not in qs(o1)
                 # A browser that still holds the lists of the older rule gets them again, although no record has changed.
                 t=o1.call('batch&paths=quotations&vers=')['vers']['quotations'];assert 'r2-' in t and not o1.call('batch&paths=quotations&vers='+t)['lists'];old=t.split('r2-')[0]+'-'+'0'*16;assert o1.call('batch&paths=quotations&vers='+old)['lists'].get('quotations')
+                # Installation became a section of its own (owner, 26/12/2026). The rights given while its screens stood in Recce go with them, and so does the Data choice of Recce; nobody gets more or less.
+                IT=['assign-installation','pending-installation','installation-pending','installation-master'];RO=['recce.'+x for x in IT];IN=['installation.'+x for x in IT]
+                shapes={'i1':dict(allowed_views=RO+['recce.in-progress'],perm_add=RO[:2],perm_edit=[RO[1],'recce.in-progress'],data_own=['recce','design','projects']),'i2':dict(allowed_views=RO,perm_add=[],perm_edit=[RO[1]],data_own=[]),'i3':dict(allowed_views=None,data_own=['recce']),'i4':dict(allowed_views=['recce.in-progress'],data_own=['recce','projects']),'i5':dict(allowed_views=[RO[1]],role_id='emp'),'i6':dict(allowed_views=['design.master'],data_own=['design','projects'])}
+                for k,v in shapes.items():put('masters/users/rows',k,dict(user,name='Moved '+k,email=k+'@example.invalid',status='Active'))
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);raw={}
+                for k,v in shapes.items():
+                    b=json.loads(db.execute("SELECT body FROM umang_documents WHERE collection_path='masters/users/rows' AND id=?",[k]).fetchone()[0]);[b.pop(x,None) for x in ('allowed_views','perm_add','perm_edit','data_own','role_id')];b.update(v);raw[k]=b;db.execute("UPDATE umang_documents SET body=? WHERE collection_path='masters/users/rows' AND id=?",[json.dumps(b),k])
+                db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='installation-section-v1'");db.commit();db.close()
+                db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);R=lambda p,i,b:db.execute('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)',[p,i,json.dumps(b)])
+                N=[('in1','i1'),('in5','i5'),('inz','zz')] # each on a job of its own: with their own job a person also gets its other installations, so that the quantities are right
+                R('dispatches','idc',{'no':'IDC','project_id':'pj','date':'2026-12-26','installation':True,'items':[{'job_id':'j'+i,'lid':'L','qty':3} for i,w in N]})
+                for i,w in N:
+                    R('jobs','j'+i,{'no':'J'+i,'project_id':'pj','date':'2026-12-24','status':'In Progress','items':[{'lid':'L','item_id':'x','qty':3,'steps':[]}]})
+                    R('installations',i,{'dispatch_id':'idc','job_id':'j'+i,'lid':'L','project_id':'pj','qty':3,'done':0,'closed':False,'assignee':w,'date':'2026-12-26','target':'2026-12-30','log':[]})
+                db.execute("INSERT INTO umang_changes(path,id) VALUES('*','*')");db.commit();db.close()
+                got={k:c.call('get&path=masters/users/rows&id='+k)['data'] for k in shapes};V=lambda k:(got[k].get('allowed_views'),got[k].get('perm_add'),got[k].get('perm_edit'),got[k].get('data_own'))
+                assert V('i1')==(IN+['recce.in-progress'],IN[:2],[IN[1],'recce.in-progress'],['recce','design','projects','installation']),V('i1');assert V('i2')==(IN,[],[IN[1]],[]),V('i2')
+                assert V('i3')==(None,None,None,['recce','installation']) and V('i4')==(['recce.in-progress'],None,None,['recce','projects','installation']),(V('i3'),V('i4'));assert V('i5')==([IN[1]],None,None,None) and V('i6')==(['design.master'],None,None,['design','projects']),(V('i5'),V('i6'))
+                keep=lambda b:{k:v for k,v in b.items() if k not in ('allowed_views','perm_add','perm_edit','data_own','pw_hash','pw_salt','has_password')};assert all(keep(got[k])==keep(raw[k]) for k in shapes),'nothing else of a user changes'
+                def login(k):
+                    x=Client(c.base);x.login('Moved '+k,password);return x
+                def seen(k):
+                    x=login(k);return sorted(r['id'] for r in x.call('batch&paths=installations&vers=')['lists']['installations'] if r['id'] in ('in1','in5','inz')),x
+                s1,x1=seen('i1');assert s1==['in1'],s1;s2,x2=seen('i2');assert s2==['in1','in5','inz'],s2;s5,x5=seen('i5');assert s5==['in5'],s5;assert seen('i4')[0]==[] and seen('i6')[0]==[]
+                U1=lambda x,i,e=200:x.call('update',{'path':'installations','id':i,'data':{'done':1}},expected=e);U1(x1,'in1');U1(x1,'inz',403);U1(x2,'inz');U1(x5,'in5');U1(login('i6'),'in1',403)
+                x2.call('set',{'path':'recce','id':'ri2','data':{'units':1,'lead_id':'l1','customer_id':'c1'}},expected=403);x1.call('update',{'path':'recce','id':'rm1','data':{'units':3}},expected=403)
+                # A page opened before the change still sends the older names: saved under the new ones. The choice made in the new table stays as it is.
+                put('masters/users/rows','i7',dict(user,name='Moved i7',email='i7@example.invalid',allowed_views=RO,perm_add=RO,perm_edit=RO,data_own=['recce']));z=c.call('get&path=masters/users/rows&id=i7')['data'];assert (z['allowed_views'],z['perm_add'],z['data_own'])==(IN,IN,['recce','installation']),z
+                put('masters/users/rows','i7',dict(user,name='Moved i7',email='i7@example.invalid',allowed_views=IN+['recce.in-progress'],perm_add=IN,perm_edit=IN,data_own=['recce']));c.call('batch&paths=leads&vers=');z=c.call('get&path=masters/users/rows&id=i7')['data'];assert z['data_own']==['recce'],z['data_own'];assert seen('i7')[0]==['in1','in5','inz']
                 print('Operational backend checks passed: required fields, references, protected masters, follow-up remarks, real screenshot proof, inherited locks, duplicate prevention and quotation-team access.')
             finally:proc.terminate();proc.wait(timeout=10)
 if __name__=='__main__':main()

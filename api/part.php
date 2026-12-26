@@ -80,7 +80,7 @@ function partScope(): array {
     $goods = ['projects','jobs','job_assign','qc','dispatches','installations','sales_returns'];
     if (partRight(['projects.quality-check-due','projects.pending-delivery','projects.add-delivery','projects.delivered','projects.delivery-items','projects.sales-returns'])) $all($goods);
     if (partRight(['invoices.'])) $all(array_merge($goods, ['quotations','wastage'], PART_MONEY, PART_VENDOR));
-    if (partRight(RECCE_INS) && !recceOwnOnly()) $all($goods); // the Installation screens in Recce with Data: All for Recce
+    if (partRight(INS_VIEWS) && !insOwnOnly()) $all($goods); // the section Installation with Data: All
     if (partRight(['outsource.'])) $all(array_merge($goods, PART_VENDOR));
     if (partRight(['requisition.'])) $all(['projects','jobs','material_requisitions']);
     foreach (['job_assign','qc','dispatches','installations'] as $p) foreach ($D[$p] as $id => $b) if ($at('jobs', $b['job_id'] ?? '', 2)) $set($p, (string)$id, 2);

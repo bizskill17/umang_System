@@ -54,8 +54,8 @@
 
 .m-requisition { --c: #5d7a10; --t: #eef6cf; }
 #home-view .m-requisition { --a: #c6dc5c; --b: #7f9a22; }
-#home-view :is(.m-requisition, .m-recce) .name { white-space: normal; line-height: 1.15; display: block; }
-#home-view :is(.m-requisition, .m-recce) .text { overflow: visible; }
+#home-view .m-requisition .name { white-space: normal; line-height: 1.15; display: block; }
+#home-view .m-requisition .text { overflow: visible; }
 .side.m-requisition { --a: #c6dc5c; --b: #6f8a1a; }
 .fu-card.m-requisition { --c: #5d7a10; --t: #eef6cf; }
 .mr-late { color: #b42318; font-weight: 600; }
