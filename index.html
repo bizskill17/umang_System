@@ -5218,7 +5218,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         add(U.nm("items", it.item_id) || "Item", { size: 10, bold: 1 }); add(it.description, { size: 9 });
         var run = perInch(it), byH = run && Math.abs(U.qCalc(it).base - k.base) < .01; // Height or Width x Qty x Rate; a line saved before this rule prints as it was
         var cell = { "No.": [String(i + 1)], "Size": has(it.width) || has(it.height) ? [run && !has(it.width) ? "Height " + has(it.height) : run && !has(it.height) ? "Width " + has(it.width) : has(it.width) + " x " + has(it.height)].concat(uom ? [uom] : []) : [""],
-          "Qty": lump(it) ? ["Lumpsum"] : [U.num(it.qty)].concat(uom && !(has(it.width) || has(it.height)) ? [uom] : []), "Area\n(sq ft)": [k.area === "" ? "" : U.num(k.area)],
+          "Qty": lump(it) ? [""] : [U.num(it.qty)].concat(uom && !(has(it.width) || has(it.height)) ? [uom] : []), "Area\n(sq ft)": [k.area === "" ? "" : U.num(k.area)],
           "Rate": [rs(it.rate)].concat(byH ? ["per running", "inch"] : k.area === "" ? [] : ["per sq ft"]), "Disc.": [Number(it.disc_pct) ? U.num(it.disc_pct) + "%" : ""], "GST": [Number(it.gst_pct) ? U.num(it.gst_pct) + "%" : ""] };
         // A long description runs on to the next page.
         var cells = cols.map(function (g, z) { return z === 1 ? null : cell[g[0]] || [rs(g[0] === "Amount with GST" ? k.amount : k.base - k.disc)]; }), need = Math.max.apply(null, [work.length, 2].concat(run ? cells.map(function (a) { return a ? a.length : 0; }) : [])) * 12.5 + 12, first = true, from = 0;
