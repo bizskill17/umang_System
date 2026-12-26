@@ -6138,7 +6138,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Serial No", function (p, i) { return i + 1; }],
       ["Lead No", function (p) { return esc(U.leadNo(p.lead_id) || (pQuote(p) || {}).lead_no || ""); }],
       ["Project No", function (p) { return '<button type="button" class="link-no" data-a="p-view" data-id="' + esc(p.id) + '">' + esc(p.no) + "</button>"; }],
-      ["Customer Name", function (p) { return esc(cust(p)); }, "strong"],
+      ["Customer Name", function (p) { return esc(cust(p)); }, "strong"]].concat(view === "ip" ? [["Remarks", function (p) { return p.remarks ? '<span class="cell-wrap">' + esc(p.remarks) + "</span>" : ""; }]] : [], [ // the remarks of the project form (owner, 26/12/2026)
       ["Purpose", function (p) { return esc(purposeOf(p)); }],
       ["Start Date", function (p) { return U.dtc(p); }],
       ["Job Quantity", function (p) { return U.num(pQty(p).job); }, "numcell"],
@@ -6154,9 +6154,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Firm", function (p) { var f = U.mrows("firm").find(function (x) { return x.id === p.firm_id; }); return f ? esc(f.short_name || f.name) : ""; }],
       ["Work Order", function (p) { return esc(p.work_order || p.workOrder || p.order_no || ""); }],
       ["Action", TACT[work] ? function (p) { var h = TACT[work](p); return h ? '<span class="ico-acts">' + h + "</span>" : ""; } : function (p) { return pActs(p, freeView(view) ? "master" : view); }, "act"]
-    ];
+    ]);
     if (freeView(view)) cols.splice(5, 0, ["Approved By", function (p) { return esc(U.user(p.approved_by)); }], ["Status", PC.status[1]], ["Billing Status", function () { return "Not Required"; }]);
-    if (work === "Pending Quotation") { cols.splice(cols.findIndex(function (c) { return c[0] === "Qtn No"; }), 1); cols.splice(4, 0, ["Quotation", quoteState]); } // where its quotation stands, in place of the quotation number
+    if (work === "Pending Quotation") { cols.splice(cols.findIndex(function (c) { return c[0] === "Qtn No"; }), 1); cols.splice(5, 0, ["Quotation", quoteState]); } // where its quotation stands, in place of the quotation number
     return cols;
   }
   // What the forms behind the buttons need; fetched beside the list, which does not wait for it.
