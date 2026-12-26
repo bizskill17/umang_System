@@ -4402,6 +4402,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     scon: ["Site Contact", function (r) { return '<span class="nowrap">' + esc(r.site_contact) + "</span>"; }],
     sadd: ["Site Address", function (r) { return r.site_address ? '<span class="cell-wrap">' + esc(r.site_address) + "</span>" : ""; }],
     pptby: ["Recce Follower & PPT Maker", function (r) { return esc(U.user(r.ppt_by)); }],
+    adate: ["Assigned Date", function (r) { return U.dta(r); }],
+    unit: ["Unit", function (r) { return r.units; }, "numcell"],
+    tdate: ["Target Date", function (r) { return R_COLS.target[1](r); }],
     status: ["Status", function (r) { return U.pill(r.status, r.status === "Completed" ? "on" : "warn"); }],
     remarks: ["Remarks", function (r) { return esc(r.remarks); }]
   };
@@ -4413,14 +4416,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       return U.match(st, [r.no, U.nm("customers", r.customer_id), U.leadNo(r.lead_id), U.projNo(r.project_id), r.remarks, r.site_contact, r.site_address].join(" "), r.date);
     }).sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
     // Recce No. is not shown in the recce lists.
-    // Lead No., Project No. and Assign Date come first in every recce list.
-    var lp = ["lead", "proj"].filter(function (k) { return cols.indexOf(k) !== -1; }).concat(["date"]);
+    // Lead No., Project No. and Assign Date come first in every recce list; a list of columns that begins with Lead No. is taken as it is.
+    var lp = cols[0] === "lead" ? [] : ["lead", "proj"].filter(function (k) { return cols.indexOf(k) !== -1; }).concat(cols[0] === "lead" ? [] : ["date"]);
     var c = lp.concat(cols.filter(function (k) { return k !== "no" && lp.indexOf(k) === -1; })).map(function (k) { return R_COLS[k]; });
     if (actions && (!U.ro() || list.some(U.recceMine))) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
     return U.bar(st, [{ k: "who", label: "Assignee", first: "All assignees", opts: U.mact("users") }], true) + U.table(c, list, rowCls || null, U.rows("recce").length ? "No recce matches." : "No recce yet.") + U.count(list.length, "recce", "recce");
   }
   U.page("recce.in-progress", function () {
-    return recceList(U.recceInProgress, ["no", "who", "pptby", "units", "comp", "den", "can", "pend", "lead", "proj", "cust", "scon", "sadd", "target", "doc", "ppt"],
+    return recceList(U.recceInProgress, ["lead", "proj", "cust", "pptby", "who", "adate", "unit", "comp", "can", "pend", "tdate", "scon", "doc", "ppt"], // the owner's columns and order, 26/12/2026; Work Order comes after them by itself (work-orders.js)
       function (r) { return '<span class="row-acts">' + U.btn("recce-update", r.id, "Update", true) + U.btn("recce-edit", r.id, "Edit") + "</span>"; }, function (r) { return "click-row recce-row rid-" + esc(r.id); });
   });
   // Leads › Recce Pending and Design Pending: open work given on a lead that has no project yet. Once the project is made it is followed there; Recce and Design always show everything.

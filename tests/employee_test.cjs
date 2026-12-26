@@ -51,7 +51,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  const shot=async n=>{if(process.env.SHOT)await E.screenshot({path:process.env.SHOT+'/'+n+'.png'});};
  const see=async(r,yes,no)=>{const t=await at(E,r);for(const x of yes)assert(t.includes(x),r+' must show '+x+'\n'+t.slice(0,900));for(const x of no)assert(!t.includes(x),r+' must not show '+x+'\n'+t.slice(0,900));return t;};
  await see('leads.in-progress',['26-27/11'],['26-27/12','26-27/13','26-27/14','26-27/1\n']);await shot('emp-leads');
- await see('recce.in-progress',['26-27/12','my site','vendor site','under my lead'],['SECRET']);assert.equal(await count('recce.in-progress'),'3');await shot('emp-recce');
+ await see('recce.in-progress',['26-27/12'],['SECRET']);assert.equal(await count('recce.in-progress'),'3');await shot('emp-recce');
  await see('design.in-progress',['26-27/13'],['SECRET']);assert.equal(await count('design.in-progress'),'1');
  // Pending Prepare Quotation is shown in full: the quotations given from leads, and every open project that has no quotation yet, also of other people. P2 and P3 have one that this person does not get.
  await see('quotations.prepare',['26-27/12','26-27/P9','Ravi (Project Owner)','Project created, quotation not made yet'],['26-27/13','26-27/P1','26-27/P2','26-27/P3','26-27/P8']);assert.equal(await count('quotations.prepare'),'2');assert.equal(await E.locator('#mod-live [data-a="p-quote"]').count(),1);await shot('emp-prepare');
@@ -88,7 +88,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  assert.deepEqual(await E.evaluate(()=>[U.onScreen('projects.quality-check-due',()=>U.rows('jobs').length),U.onScreen('projects.jobs-master',()=>U.rows('jobs').length),U.onScreen('projects.master',()=>U.rows('projects').length)]),[3,1,1]);
  await see('projects.master',['26-27/P1'],['26-27/P2','26-27/P3']);await see('projects.pending-quotation',[],['26-27/P2']);await see('projects.printing-master',['26/27 - 2'],['26/27 - 3']);
  // Given to someone else: it leaves their list. Given to them: it comes.
- await page.evaluate(async()=>{await U.upd('recce','r1',{assigned_to:'u1'});await U.upd('recce','r2',{assigned_to:'me',site_address:'now mine'});});await see('recce.in-progress',['now mine'],['my site']);
+ await page.evaluate(async()=>{await U.upd('recce','r1',{assigned_to:'u1'});await U.upd('recce','r2',{assigned_to:'me',site_address:'now mine'});});await see('recce.in-progress',[],[]);assert.equal(await E.evaluate(()=>U.onScreen('recce.in-progress',()=>U.rows('recce').map(r=>r.site_address)).filter(x=>x==='my site').length),0);assert(await E.evaluate(()=>U.onScreen('recce.in-progress',()=>U.rows('recce').map(r=>r.site_address)).includes('now mine')));
  assert(!(await E.evaluate(()=>JSON.stringify(U.data.recce))).includes('"_p":0'));assert.equal((await page.evaluate(()=>U.db.doc('recce/r1').get().then(s=>s.data())))._p,undefined);
  // Any other role sees everything, as before; and a change of role works at the next refresh.
  const M=await open('m1@x.in');await at(M,'recce.in-progress');assert.equal(await M.evaluate(()=>U.rows('recce').length),4);assert.equal(await M.evaluate(()=>U.rows('recce').some(r=>r._p)),false);

@@ -54,7 +54,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  // ---- each view: [view, columns with the time, columns that stay a date]
  const VIEWS=[
   ['leads.in-progress',['Lead No & Lead Date'],['Next Follow Up']],['leads.pending-follow-ups',['Last Follow Up'],['Next Follow Up']],['leads.repeat-follow-ups',['Last Follow Up']],['leads.recce-pending',['Assign Date'],['Target']],['leads.prepare-quotation',['Assigned On']],['leads.checking',['Date']],['leads.sending',['Date']],['leads.client-approval',['Date','Sent']],['leads.pending-create-project',['Approved']],['leads.master',['Lead Date','Follow Up Date'],['Next Follow Up']],['leads.completed',['Lead Date']],['leads.canceled',['Lead Date']],
-  ['recce.in-progress',['Assign Date'],['Target']],['recce.worked',['Date']],['recce.master',['Assign Date'],['Target']],['design.master',['Assign Date'],['Due']],['design.worked',['Date']],
+  ['recce.in-progress',['Assigned Date'],['Target Date']],['recce.worked',['Date']],['recce.master',['Assign Date'],['Target']],['design.master',['Assign Date'],['Due']],['design.worked',['Date']],
   ['quotations.pending-create',['Approved']],['quotations.prepare',['Assigned On']],['quotations.checking',['Date']],['quotations.sending',['Date']],['quotations.client-approval',['Date','Sent']],['quotations.follow-ups',['Sent'],['Next Follow Up']],['quotations.follow-up-master',['Date'],['Next']],['quotations.master',['Date']],['quotations.items-master',['Date']],
   ['projects.pending-create',['Approved']],['projects.pending-quotation',['Start Date'],['Target Date']],['projects.pending-jobs',['Start Date'],['Target Date']],['projects.pending-sheet',['Date'],['Target']],['projects.in-progress',['Start Date'],['Target Date']],['projects.master',['Start Date','Completed Date'],['Target Date']],['projects.canceled',['Start Date'],['Target Date']],
   ['projects.jobs-in-progress',['Start Date'],['Date of Delivery']],['projects.jobs-master',['Start Date'],['Date of Delivery']],['projects.printing-master',['Assign Date'],['Target']],['projects.pending-cutting',['Assign Date'],['Target']],['projects.item-templates',['Last Changed']],
@@ -68,7 +68,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
   for(const k of only||[]){const v=(c[k]||[]).filter(x=>/\d\d\/\d\d\/\d{4}/.test(x));assert(v.length&&!v.some(x=>/\d\d:\d\d/.test(x)),r+' › '+k+' stays a date: '+JSON.stringify(c[k]||Object.keys(c)));}}
  await go('leads.in-progress');assert((await cols())['Lead No & Lead Date'].some(x=>x.includes(DT)));
  // ---- an entry of another day shows the picked date and no time
- for(const[r,k]of[['recce.in-progress','Assign Date'],['design.master','Assign Date'],['quotations.prepare','Assigned On']]){await go(r);assert((await cols())[k].includes('15/12/2026'),r+' › a back-dated entry shows only its date');}
+ for(const[r,k]of[['recce.in-progress','Assigned Date'],['design.master','Assign Date'],['quotations.prepare','Assigned On']]){await go(r);assert((await cols())[k].includes('15/12/2026'),r+' › a back-dated entry shows only its date');}
  // ---- ledgers and details
  const txt=async sel=>(await page.locator(sel).innerText()).replace(/\s+/g,' '),shut=()=>page.evaluate(()=>{U.closeModal();const l=document.getElementById('ld-modal');if(l){const b=l.querySelector('[data-ld=close]');if(b)b.click();}});
  await page.evaluate(()=>U.P.acts['rc-ledger']('c1|f1'));await page.waitForTimeout(500);assert((await cols())['Date'].filter(x=>x===DT).length>4,'client ledger');
