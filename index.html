@@ -4793,23 +4793,38 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return quotePhotoURLs.get(file);
   }
   window.addEventListener("beforeunload", function () { quotePhotoURLs.forEach(function (url) { URL.revokeObjectURL(url); }); });
+  // The photo of a line: its own, else the item's photo in Part Names. Remove (owner, 26/12/2026) sets no_photo: none in this quotation and its PDF; Part Names keeps its photo.
+  function linePhoto(it) { return it.photo || (it.no_photo ? null : (U.item(it.item_id) || {}).photo) || null; }
   function quotePhotoHtml(it, i) {
-    var photo = it.photo || (U.item(it.item_id) || {}).photo;
+    var photo = linePhoto(it);
     var src = it.__photo ? quotePhotoURL(it.__photo) : photo && photo.id ? window.UmangBlobURL(photo.id) : "";
-    return '<td class="qc-photo"><div class="qi-photo-control">' +
+    return '<td class="qc-photo"><div class="qi-photo-control' + (src ? ' has-photo' : '') + '">' +
       '<img class="qi-photo-preview" alt="Quotation item photo"' + (src ? ' src="' + esc(src) + '"' : ' hidden') + '>' +
-      '<label class="qi-photo-upload"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4v14H4z"/><circle cx="12" cy="12" r="4"/></svg><span>' + (src ? 'Replace Photo' : 'Upload Photo') + '</span>' +
+      '<div class="qi-photo-btns"><label class="qi-photo-upload"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h4l2-3h4l2 3h4v14H4z"/><circle cx="12" cy="12" r="4"/></svg><span>' + (src ? 'Replace' : 'Upload Photo') + '</span>' +
       '<input type="file" name="qi_photo_' + i + '" aria-label="Item photo" accept=".jpg,.jpeg,.png,.webp"></label>' +
+      '<button type="button" class="qi-photo-remove" data-a="q-photo-remove" data-id="' + i + '" aria-label="Remove the photo of item ' + (i + 1) + '"' + (src ? '' : ' hidden') + '>Remove</button></div>' +
       '<span class="qi-photo-name">' + esc(it.__photo ? it.__photo.name : photo && photo.name || '') + '</span></div></td>';
   }
   document.addEventListener("change", function (event) {
     var input = event.target;
     if (!input.matches('#qi-wrap input[type="file"]') || !input.files[0]) return;
     var box = input.closest('.qi-photo-control'); if (!box) return; var img = box.querySelector('img'); // not the item sheet
-    img.src = quotePhotoURL(input.files[0]); img.hidden = false;
-    box.querySelector('.qi-photo-upload span').textContent = 'Replace Photo';
+    img.src = quotePhotoURL(input.files[0]); img.hidden = false; box.classList.add('has-photo'); box.querySelector('.qi-photo-remove').hidden = false;
+    box.querySelector('.qi-photo-upload span').textContent = 'Replace';
     box.querySelector('.qi-photo-name').textContent = input.files[0].name;
   });
+  // Draws the photo box of one line again and nothing else, so that a wide table stays where it was scrolled to.
+  function drawPhoto(i, change) {
+    var fm = document.getElementById("u-pform"), st = P.forms["quotations.add"]; if (!fm || !st || !fm.querySelector("#qi-wrap")) return;
+    readItems(fm, st.v); var it = st.v.items[i], tr = fm.querySelector('.qi-tr[data-i="' + i + '"]'), td = tr && tr.querySelector(".qc-photo"); if (!it || !td) return;
+    if (change) change(it); td.outerHTML = quotePhotoHtml(it, i);
+  }
+  U.act("q-photo-remove", function (i) {
+    drawPhoto(+i, function (it) { delete it.__photo; it.photo = null; it.no_photo = true; });
+    var up = document.getElementsByName("qi_photo_" + i)[0]; if (up) up.focus({ preventScroll: true });
+  });
+  // The photo that comes with an item shows as soon as the item is chosen: it is saved and printed, so it must be seen, and can be removed.
+  document.addEventListener("change", function (event) { var m = /^qi_item_id_(\d+)$/.exec(event.target.name || ""); if (m) drawPhoto(+m[1]); });
   function delCell(i, len) {
     return '<td class="qc-act"><button type="button" class="qi-del" data-a="q-del-row" data-id="' + i + '" title="Remove item" aria-label="Remove item ' + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-2 6h10l-1 11H8L7 9Zm3 2v7h2v-7h-2Zm4 0v7h2v-7h-2Z"/></svg></button></td>';
   }
@@ -4819,7 +4834,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function lineType(it) { return isCharge(it) ? "Charge" : it.make === "Readymade" ? "Readymade" : "Production"; }
   function setLineType(it, t) {
     if ((t === "Charge") !== isCharge(it)) { // products and charges have their own item lists, so the item is chosen again
-      it.item_id = ""; it.width = it.height = ""; it.uom = ""; it.photo = null; delete it.__photo; delete it.kind; delete it.basis;
+      it.item_id = ""; it.width = it.height = ""; it.uom = ""; it.photo = null; delete it.__photo; delete it.no_photo; delete it.kind; delete it.basis;
       if (t === "Charge") { it.kind = "charge"; it.basis = "lump"; it.qty = "1"; } else it.qty = "";
     }
     if (t === "Charge") delete it.make; else it.make = t;
@@ -4857,7 +4872,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function readItems(fm, v) {
     if (v.mode === "upload" || !fm.querySelector("#qi-wrap")) return;
     var rows = fm.querySelectorAll(".qi-tr"), items = [];
-    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) it.__photo = ph.files[0]; var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
+    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) { it.__photo = ph.files[0]; delete it.no_photo; } var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
     v.items = items; var ro = fm.elements.qt_round_off; v.round_off = ro ? String(ro.value).trim() : "";
     var tm = fm.elements.qt_terms; if (tm) v.terms = String(tm.value);
   }
@@ -4883,7 +4898,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     U.modal({title: "New Quotation Item", fields: [{k:"name",label:"Item Name",type:"text",req:1,spell:1},{k:"photo",label:"Photo",type:"file",accept:".jpg,.jpeg,.png,.webp"}], save: async function (v) {
       var st = P.forms["quotations.add"], ch = !!(st && isCharge(st.v.items[+i]));
       v.name = String(v.name || "").trim().replace(/\s+/g, " "); var hit = nameHit(v.name, ch); if (hit) v.name = hit.name; if (hit && !v.photo) v.photo = hit.photo || null;
-      var added = hit || await U.add(U.m("part-names"), Object.assign({ name: v.name, status: "Active" }, v.photo ? { photo: v.photo } : {}, ch ? { category: "Charge" } : {})); if (st && st.v.items[+i]) { st.v.items[+i].item_id = added.id; st.v.items[+i].photo = v.photo || null; var select = document.getElementById("qi_item_id_" + i); if (select) { select.add(new Option(v.name,added.id,true,true)); select.value=added.id; } } return hit ? "\u201c" + v.name + "\u201d already exists, so it was selected." : "Item created.";
+      var added = hit || await U.add(U.m("part-names"), Object.assign({ name: v.name, status: "Active" }, v.photo ? { photo: v.photo } : {}, ch ? { category: "Charge" } : {})); if (st && st.v.items[+i]) { st.v.items[+i].item_id = added.id; st.v.items[+i].photo = v.photo || null; delete st.v.items[+i].no_photo; var select = document.getElementById("qi_item_id_" + i); if (select) { select.add(new Option(v.name,added.id,true,true)); select.value=added.id; } drawPhoto(+i); } return hit ? "\u201c" + v.name + "\u201d already exists, so it was selected." : "Item created.";
     }});
   });
   U.act("q-new-unit", function (i) {
@@ -4975,7 +4990,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         if (was && v.mode === "upload" && was.mode !== "upload") { var clash = jobClash(was, [], "upload"); if (clash) throw U.fail(clash); }
         if (was && v._rev && was.firm_id && v.firm_id !== was.firm_id) throw U.fail("The firm can’t be changed on a quotation that was already sent. Make a new quotation instead.");
         if (v.mode === "upload") v.items = [];
-        for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } if (!line.photo) line.photo = (U.item(line.item_id) || {}).photo || null; }
+        for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } line.photo = linePhoto(line); }
         var items = v.items.filter(function (it) { return it.item_id || it.description || it.qty || it.rate; }).map(function (it) { var o = Object.assign({}, it, calc(it)); delete o._sig; return o; });
         var nk = Math.max((was && was.line_seq) || 0, (was && was.items || []).length); items.forEach(function (it) { if (/^\d+$/.test(String(it.lk == null ? "" : it.lk))) nk = Math.max(nk, Number(it.lk) + 1); });
         items.forEach(function (it) { if (it.lk == null || it.lk === "") it.lk = String(nk++); });
@@ -5194,7 +5209,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     function t(page, font, size, x, y, s) { s = ascii(s); if (s) page.drawText(s, { x: x, y: y, size: size, font: font, color: black }); }
     function wrap(text, max) { var out = []; String(text == null ? "" : text).split(/\r?\n/).forEach(function (para) { var cur = ""; para.trim().split(/\s+/).forEach(function (w) { if (!w) return; var tr = cur ? cur + " " + w : w; if (tr.length > max && cur) { out.push(cur); cur = w; } else cur = tr; }); out.push(cur); }); return out.length ? out : [""]; }
-    var photos = items.map(function (it, i) { return {it:it, index:i+1, photo:it.photo || (U.item(it.item_id)||{}).photo}; }).filter(function (r) { return r.photo && r.photo.id; });
+    var photos = items.map(function (it, i) { return {it:it, index:i+1, photo:linePhoto(it)}; }).filter(function (r) { return r.photo && r.photo.id; });
     for (var ph = 0; ph < photos.length; ph++) {
       var record = photos[ph], image;
       try { image = await doc.embedPng(await U.imageForPdf(record.photo)); } catch (error) { throw U.fail("Could not load the photo for quotation item " + record.index + ". Retry the PDF download."); }
@@ -7750,7 +7765,7 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/export-controls.css?v=20261028-position">
 
-<link rel="stylesheet" href="assets/quotation-photo.css?v=20261028">
+<link rel="stylesheet" href="assets/quotation-photo.css?v=20261226a">
 
 <script>
 /* Tells the user when a newer version of the app has been published, so an old cached page is not used. */
