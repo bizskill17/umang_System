@@ -244,8 +244,14 @@ function viewAsNote(string $path, string $id): void { // which Admin saved this 
     global $viewAdmin, $viewAs;
     db()->prepare('INSERT INTO umang_view_as(at,admin_id,admin_name,person_id,path,id) VALUES(?,?,?,?,?,?)')->execute([gmdate('Y-m-d\TH:i:s\Z'), $viewAdmin['id'], mb_substr($viewAdmin['name'], 0, 190), $viewAs, substr($path, 0, 191), substr($id, 0, 96)]);
 }
-/* The token a device keeps for a list: who it was shaped for, and the change-log position it is up to date with. */
-function changeShape(): string { return canManageUsers() ? 'm' : 'v'; }
+/* The User Roles that make a person an Admin, by the rule of canManageUsers(). */
+function adminRoles(): array {
+    static $ids = null; if ($ids !== null) return $ids; $ids = [];
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='masters/user-roles/rows'")->fetchAll(PDO::FETCH_ASSOC) as $r) { $b = json_decode($r['body'], true) ?: []; if (($b['status'] ?? 'Active') !== 'Inactive' && strcasecmp(trim((string)($b['name'] ?? '')), 'Admin') === 0) $ids[] = (string)$r['id']; }
+    sort($ids); return $ids;
+}
+/* The token a device keeps for a list: who it was shaped for, and the change-log position it is up to date with. Only for the user list the Admin roles are part of it, because that list says who is an Admin (shapeDoc). */
+function changeShape(string $p = ''): string { return canManageUsers() ? 'm' : ($p === 'masters/users/rows' ? 'v' . substr(sha1(implode(',', adminRoles())), 0, 6) : 'v'); }
 function document(string $path, string $id, bool $lock = false): ?array {
     $raw = query('SELECT body FROM umang_documents WHERE collection_path=? AND id=?' . ($lock ? ' FOR UPDATE' : ''), [$path, $id])->fetchColumn();
     return $raw === false ? null : json_decode($raw, true, 64, JSON_THROW_ON_ERROR);
@@ -509,7 +515,8 @@ function validPath(string $p): bool {
 }
 function shapeDoc(string $p, array $body): array {
     global $user;
-    if ($p === 'masters/users/rows') { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); }
+    // A person who is not an Admin gets no role of other users, only the mark who is an Admin: the Checker box of a quotation offers only them (owner, 26/12/2026).
+    if ($p === 'masters/users/rows') { $body = safeUser($body); if (!canManageUsers()) { $admin = in_array((string)($body['role_id'] ?? ''), adminRoles(), true); $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); if ($admin) $body['is_admin'] = true; } }
     return $body;
 }
 define('UMANG_VENDOR_FINANCE', true);
@@ -648,7 +655,7 @@ if ($action === 'batch') {
     $paths = array_values(array_unique($origPaths));
     if (count($paths) > 80) reject('Too many collections.');
     // vers: the token the device holds for each list, in the same order as paths ("shape:position").
-    $known = explode(',', (string)($_GET['vers'] ?? '')); $shape = changeShape();
+    $known = explode(',', (string)($_GET['vers'] ?? ''));
     $cur = (int)query('SELECT COALESCE(MAX(seq),0) FROM umang_changes')->fetchColumn();
     $pruned = (int)(query("SELECT v FROM umang_versions WHERE path='#pruned'")->fetchColumn() ?: 0);
     // MySQL can finish an earlier save after a later one, so look back a little; repeats are harmless.
@@ -662,7 +669,7 @@ if ($action === 'batch') {
         foreach ($paths as $p) if (($lead = partLeadOf($p)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) { $partLists[$p] = []; $partVers[$p] = ''; }
         $paths = array_values(array_diff($paths, array_keys($partVers)));
     }
-    $since = []; foreach ($paths as $i => $p) { $t = $known[array_search($p, $origPaths, true)] ?? ''; if (preg_match('/^([mv]):(\d+)$/', $t, $m) && $m[1] === $shape && (int)$m[2] >= $pruned && (int)$m[2] <= $cur) $since[$p] = max(0, (int)$m[2] - $back); }
+    $since = []; foreach ($paths as $i => $p) { $t = $known[array_search($p, $origPaths, true)] ?? ''; if (preg_match('/^(m|v[0-9a-f]*):(\d+)$/', $t, $m) && $m[1] === changeShape($p) && (int)$m[2] >= $pruned && (int)$m[2] <= $cur) $since[$p] = max(0, (int)$m[2] - $back); }
     $full = array_values(array_diff($paths, array_keys($since))); $delta = []; $changed = [];
     if ($since) {
         $low = min($since); $dp = array_keys($since);
@@ -690,7 +697,7 @@ if ($action === 'batch') {
         foreach (array_chunk($ids, 400) as $chunk) foreach (query('SELECT id,body FROM umang_documents WHERE collection_path=? AND id IN (' . implode(',', array_fill(0, count($chunk), '?')) . ')', array_merge([$p], $chunk))->fetchAll(PDO::FETCH_ASSOC) as $row) $got[$row['id']] = ['id' => $row['id'], 'data' => shapeDoc($p, json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR))];
         $deltas[$p] = ['rows' => array_values($got), 'del' => array_values(array_diff($ids, array_keys($got)))];
     }
-    $vers = []; foreach ($paths as $p) $vers[$p] = $shape . ':' . $cur;
+    $vers = []; foreach ($paths as $p) $vers[$p] = changeShape($p) . ':' . $cur;
     // Keep the change log small: old entries are dropped now and then; devices that fell further behind reload in full.
     if ($cur > 300000 && random_int(1, 200) === 1) { $cut = $cur - 200000; query('DELETE FROM umang_changes WHERE seq<=?', [$cut]); db()->prepare(lite() ? "INSERT INTO umang_versions(path,v) VALUES('#pruned',?) ON CONFLICT(path) DO UPDATE SET v=excluded.v" : "INSERT INTO umang_versions(path,v) VALUES('#pruned',?) ON DUPLICATE KEY UPDATE v=VALUES(v)")->execute([$cut]); }
     reply(['lists' => (object)($lists + $partLists), 'delta' => (object)$deltas, 'vers' => (object)($vers + $partVers), 'part' => partUser()]);
@@ -704,14 +711,14 @@ if ($action === 'list') {
     if (partUser() && in_array($path, PART_PATHS, true)) reply(['docs' => partRows(partScope()[$path])]);
     if (partUser() && ($lead = partLeadOf($path)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) reply(['docs' => []]);
     $rows = query('SELECT id,body FROM umang_documents WHERE collection_path=? ORDER BY id', [$path])->fetchAll(PDO::FETCH_ASSOC);
-    $out = []; foreach ($rows as $row) { $body = json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR); if ($path === 'masters/users/rows') { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); } $out[] = ['id' => $row['id'], 'data' => $body]; }
+    $out = []; foreach ($rows as $row) { $body = json_decode($row['body'], true, 64, JSON_THROW_ON_ERROR); $out[] = ['id' => $row['id'], 'data' => shapeDoc($path, $body)]; }
     reply(['docs' => $out]);
 }
 if ($action === 'get') {
     if (partUser() && in_array($path, PART_PATHS, true)) { $body = partFind($path, $id); reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]); }
     if (partUser() && ($lead = partLeadOf($path)) !== null && (partFind('leads', $lead)['_p'] ?? (partFind('leads', $lead) ? 0 : 9)) > 1) reply(['id' => $id, 'exists' => false, 'data' => null]);
     if (partUser() && $path === 'counters') { $body = partCounter($id, document($path, $id)); reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]); }
-    $body = document($path, $id); if ($path === 'masters/users/rows' && $body) { $body = safeUser($body); if (!canManageUsers()) $body = array_intersect_key($body, array_flip(['name','status','designation_id','signature'])); }
+    $body = document($path, $id); if ($body) $body = shapeDoc($path, $body);
     reply(['id' => $id, 'exists' => $body !== null, 'data' => $body]);
 }
 if (in_array($path, ['message_log','message_queue','message_runs'], true)) reject('Messages are written by the server only.', 403);

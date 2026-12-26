@@ -4583,6 +4583,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     U.watch(U.m("designation")); var all = U.mact("users"), is = U.isDesigner;
     return all.some(is) ? all.filter(function (u) { return u.id === cur || is(u); }) : all;
   };
+  /* An Admin by the User Role. Only an Admin gets the roles of other users; everybody else gets the mark is_admin (shapeDoc in api/index.php). */
+  U.isAdminUser = function (u) { if (!u) return false; if (u.is_admin) return true; var r = u.role_id && U.get(U.m("user-roles"), u.role_id); return !!r && r.status !== "Inactive" && String(r.name || "").trim().toLowerCase() === "admin"; };
+  // For the Checker of a quotation (owner, 26/12/2026). If nobody has the role Admin all users are offered, so that a quotation can still be saved.
+  U.admins = function () { var all = U.mact("users"), l = all.filter(U.isAdminUser); return l.length ? l : all; };
   function D_JQ(r) { return r.d.job_qty ? U.num(r.d.job_qty) : ""; }
   U.unitOpts = function (cur) { var l = U.mact("uom").map(function (x) { return { id: x.name, name: x.name }; }); return cur && !l.some(function (x) { return x.id === cur; }) ? [{ id: cur, name: cur }].concat(l) : l; };
   function dItem(d) { return U.DL && U.DL.on(d) ? U.DL.item(d) : U.nm("items", d.item_id); }
@@ -4786,7 +4790,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
 /* ---------- Quotations ---------- */
 (function () {
   var U = window.U, esc = U.esc, P = U.P;
-  var QB = ["quotations", "quote_followups", "app_settings", U.m("firm"), U.m("items"), U.m("uom"), U.m("gst"), U.m("send-mode")];
+  var QB = ["quotations", "quote_followups", "app_settings", U.m("firm"), U.m("items"), U.m("uom"), U.m("gst"), U.m("send-mode"), U.m("user-roles")];
   function qBase() { return U.base(QB); }
   var AREA = { foot: 1, inch: 1 / 144, cm: 1 / 900, metre: 10.7639 };
   /* Running Inch (owner, 26/12/2026): Before GST = Height × Quantity × Rate, or Width × Quantity × Rate when the width is filled; with both, the higher one counts. The quantity is in pieces (letters).
@@ -5030,7 +5034,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       { k: "firm_id", label: "Firm", type: "select", req: 1, live: 1, opts: function () { return U.mact("firm"); }, first: "Choose a firm", hint: "The firm’s short name starts the quotation number." },
       { k: "sales_person", label: "Sales Person", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
       { k: "made_by", label: "Prepared By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
-      { k: "checker", label: "Checker", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose who will check it", show: function (v) { return !projQ(v); }, hint: "Only this person or an Admin can mark it as checked." },
+      { k: "checker", label: "Checker", type: "select", req: 1, opts: U.admins, first: "Choose who will check it", show: function (v) { return !projQ(v); }, hint: "Only this person or an Admin can mark it as checked." },
       { k: "expiry", label: "Expiry Date", type: "date", req: 1 },
       { k: "remarks", label: "Remarks", type: "textarea", wide: 1, hint: "For your team only. Not printed on the quotation." }
     ]).concat(up ? [

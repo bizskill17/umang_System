@@ -68,7 +68,10 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  await page.evaluate(async([j2,id])=>{await U.db.collection('jobs').doc('j1').update({status:'Canceled'});await U.db.collection('jobs').doc('j2').set(Object.assign(j2,{quotation_id:id}));},[job(2,id+':0'),id]);
  {const j=await page.evaluate(async()=>(await U.db.collection('jobs').doc('j2').get()).data());assert(/^J:[a-f0-9]{16}$/.test(j.items[0].src),j.items[0].src);assert.equal('quotation_id' in j,false);}
 
- // Against a lead: a change goes back to checking, as before.
- await revise(E,'ql','Client wants 12');await set(E,'qi_qty_0','12');assert.equal(await save(E),'');q=await quote(E,'ql');assert.deepEqual([q.status,q.revision,q.total,q.versions.length,q.approved_once],['Pending Checking',1,1416,1,true]);
+ // Against a lead: a change goes back to checking, as before. Checker offers only Admins (owner, 26/12/2026), in a login that gets no roles of other users too. The checker of before is not one, so an Admin has to be chosen.
+ const checkers=g=>g.evaluate(()=>[...document.querySelector('#u-pform').elements.checker.options].filter(o=>o.value).map(o=>o.textContent.trim()));
+ await revise(E,'ql','Client wants 12');await set(E,'qi_qty_0','12');assert.deepEqual(await checkers(E),['Admin One']);assert.equal(await E.evaluate(()=>U.get(U.m('users'),'ad').role_id),undefined);await save(E);assert.equal((await quote(E,'ql')).status,'Approved','not saved without a checker');await shot(E,'checker');
+ await go(page,'quotations.add');await page.waitForTimeout(400);assert.deepEqual(await checkers(page),['Admin One']);assert((await page.evaluate(()=>[...document.querySelector('#u-pform').elements.made_by.options].filter(o=>o.value).length))>1,'Prepared By still offers everybody');
+ await set(E,'checker','ad');assert.equal(await save(E),'');q=await quote(E,'ql');assert.equal(q.checker,'ad');assert.deepEqual([q.status,q.revision,q.total,q.versions.length,q.approved_once],['Pending Checking',1,1416,1,true]);
  assert.deepEqual(errors,[]);console.log('Changing an approved quotation passed: project R1 to R3 (own login, View as, owner), refusals, older jobs protected, lead goes back to checking.');
 }finally{if(browser)await browser.close();php.kill();fs.rmSync(temp,{recursive:true,force:true});}})().catch(e=>{console.error(e);process.exit(1);});

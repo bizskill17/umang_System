@@ -191,6 +191,21 @@ def main():
                 # Rights table: View only, Add, Edit; masters exactly; Data Own only for chosen sections.
                 def mk(uid,name,**k):
                     put('masters/users/rows',uid,dict(user,name=name,email=uid+'@example.invalid',**k));cl=Client(c.base);cl.login(name,password);return cl
+                # Staff get the mark is_admin on the users with an active role Admin, and no role, mail or rights of anybody (Checker box of a quotation, owner 26/12/2026).
+                put('masters/user-roles/rows','radm',{'name':' admin ','status':'Active'});put('masters/user-roles/rows','rman',{'name':'Admin Assistant','status':'Active'})
+                put('masters/users/rows','uadm',dict(user,name='Boss One',role_id='radm',email='boss@example.invalid'));put('masters/users/rows','uman',dict(user,name='Helper Two',role_id='rman',email='helper@example.invalid'))
+                staff=mk('stf','Checker Staff',allowed_views=['quotations.add'],perm_add=['quotations.add']);US='masters/users/rows';MA='masters/firm/rows'
+                def poll(cl,vers=''):
+                    r=cl.call('batch&paths=%s,%s&vers=%s'%(US,MA,vers));return r,','.join([r['vers'][US],r['vers'][MA]])
+                r,tok=poll(staff);by={x['id']:x['data'] for x in r['lists'][US]};assert by['uadm'].get('is_admin') is True and 'is_admin' not in by['uman'] and 'is_admin' not in by['stf'],by
+                assert set(by['uadm'])<={'name','status','designation_id','signature','is_admin'} and 'boss@example.invalid' not in json.dumps(r),by['uadm']
+                r,tok2=poll(staff,tok);assert not r['lists'] and not r['delta'] and tok2.split(':')[0]==tok.split(':')[0],'nothing is sent twice'
+                # a device that kept its lists from before gets the user list new, the other lists not
+                old='v:'+tok.split(':')[-1];r,_=poll(staff,old+','+old);assert list(r['lists'])==[US],list(r['lists'])
+                assert {x['id']:x['data'] for x in staff.call('list&path='+US)['docs']}['uadm'].get('is_admin') is True and staff.call('get&path=%s&id=uadm'%US)['data'].get('is_admin') is True
+                # the role is taken away from the name: the list comes again without the mark
+                update('masters/user-roles/rows','radm',{'status':'Inactive'});r,tok3=poll(staff,tok);assert US in r['lists'] and not any(x['data'].get('is_admin') for x in r['lists'][US]) and MA not in r['lists'];update('masters/user-roles/rows','radm',{'status':'Active'})
+                a_=c.call('batch&paths=%s&vers='%US);assert a_['vers'][US].startswith('m:') and not any('is_admin' in x['data'] for x in a_['lists'][US]),'an Admin has the roles themselves'
                 vo=mk('pv','View Only',allowed_views=['leads.in-progress','master:m-customers'],perm_add=[],perm_edit=[])
                 vo.call('set',{'path':'leads','id':'lv1','data':{'customer_id':'c1','firm_id':'f1'}},expected=403);vo.call('update',{'path':'masters/customers/rows','id':'c1','data':{'address':'x'}},expected=403)
                 ad=mk('pa','Adder',allowed_views=['leads.add','master:m-customers'],perm_add=['leads.add','master:m-customers'],perm_edit=[])
