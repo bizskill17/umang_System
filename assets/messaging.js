@@ -136,7 +136,7 @@ function when(x){if(!x)return'';var d=new Date(x);return isNaN(d)?'':d.toLocaleS
 U.page('masters.message-log',function(){
  if(!LOG){loadLog();return U.loading;}
  if(LOG.error)return'<p class="mv-note warn">'+E(LOG.error)+'</p>';
- var st=U.st(),rows=LOG.filter(function(r){return(!st.status||r.status===st.status)&&(!st.ev||r.event===st.ev)&&U.match({q:st.q},[r.title,r.to_name,r.to,r.text].join(' '),'');});
+ var st=U.st(),rows=LOG.filter(function(r){return(!st.status||r.status===st.status)&&(!st.ev||r.event===st.ev)&&U.match({q:st.q},[r.title,r.to_name,r.to,r.text].join(' '),'',r);});
  var n=function(s){return LOG.filter(function(r){return r.status===s;}).length;};
  return'<div class="msx"><div class="msx-save" style="justify-content:space-between"><span class="sm" style="color:#fff">Latest 300 messages. Failed messages are tried 3 times before they show as failed.</span>'+U.btn('msx-reload','','Refresh')+'</div>'+
   U.kpis('masters',[['Sent',n('sent'),'message-log'],['Waiting to send',n('queued'),'message-log'],['Failed',n('failed'),'message-log']])+
