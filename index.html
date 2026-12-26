@@ -509,6 +509,9 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .mi-gst { width: 80px; }
 .mv-form .dl-table input.pf-pick { width: 20px; height: 20px; min-height: 0; }
 .mv-table td .late, #rc-tot .late { color: #b91c1c; }
+.lfj-s { display: none; } .lfj { display: flex; align-items: flex-end; gap: 10px; } .lfj .lfj-x { display: none; } .lfj.open .lfj-x { display: block; }
+.lfj-b { flex: none; margin-left: auto; width: 34px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; border: 1px solid #86efac; border-radius: 9px; background: #ecfdf5; color: #15803d; cursor: pointer; }
+.lfj-b:hover { background: #d1fae5; } .lfj-b:focus-visible { outline: 2px solid #15803d; outline-offset: 2px; } .lfj-b svg { transition: transform .15s; } .lfj.open .lfj-b svg { transform: rotate(180deg); }
 .q-chk-h { margin: 14px 0 8px; font-size: 16px; color: #fff; }
 .q-versions { margin-top: 16px; }
 .q-versions details { border: 1px solid var(--border); border-radius: 10px; padding: 8px 12px; margin-top: 8px; }
@@ -6100,9 +6103,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return '<div class="dj-bar" id="dj-bar">' + (!l.length ? "<span>Tick approved designs of one project and one designer to make one job for them.</span>" :
       "<span><b>" + (l[0].row ? many(l.length, "design") : many(l.length, "line")) + " ticked</b> · Project " + esc(p.no) + ", " + esc(cust(p)) + (l[0].row ? "" : " · <b>" + U.num(sumLines(l)) + " design" + (sumLines(l) === 1 ? "" : "s") + "</b>") + '</span><span class="dj-go">' + lineActs(p, "") + "</span>") + "</div>";
   }
-  // Add Job while something is left on the quotation; Add to Job when the project already has a job, for a design approved after its job was made.
+  // Add Job while something is left on the quotation; Add to Job when the project already has a job, for a design approved after its job was made. Add to Job stands only in the list of the designers, not under Projects (owner, 26/12/2026).
   function jobsFor(p) { return U.by("jobs", "project_id", p.id).filter(function (j) { return j.project_id === p.id && j.status !== "Canceled" && !j.rework && !byDesign(j); }).sort(byNew); }
-  function lineActs(p, id) { var rows = id ? isD(id) : isD(Object.keys(PICK.ids)[0]); return (rows || pendJob(p) ? U.btn("dj-add", id, "Add Job", true) : "") + (jobsFor(p).length ? U.btn("dj-link", id, "Add to Job", !rows && !pendJob(p)) : ""); }
+  function lineActs(p, id) { var rows = id ? isD(id) : isD(Object.keys(PICK.ids)[0]); return (rows || pendJob(p) ? U.btn("dj-add", id, "Add Job", true) : "") + (P.slug === "design" && jobsFor(p).length ? U.btn("dj-link", id, "Add to Job", !rows && !pendJob(p)) : ""); }
   document.addEventListener("change", function (e) {
     var t = e.target; if (!t.classList) return;
     if (t.classList.contains("dj-f")) { U.render(); var f = document.querySelector('.dj-f[data-id="' + t.dataset.id + '"]'); if (f) f.focus(); return; } // in the job form
@@ -6141,6 +6144,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
 
   function rowCols(of) { var g = function (f) { return function (r) { var x = of(r); return x && x.row ? f(x.row) : ""; }; }; return [["Design Description", g(function (l) { return '<span class="cell-wrap">' + esc(l.description) + "</span>"; })], ["Location", g(function (l) { return esc(l.location); })], ["Size", g(function (l) { return U.dsize(l); })], ["Quantity", g(function (l) { return "<b>" + U.num(l.qty) + "</b>"; }), "numcell"]]; }
+  /* Left for Job shows three items; a down arrow opens the rest of that row in place (owner, 26/12/2026). Excel and PDF always hold every item, with a comma between them. */
+  var LFJ = {}; // rows that are open now
+  function leftCell(r) {
+    if (!r.left.length) return '<span class="dim">' + (r.ln && !pendJob(r.p) ? "Nothing left" : "No item list") + "</span>";
+    var id = r.ln ? r.ln.id : r.p.id + "|" + (r.q ? r.q.id : ""), on = !!LFJ[id], many2 = r.left.length > 3, l = r.left.map(function (x, i) { return '<div class="nowrap' + (i > 2 ? " lfj-x" : "") + '">' + esc(U.nm("items", x.item_id) || x.description || "Item") + ": <b>" + U.num(x.max) + "</b>" + (x.done ? " of " + U.num(x.qq) : "") + (i < r.left.length - 1 ? '<span class="lfj-s">, </span>' : "") + "</div>"; }).join("");
+    return !many2 ? l : '<div class="lfj' + (on ? " open" : "") + '"><div>' + l + '</div><button type="button" class="lfj-b" data-lfj="' + esc(id) + '" aria-expanded="' + on + '" aria-label="Show all ' + r.left.length + ' items" title="Show all items"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button></div>';
+  }
+  document.addEventListener("click", function (e) {
+    var b = e.target.closest && e.target.closest(".lfj-b"); if (!b) return; var id = b.dataset.lfj, on = b.parentElement.classList.toggle("open");
+    if (on) LFJ[id] = 1; else delete LFJ[id]; b.setAttribute("aria-expanded", on);
+  });
   // One table for Pending Job Creation (page and tile). Without approved lines it is the same as before.
   function pendTable(rows, none) {
     var any = rows.some(function (r) { return r.ln; }), tick = any && !U.ro(), num2 = function (f) { return function (r) { return r.ln ? f(r.ln) : ""; }; };
@@ -6153,7 +6167,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Designs Approved", num2(function (x) { return "<b>" + U.num(x.n) + "</b>"; }), "numcell"], ["Approved On", num2(function (x) { return '<span class="nowrap">' + U.dmyt(x.u.createdAt) + "</span>"; })], ["Designer", num2(function (x) { return esc(madeBy(x.k)); })]]).filter(function (c) { return !rw || c[0] !== "Designs Approved" || rows.some(function (r) { return r.ln && !r.ln.row; }); }) : [], [
       ["Qtn No", function (r) { return qOf(r).map(function (q) { return q ? '<b class="nowrap">' + esc(q.no || "") + "</b>" : '<span class="dim">No quotation</span>'; }).join("<br>"); }]], any ? [] : [
       ["Customer Name", function (r) { return esc(cust(r.p)); }, "strong"]], [
-      ["Left for Job", function (r) { return r.left.length ? r.left.map(function (x) { return '<div class="nowrap">' + esc(U.nm("items", x.item_id) || x.description || "Item") + ": <b>" + U.num(x.max) + "</b>" + (x.done ? " of " + U.num(x.qq) : "") + "</div>"; }).join("") : '<span class="dim">' + (r.ln && !pendJob(r.p) ? "Nothing left" : "No item list") + "</span>"; }],
+      ["Left for Job", leftCell],
       ["Start Date", function (r) { return U.dtc(r.p); }],
       ["Qtn Amount", function (r) { return qOf(r).map(function (q) { return q && q.total ? '<span class="nowrap">' + U.num(q.total) + "</span>" : ""; }).filter(Boolean).join("<br>"); }, "numcell"],
       ["Qtn PDF", function (r) { return qOf(r).map(function (q) { return q && q.no && U.downloads ? '<button type="button" class="mv-btn ghost sm" data-qpdf="' + esc(q.id) + '">PDF</button>' : ""; }).join(" "); }],
