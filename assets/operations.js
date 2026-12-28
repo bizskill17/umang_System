@@ -18,12 +18,13 @@
   ['add', 'upd', 'del', 'savePdf'].forEach(function (key) { var original = U[key]; U[key] = function () { var args = arguments; return working(function () { return original.apply(U, args); }, key === 'savePdf' ? 'Opening PDF…' : 'Saving…'); }; });
 
   // All application uploads use this path, including master logos and screenshots. A box takes the kinds of its own accept list; without one: PDF and photos.
-  U.optimiseFile = async function (file, accept) {
+  U.optimiseFile = async function (file, accept, mb) {
     if (!file || !file.size) throw U.fail('Choose a non-empty file.');
-    if (file.size > 20 * 1024 * 1024) throw U.fail('Files can be up to 20 MB.');
+    if (file.size > (mb || 20) * 1024 * 1024) throw U.fail('Files can be up to ' + (mb || 20) + ' MB.');
     var kinds = String(accept || '.pdf,.jpg,.jpeg,.png,.webp').toLowerCase().split(/\s*,\s*/), ext = (/\.[a-z0-9]+$/i.exec(file.name) || [''])[0].toLowerCase();
     if (kinds.indexOf(ext) < 0) throw U.fail('Unsupported file type. Use ' + kinds.join(', ').replace(/\./g, '').toUpperCase() + '.');
     if (/\.pdf$/i.test(file.name)) {
+      if (file.size > 20 * 1024 * 1024) return file;
       try { var original = new Uint8Array(await file.arrayBuffer());
         if (/\/ByteRange/.test(new TextDecoder('latin1').decode(original))) return file;
         var lib=await U.loadPdfLib(), pdfDocument=await lib.PDFDocument.load(original), compact=await pdfDocument.save({useObjectStreams:true});
@@ -50,7 +51,10 @@
     try{await new Promise(function(resolve,reject){image.onload=resolve;image.onerror=reject;image.src=url;});var canvas=document.createElement('canvas');canvas.width=image.width;canvas.height=image.height;canvas.getContext('2d').drawImage(image,0,0);var png=await new Promise(function(resolve){canvas.toBlob(resolve,'image/png');});return await png.arrayBuffer();}finally{URL.revokeObjectURL(url);}
   };
   var upload = U.upload;
-  U.upload = function (file, accept) { return working(async function () { return upload(await U.optimiseFile(file, accept)); }, 'Optimising and uploading…'); };
+  U.upload = function (file, accept, big) { // big: { mb, name } of a box that takes big files; closing the form stops the upload
+    var inForm = U.modalOpen();
+    return working(async function () { var f = await U.optimiseFile(file, accept, big && big.mb); return upload(f, big && { big: big.name, step: function (x) { if (inForm && !U.modalOpen()) throw U.fail('The upload was stopped.'); var el = document.getElementById('ops-busy'); if (el && f.size > 4 * 1024 * 1024) el.lastElementChild.textContent = 'Uploading ' + file.name + ' · ' + Math.floor(x * 100) + '%'; } }); }, 'Optimising and uploading…');
+  };
 
   // Respect inherited sources on every redraw and in U.read, not just visually.
   var fields = U.fields;

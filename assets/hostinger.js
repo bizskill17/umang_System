@@ -8,15 +8,17 @@
   /* "View as" (assets/view-as.js): kept for this tab only and named with every request; the server decides if it is allowed. */
   function viewing(id) { try { if (id === undefined) return sessionStorage.getItem('umang-view-as') || ''; if (id) sessionStorage.setItem('umang-view-as', id); else sessionStorage.removeItem('umang-view-as'); } catch (e) {} return id || ''; }
   server.viewAs = function (id) { viewing(id); location.hash = ''; location.reload(); };
-  async function request(action, payload, read) {
+  async function request(action, payload, read, wait) {
     var url = new URL(base); url.searchParams.set('action', action);
     var opts = { credentials: 'same-origin', cache: 'no-store', headers: {} }; if (viewing()) opts.headers['X-View-As'] = viewing();
     if (read) Object.keys(payload || {}).forEach(function (k) { url.searchParams.set(k, payload[k]); });
     else { opts.method = 'POST'; opts.headers['X-CSRF-Token'] = csrf; if (payload instanceof FormData) opts.body = payload; else { opts.headers['Content-Type'] = 'application/json'; opts.body = JSON.stringify(payload || {}); } }
     var response, data;
     var t0 = performance.now(), text = '';
+    if (wait) { var stop = new AbortController(), timer = setTimeout(function () { stop.abort(); }, wait); opts.signal = stop.signal; }
     try { response = await fetch(url, opts); text = await response.text(); data = JSON.parse(text); }
     catch (e) { throw { code: 'unavailable', msg: 'Cannot reach the database service. Check your connection and PHP hosting setup.' }; }
+    finally { clearTimeout(timer); }
     if (!response.ok || data.error) {
       var error = data.error || { code: 'unavailable', msg: 'Database request failed.' };
       if (error.code === 'view_ended') { viewing(''); location.reload(); }
@@ -170,7 +172,28 @@
   /* The firewall of the hosting refuses an upload whose file name holds ' " ; or = (also written as %27 …) and answers with a page of its own.
      The file is sent without these marks; the record in the app keeps its full name. */
   function plainName(name) { return String(name || 'file').replace(/['"]|%2[27]/g, '').replace(/[;=]|%3[bd]/gi, '-'); }
-  var assets = { upload: async function (file) { var data = new FormData(); data.append('file', file, plainName(file.name)); data.append('view', viewKey()); return request('upload', data); } };
+  /* A file above 4 MB in a box that takes big files (opts.big, the documents of a recce) goes in parts. A part that does not arrive is sent again by itself;
+     after a longer break Save goes on where it stopped. opts.step(share sent) shows the progress and stops the upload by an error. */
+  var PART = 4 * 1024 * 1024, sent = new WeakMap(), nap = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  async function inParts(file, opts) {
+    var st = sent.get(file); if (!st) { st = { up: Array.from(crypto.getRandomValues(new Uint8Array(16)), function (b) { return ('0' + b.toString(16)).slice(-2); }).join(''), at: 0 }; sent.set(file, st); }
+    for (;;) {
+      if (opts.step) opts.step(st.at / file.size);
+      for (var turn = 0; ; turn++) {
+        var data = new FormData(), r; data.append('file', file.slice(st.at, st.at + PART), 'part'); data.append('view', viewKey()); data.append('for', opts.big); data.append('up', st.up); data.append('at', st.at); data.append('size', file.size); data.append('name', plainName(file.name));
+        try { r = await request('uploadpart', data, false, 180000); break; }
+        catch (e) {
+          if (e.code === 'upload_restart' && st.at) { sent.delete(file); throw e; }
+          if (e.code !== 'unavailable') throw e;
+          if (turn >= 5) throw { code: 'upload_stopped', msg: 'The upload stopped at ' + Math.floor(st.at / file.size * 100) + '%. Check your internet and press Save again: it goes on from there.' };
+          await nap(1000 * Math.pow(2, turn)); if (opts.step) opts.step(st.at / file.size);
+        }
+      }
+      if (r.id) { sent.delete(file); if (opts.step) opts.step(1); return r; }
+      st.at = r.at;
+    }
+  }
+  var assets = { upload: async function (file, opts) { if (opts && opts.big && file.size > PART) return inParts(file, opts); var data = new FormData(); data.append('file', file, plainName(file.name)); data.append('view', viewKey()); return request('upload', data); } };
   var downloads = { save: async function (o) { var blob = o.data instanceof Blob ? o.data : new Blob([o.data]), url = URL.createObjectURL(blob), a = document.createElement('a'); a.href = url; a.download = o.filename || 'download'; document.body.appendChild(a); a.click(); a.remove(); setTimeout(function () { URL.revokeObjectURL(url); }, 10000); } };
   var user = { isOwner: async function () { await server.ready; return !!(server.user && server.user.owner); }, can: async function () { await server.ready; return !!server.user; }, me: async function () { await server.ready; return server.user; }, profiles: async function (ids) { var result = await request('list', { path: 'masters/users/rows' }, true), out = {}; result.docs.forEach(function (r) { if (ids.indexOf(r.id) !== -1) out[r.id] = { name: r.data.name }; }); return out; }, search: async function (q) { var result = await request('list', { path: 'masters/users/rows' }, true); return result.docs.filter(function (r) { return String(r.data.name).toLowerCase().indexOf(String(q).toLowerCase()) !== -1; }).map(function (r) { return { id: r.id, name: r.data.name }; }); } };
   window.claude = { use: async function (name) { await server.ready; return { db: db, assets: assets, downloads: downloads, user: user }[name] || null; } };

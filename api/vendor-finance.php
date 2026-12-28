@@ -60,7 +60,7 @@ function vfCancelled(array $l,float $q,string $reason,string $now,string $by): a
 function vfSplit(string $kind,string $id,array $r,float $q,array $rows,string $now,string $name): void {
     $n=$r;if($kind==='recce'){
       $d=(array)($r['done']??[]);$used=(float)($d['completed']??0)+(float)($d['denied']??0)+(float)($d['cancel']??0);if(abs($q-round($q))>1e-6)vfFail($name.': enter a whole number of sites.');if((float)$r['units']-$used<$q-1e-6)vfFail($name.': only '.max(0,(float)$r['units']-$used).' sites are not worked yet.');
-      $r['units']=(int)round((float)$r['units']-$q);$r['status']=$r['units']-$used>0?'In Progress':'Completed';$n['units']=(int)round($q);$n['done']=['completed'=>0,'denied'=>0,'cancel'=>0];unset($n['ppt']);
+      $r['units']=(int)round((float)$r['units']-$q);$r['status']=$r['units']-$used>0?'In Progress':'Completed';$n['units']=(int)round($q);$n['done']=['completed'=>0,'denied'=>0,'cancel'=>0];unset($n['ppt'],$n['ppt2']);
     }else{
       $go=[];$stay=[];foreach((array)($r['lines']??[]) as $l)if(in_array((string)$l['k'],$rows,true)){if(($l['st']??'')!=='')vfFail($name.': design '.$l['k'].' is already worked. Refresh the page.');$go[]=$l;}else $stay[]=$l;
       if(!$stay||count($go)!==count($rows))vfFail($name.' has changed since. Refresh the page.');$r['lines']=$stay;$n['lines']=$go;designNumbers($r);$n['status']='In Progress';designNumbers($n);

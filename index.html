@@ -2827,7 +2827,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var rec = U.by("recce", "lead_id", l.id).filter(function (x) { return x.lead_id === l.id; });
       h += ldTable("Related Recce", ["Assignee", "Units Assigned", "Units Completed", "Units Denied", "Cancel", "Pending", "Assignment Date", "Target Date", "Remarks", "PPT", "Action"], rec.map(function (x) {
         var d = x.done || {}, p = Math.max(0, num(x.units) - num(d.completed) - num(d.denied) - num(d.cancel));
-        return [esc(x.assigned_to ? nm("users", x.assigned_to) : U.nm("vendors", x.vendor_id)), num(x.units), num(d.completed), num(d.denied), num(d.cancel), "<b>" + p + "</b>", window.UmangDT(x.date, x.assignedAt, x.rec_at || x.createdAt), dmy(x.target), esc(x.remarks), U.fileLink(x.ppt, "PPT"),
+        return [esc(x.assigned_to ? nm("users", x.assigned_to) : U.nm("vendors", x.vendor_id)), num(x.units), num(d.completed), num(d.denied), num(d.cancel), "<b>" + p + "</b>", window.UmangDT(x.date, x.assignedAt, x.rec_at || x.createdAt), dmy(x.target), esc(x.remarks), U.twoLinks(x.ppt, x.ppt2, "PPT"),
           U.recceInProgress(x) ? window.UmangWorkActs("recce", x.id) : ""]; }), ldPlus(l, "recce", "Recce"));
       var des = U.by("designs", "lead_id", l.id).filter(function (x) { return x.lead_id === l.id; });
       if (des.length) U.watch(U.m("items"));
@@ -3720,14 +3720,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.fail = function (msg) { return { msg: msg }; };
 
   /* uploads */
-  U.upload = async function (file) {
+  U.upload = async function (file, more) {
     if (!U.assets) throw { code: "no_assets" };
     var type = file.type;
     if (!type) { var ext = (file.name.split(".").pop() || "").toLowerCase(); type = { ppt: "application/vnd.ms-powerpoint", pptx: "application/vnd.openxmlformats-officedocument.presentationml.presentation", pdf: "application/pdf", jpg: "image/jpeg", jpeg: "image/jpeg", png: "image/png", webp: "image/webp" }[ext] || ""; }
-    var r = await U.assets.upload(file, type ? { type: type } : undefined);
+    var r = await U.assets.upload(file, Object.assign(type ? { type: type } : {}, more));
     return { id: r.id, name: file.name, type: r.contentType };
   };
   U.fileLinks = function (arr, label) { if (!arr) return ""; if (!Array.isArray(arr)) arr = [arr]; arr = arr.filter(function (x) { return x && x.id; }); var s = arr.map(function (x, i) { return U.fileLink(x, arr.length > 1 ? (label || "File") + " " + (i + 1) : (label || x.name)); }).join(" "); return arr.length > 1 ? '<span class="fgroup">' + s + "</span>" : s; };
+  U.twoLinks = function (a, b, label) { return b && b.id ? '<span class="fgroup">' + U.fileLink(a, label + " 1") + " " + U.fileLink(b, label + " 2") + "</span>" : U.fileLink(a, label); };
   // The file that Open shows for a design: its attachment, never the sheet its rows were filled from.
   U.designFile = function (d) { return d.attach || (d.doc && !(d.lines && /\.(xlsx|csv|xls)$/i.test(d.doc.name || "")) ? d.doc : null); };
   U.fileLink = function (f, label) {
@@ -3943,9 +3944,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   U.saveFiles = async function (fs, v) {
     fs.forEach(function (f) { if (f.k !== "sheet_documents") return; (v["__fs_" + f.k] || []).forEach(function (file) { if (file.size > 20 * 1024 * 1024) throw {code:"too_large"}; if (!/\.(pptx?|pdf|jpe?g|png|webp)$/i.test(file.name)) throw {code:"unsupported_type"}; }); });
+    fs.forEach(function (f) { var x = f.big && v["__f_" + f.k]; if (x && x.size > f.big.mb * 1024 * 1024) throw U.fail(x.name + " is too large. Files can be up to " + f.big.mb + " MB."); }); // before the first one is sent
     for (var i = 0; i < fs.length; i++) {
       var f = fs[i];
-      if (f.type === "file" && v["__f_" + f.k]) { v[f.k] = await U.upload(v["__f_" + f.k], f.accept); delete v["__f_" + f.k]; }
+      if (f.type === "file" && v["__f_" + f.k]) { v[f.k] = await U.upload(v["__f_" + f.k], f.accept, f.big); delete v["__f_" + f.k]; }
       if (f.type === "files" && v["__fs_" + f.k]) { var up = (v[f.k] || []).slice(); for (var j = 0; j < v["__fs_" + f.k].length; j++) up.push(await U.upload(v["__fs_" + f.k][j], f.accept)); v[f.k] = up; delete v["__fs_" + f.k]; }
     }
     return v;
@@ -4000,12 +4002,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       U.closeModal(); if (msg) U.flash(msg);
     } catch (e) { if (!M) return; M.saving = false; M.err = U.err(e); drawModal(true); }
   }
-  document.addEventListener("click", function (e) { if (M && e.target.closest('[data-um="close"]')) U.closeModal(); });
+  document.addEventListener("click", function (e) { if (M && e.target.closest('[data-um="close"]') && !(M.saving && e.target.closest(".fu-backdrop"))) U.closeModal(); }); // a click beside the form does not stop an upload
   document.addEventListener("submit", function (e) { if (M && e.target.id === "u-mform") { e.preventDefault(); if (!M.saving) submitModal(); } });
   document.addEventListener("change", function (e) { if (M && e.target.closest("#u-mform") && (e.target.hasAttribute("data-live") || e.target.type === "file")) drawModal(); });
   document.addEventListener("keydown", function (e) {
     if (!M) return;
-    if (e.key === "Escape" && !document.querySelector(".ss-pop")) U.closeModal();
+    if (e.key === "Escape" && !M.saving && !document.querySelector(".ss-pop")) U.closeModal();
     if (e.key === "Tab") { var card = document.querySelector("#u-modal .fu-card"); if (!card) return; var f = card.querySelectorAll("button:not([disabled]), input, select, textarea, a[href]"); f = Array.prototype.filter.call(f, function (x) { return x.offsetParent !== null || x.classList.contains("ss-native") === false; }); if (!f.length) return; var a = f[0], z = f[f.length - 1]; if (e.shiftKey && document.activeElement === a) { e.preventDefault(); z.focus(); } else if (!e.shiftKey && document.activeElement === z) { e.preventDefault(); a.focus(); } }
   });
 
@@ -4424,12 +4426,16 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   U.title("recce.add", function () { var st = P.forms["recce.add"]; return st && st.v._id ? "Edit Recce" : "Add Recce"; });
   U.act("recce-edit", function (id) { var r = U.get("recce", id); if (!r) return; var v = Object.assign({}, r, { src: U.srcOf(r), _id: id }); P.forms["recce.add"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "recce.add"; });
+  // The two documents of a recce, up to 200 MB each (owner, 28/12/2026). Only the first one can be needed.
+  var R_KINDS = "PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 200 MB.";
+  function rDoc(k, n, more) { return Object.assign({ k: k, label: "PPT / Document " + n + (n > 1 ? " (optional)" : ""), type: "file", big: { mb: 200, name: "recce" }, accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: R_KINDS }, more); }
+  function rDocs(a, b) { return a ? { a: a, b: b || null } : { a: b || null, b: null }; } // only the second one chosen: it is the first
   // Update Recce. Sites completed: a PPT link or document is needed. Completed 0: no PPT, but remarks say why.
   function rUpdErr(v, most, over) {
     var c = +v.completed || 0, s = c + (+v.denied || 0) + (+v.cancel || 0);
     if (s <= 0 && String(v.completed == null ? "" : v.completed).trim() === "") return "Enter how many sites were completed. Enter 0 if none.";
     if (s > most) return over;
-    if (c > 0) return !String(v.ppt_link || "").trim() && !(v.ppt_doc && (v.ppt_doc.id || v.__f_ppt_doc)) && !v.__f_ppt_doc ? "Upload a link or document." : null;
+    if (c > 0) return !String(v.ppt_link || "").trim() && !(v.ppt_doc && v.ppt_doc.id) && !v.__f_ppt_doc && !(v.ppt_doc2 && v.ppt_doc2.id) && !v.__f_ppt_doc2 ? "Upload a link or document." : null;
     return String(v.remarks || "").trim() ? null : "Completed is 0. Enter remarks.";
   }
   U.act("recce-update", function (id) {
@@ -4440,14 +4446,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         { k: "completed", label: "Completed", type: "number", min: 0, step: 1 }, { k: "denied", label: "Denied", type: "number", min: 0, step: 1 }, { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
-        { k: "ppt_doc", label: "PPT / Document", type: "file", accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "Link or document: PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB. Not needed if Completed is 0." },
+        rDoc("ppt_doc", 1, { hint: "Link or document: " + R_KINDS + " Not needed if Completed is 0." }), rDoc("ppt_doc2", 2),
         { k: "remarks", label: "Remarks", type: "textarea", hint: "Required if Completed is 0." }],
       validate: function (v) { return rUpdErr(v, pend, "Completed + Denied + Cancel can’t be more than the " + pend + " pending."); },
       save: async function (v) {
         var c = +v.completed || 0, d = +v.denied || 0, x = +v.cancel || 0, done = r.done || {};
         var nd = { completed: (+done.completed || 0) + c, denied: (+done.denied || 0) + d, cancel: (+done.cancel || 0) + x };
         var left = pend - c - d - x;
-        await U.add("recce_updates", { recce_id: r.id, completed: c, denied: d, cancel: x, pending_after: left, by: v.by, remarks: v.remarks || "", ppt_link: v.ppt_link || "", ppt_doc: v.ppt_doc || null });
+        var dc = rDocs(v.ppt_doc, v.ppt_doc2);
+        await U.add("recce_updates", { recce_id: r.id, completed: c, denied: d, cancel: x, pending_after: left, by: v.by, remarks: v.remarks || "", ppt_link: v.ppt_link || "", ppt_doc: dc.a, ppt_doc2: dc.b });
         await U.upd("recce", r.id, { done: nd, status: left > 0 ? "In Progress" : "Completed" });
         return "Recce " + r.no + " updated. " + (left > 0 ? left + " pending." : "All sites done.");
       } });
@@ -4456,14 +4463,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var u = U.get("recce_updates", id); if (!u) return;
     var r = U.get("recce", u.recce_id); if (!r) return;
     U.modal({ mod: "recce", title: "Edit Recce Update", sub: esc(U.nm("customers", r.customer_id)),
-      v: { completed: u.completed || 0, denied: u.denied || 0, cancel: u.cancel || 0, by: u.by || "", ppt_link: u.ppt_link || "", ppt_doc: u.ppt_doc || null, remarks: u.remarks || "" },
+      v: { completed: u.completed || 0, denied: u.denied || 0, cancel: u.cancel || 0, by: u.by || "", ppt_link: u.ppt_link || "", ppt_doc: u.ppt_doc || null, ppt_doc2: u.ppt_doc2 || null, remarks: u.remarks || "" },
       fields: [
         { k: "completed", label: "Completed", type: "number", min: 0, step: 1 },
         { k: "denied", label: "Denied", type: "number", min: 0, step: 1 },
         { k: "cancel", label: "Cancel", type: "number", min: 0, step: 1 },
         { k: "by", label: "Update By", type: "select", req: 1, opts: function () { return U.mact("users"); }, first: "Choose a person" },
         { k: "ppt_link", label: "PPT Link", type: "text", ph: "Paste PPT link", live: 1 },
-        { k: "ppt_doc", label: "PPT / Document", type: "file", accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "Link or document: PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB. Not needed if Completed is 0." },
+        rDoc("ppt_doc", 1, { hint: "Link or document: " + R_KINDS + " Not needed if Completed is 0." }), rDoc("ppt_doc2", 2),
         { k: "remarks", label: "Remarks", type: "textarea", hint: "Required if Completed is 0." }
       ],
       validate: function (v) { return rUpdErr(v, rPending(r) + (+u.completed || 0) + (+u.denied || 0) + (+u.cancel || 0), "Completed + Denied + Cancel can’t be more than the pending sites."); },
@@ -4474,7 +4481,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         nd.denied = (+nd.denied || 0) - (+u.denied || 0) + d;
         nd.cancel = (+nd.cancel || 0) - (+u.cancel || 0) + x;
         var left = rPending(r) + oldTotal - c - d - x;
-        await U.upd("recce_updates", id, { completed: c, denied: d, cancel: x, pending_after: left, by: v.by, ppt_link: v.ppt_link || "", ppt_doc: v.ppt_doc || u.ppt_doc || null, remarks: v.remarks || "" });
+        var dc = rDocs(v.ppt_doc || u.ppt_doc, v.ppt_doc2 || u.ppt_doc2);
+        await U.upd("recce_updates", id, { completed: c, denied: d, cancel: x, pending_after: left, by: v.by, ppt_link: v.ppt_link || "", ppt_doc: dc.a, ppt_doc2: dc.b, remarks: v.remarks || "" });
         await U.upd("recce", r.id, { done: nd, status: left > 0 ? "In Progress" : "Completed" });
         return "Recce update edited.";
       }
@@ -4495,14 +4503,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("recce-ppt", function (id) {
     var r = U.get("recce", id); if (!r) return;
     U.modal({ mod: "recce", title: "Upload PPT", sub: esc(U.nm("customers", r.customer_id)) + " · PPT by " + esc(U.user(r.ppt_by)),
-      fields: [{ k: "ppt", label: "PPT / Document", type: "file", req: 1, accept: ".ppt,.pptx,.pps,.ppsx,.pdf,.xls,.xlsx,.csv,.doc,.docx,.txt,.jpg,.jpeg,.png,.webp,.heic,.heif,.mp4,.zip", hint: "PPT, PDF, Excel, Word, CSV, photo, MP4 video or ZIP, up to 20 MB." }],
-      save: async function (v) { var fresh = U.get("recce", id); if (fresh && fresh.ppt) throw U.fail("A PPT is already uploaded for this recce."); await U.upd("recce", id, { ppt: Object.assign({}, v.ppt, { at: U.now() }) }); return "PPT uploaded for " + r.no + "."; } });
+      fields: [rDoc("ppt", 1, { req: 1 }), rDoc("ppt2", 2)],
+      save: async function (v) { var fresh = U.get("recce", id); if (fresh && fresh.ppt) throw U.fail("A PPT is already uploaded for this recce."); await U.upd("recce", id, Object.assign({ ppt: Object.assign({}, v.ppt, { at: U.now() }) }, v.ppt2 && v.ppt2.id ? { ppt2: Object.assign({}, v.ppt2, { at: U.now() }) } : {})); return "PPT uploaded for " + r.no + "."; } });
   });
   function rUpdTable(id) {
     var ups = U.by("recce_updates", "recce_id", id).filter(function (u) { return u.recce_id === id; }).sort(function (a, b) { return String(a.createdAt).localeCompare(String(b.createdAt)); });
     var h = '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>Date</th><th>Completed</th><th>Denied</th><th>Cancel</th><th>Pending</th><th>By</th><th>Remarks</th><th>PPT</th></tr></thead><tbody>';
     if (!ups.length) h += '<tr><td colspan="8" class="mv-nomatch">No updates yet.</td></tr>';
-    ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmyt(u.createdAt) + "</td><td>" + u.completed + "</td><td>" + u.denied + "</td><td>" + u.cancel + "</td><td>" + u.pending_after + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td><td>" + U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : "") + "</td></tr>"; });
+    ups.forEach(function (u) { h += "<tr><td class='nowrap'>" + U.dmyt(u.createdAt) + "</td><td>" + u.completed + "</td><td>" + u.denied + "</td><td>" + u.cancel + "</td><td>" + u.pending_after + "</td><td>" + esc(U.user(u.by)) + "</td><td>" + esc(u.remarks) + "</td><td>" + U.twoLinks(u.ppt_doc, u.ppt_doc2, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : "") + "</td></tr>"; });
     return h + "</tbody></table></div>";
   }
   U.act("recce-history", function (id) {
@@ -4534,7 +4542,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     date: ["Assign Date", function (r) { return U.dta(r); }],
     target: ["Target", function (r) { var late = U.isOpen(r) && r.target < U.today(); return '<span class="nowrap' + (late ? " late" : "") + '">' + U.dmy(r.target) + "</span>"; }],
     doc: ["Doc", function (r) { return U.fileLink(r.doc, "Open"); }],
-    ppt: ["PPT", function (r) { return U.fileLink(r.ppt, "PPT"); }],
+    ppt: ["PPT", function (r) { return U.twoLinks(r.ppt, r.ppt2, "PPT"); }],
     scon: ["Site Contact", function (r) { return '<span class="nowrap">' + esc(r.site_contact) + "</span>"; }],
     sadd: ["Site Address", function (r) { return r.site_address ? '<span class="cell-wrap">' + esc(r.site_address) + "</span>" : ""; }],
     pptby: ["Recce Follower & PPT Maker", function (r) { return esc(U.user(r.ppt_by)); }],
@@ -4601,7 +4609,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Date", function (u) { return '<span class="nowrap">' + U.dmyt(u.createdAt) + "</span>"; }],
       ["Customer", function (u) { return esc(U.nm("customers", u.r.customer_id)); }, "strong"],
       ["Completed", function (u) { return u.completed; }, "numcell"], ["Denied", function (u) { return u.denied; }, "numcell"], ["Cancel", function (u) { return u.cancel; }, "numcell"], ["Pending after", function (u) { return u.pending_after; }, "numcell"],
-      ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }], ["PPT", function (u) { return U.fileLink(u.ppt_doc, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : ""); }], ["Action", function (u) { return '<span class="row-acts">' + U.btn("recce-worked-edit", u.id, "Edit") + U.btn("recce-worked-delete", u.id, "Delete") + "</span>"; }, "act"]
+      ["Update By", function (u) { return esc(U.user(u.by)); }], ["Remarks", function (u) { return esc(u.remarks); }], ["PPT", function (u) { return U.twoLinks(u.ppt_doc, u.ppt_doc2, "Document") + (u.ppt_link ? " " + U.fileLink({ url: u.ppt_link }, "Link") : ""); }], ["Action", function (u) { return '<span class="row-acts">' + U.btn("recce-worked-edit", u.id, "Edit") + U.btn("recce-worked-delete", u.id, "Delete") + "</span>"; }, "act"]
     ], list, null, "No updates yet.") + U.count(list.length, "update");
   });
   U.page("recce.dashboard", function () {
@@ -4625,7 +4633,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.designStatus = function (d) { return d.status === "Canceled" ? "Canceled" : dStatus(d); };
   U.recceLinks = function (r) {
     var list = U.rows("recce").filter(function (x) { return x.ppt && (r.project_id ? x.project_id === r.project_id : (r.lead_id && x.lead_id === r.lead_id && !x.project_id)); });
-    return list.map(function (x, i) { return U.fileLink(x.ppt, list.length === 1 ? "PPT" : "PPT " + (i + 1)); }).join(" ");
+    list = list.reduce(function (a, x) { return a.concat([x.ppt], x.ppt2 ? [x.ppt2] : []); }, []);
+    return list.map(function (f, i) { return U.fileLink(f, list.length === 1 ? "PPT" : "PPT " + (i + 1)); }).join(" ");
   };
   // The item a designer works on, chosen when the design is given (Add Design, and the follow-up form of a lead): the Item Name master without the charges.
   U.designItems = function (cur) { return U.goods(cur).map(function (x) { return { id: x.id, name: x.name }; }); };

@@ -120,7 +120,7 @@ if ($method === 'POST') {
     if (!hash_equals($_SESSION['csrf'], (string)($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ''))) reject('Session expired. Reload the page.', 403, 'csrf');
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '' && parse_url($origin, PHP_URL_HOST) !== preg_replace('/:\d+$/', '', $_SERVER['HTTP_HOST'] ?? '')) reject('Cross-origin requests are not allowed.', 403);
-    if ($action !== 'upload' && !($action === 'jobpdf' && $_FILES)) {
+    if ($action !== 'upload' && $action !== 'uploadpart' && !($action === 'jobpdf' && $_FILES)) {
         $raw = file_get_contents('php://input');
         if (strlen($raw) > ($action === 'migrate' ? 20 : 2) * 1024 * 1024) reject('The record is too large.', 413, 'too_large');
         try { $input = json_decode($raw, true, 64, JSON_THROW_ON_ERROR); } catch (JsonException $e) { reject('Invalid JSON.'); }
@@ -416,7 +416,7 @@ function permitsChange(string $path, ?array $old): bool {
 function recceMine(?array $r): bool { global $user; $me = (string)($user['id'] ?? ''); return $r && $me !== '' && ((string)($r['assigned_to'] ?? '') === $me || (string)($r['ppt_by'] ?? '') === $me); }
 function recceWork(string $path, string $id, string $action, array $data): bool {
     if ($path === 'recce_updates') return $action === 'set' && document($path, $id) === null && recceMine(document('recce', (string)($data['recce_id'] ?? '')));
-    return $path === 'recce' && $action === 'update' && !array_diff(array_keys($data), ['done','status','ppt','updatedAt']) && in_array($data['status'] ?? 'In Progress', ['In Progress','Completed'], true) && recceMine(document($path, $id));
+    return $path === 'recce' && $action === 'update' && !array_diff(array_keys($data), ['done','status','ppt','ppt2','updatedAt']) && in_array($data['status'] ?? 'In Progress', ['In Progress','Completed'], true) && recceMine(document($path, $id));
 }
 /* Purpose of a project (owner, 26/12/2026): Regular, Sample, Warranty, Charity or Demo. A project without one is Regular. The others are free of cost (FOC): never billed, no quotation needed, and approved by one of three people. */
 const FOC_PURPOSE = ['Sample', 'Warranty', 'Charity', 'Demo'];
@@ -492,12 +492,40 @@ function designJobsOnly(): bool {
     return true;
 }
 $privateStorage = dirname(__DIR__, 2) . '/config/umang-uploads';
+/* The document of a recce can be up to 200 MB (owner, 28/12/2026). A file that is too big for one upload comes in parts, one after the other; a part that is sent again
+   is written over itself, so nothing is lost or doubled. The parts wait in a file of their own until the last one is there. All other uploads stay at 20 MB. */
+const BIG_UPLOAD = 200 * 1024 * 1024;
+if ($action === 'uploadpart') {
+    $view = (string)($_POST['view'] ?? ''); mayUpload($view);
+    if (($_POST['for'] ?? '') !== 'recce' || !in_array(explode('.', $view)[0], ['recce','leads','projects'], true)) reject('Files can be up to 20 MB.', 413, 'too_large');
+    $up = (string)($_POST['up'] ?? ''); $at = filter_var($_POST['at'] ?? '', FILTER_VALIDATE_INT); $size = filter_var($_POST['size'] ?? '', FILTER_VALIDATE_INT); $name = (string)($_POST['name'] ?? '');
+    if (!preg_match('/^[a-f0-9]{32}$/', $up) || $at === false || $at < 0 || $size === false || $size < 1) reject('Invalid request.');
+    if ($size > BIG_UPLOAD) reject('Files can be up to 200 MB.', 413, 'too_large');
+    if (!preg_match('/\.(pdf|jpe?g|png|webp|pptx?|ppsx?|xlsx?|docx?|csv|txt|zip|mp4|hei[cf])$/i', $name)) reject('Use PDF, PPT, Excel, Word, CSV, text, a photo (JPG, PNG, WebP, HEIC), MP4 video or ZIP.', 400, 'unsupported_type');
+    $file = $_FILES['file'] ?? null; if (!$file || $file['error'] !== UPLOAD_ERR_OK) reject('Upload failed. Check the hosting upload limit.', 400, 'upload_failed');
+    $len = (int)filesize($file['tmp_name']); if ($len < 1 || $at + $len > $size) reject('Invalid request.');
+    $id = substr(hash('sha256', $user['id'] . '|' . $up), 0, 32); $dir = $privateStorage . '/parts'; $tmp = $dir . '/' . $id; session_write_close();
+    $done = query('SELECT mime,size FROM umang_files WHERE id=?', [$id])->fetch(PDO::FETCH_ASSOC); if ($done) reply(['id' => $id, 'contentType' => $done['mime']]); // the answer to the last part was lost and it came again
+    if (!is_dir($dir) && !mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('storage');
+    if ($at === 0) foreach (glob($dir . '/*') ?: [] as $old) if (@filemtime($old) < time() - 86400) @unlink($old); // uploads that were given up
+    $h = fopen($tmp, 'c+b'); if (!$h || !flock($h, LOCK_EX)) throw new RuntimeException('storage'); chmod($tmp, 0600); $in = fopen($file['tmp_name'], 'rb');
+    if ($at > (int)fstat($h)['size']) { fclose($h); if ((int)@filesize($tmp) === 0) @unlink($tmp); reject('The upload was interrupted. Press Save again.', 409, 'upload_restart'); }
+    fseek($h, $at); $wrote = @stream_copy_to_stream($in, $h); $ok = fflush($h) && $wrote === $len; fclose($in);
+    if (!$ok) { fclose($h); @unlink($tmp); reject('The file could not be stored. The hosting space may be full.', 507, 'storage_full'); }
+    $have = (int)fstat($h)['size']; fclose($h);
+    if ($at + $len < $size) reply(['at' => $at + $len]);
+    if ($have !== $size) { @unlink($tmp); reject('The upload was interrupted. Press Save again.', 409, 'upload_restart'); }
+    $mime = uploadType($name, (string)(new finfo(FILEINFO_MIME_TYPE))->file($tmp));
+    if ($mime === '') { @unlink($tmp); reject('Use PDF, PPT, Excel, Word, CSV, text, a photo (JPG, PNG, WebP, HEIC), MP4 video or ZIP.', 400, 'unsupported_type'); }
+    if (!rename($tmp, $privateStorage . '/' . $id)) throw new RuntimeException('upload');
+    try { query('INSERT INTO umang_files(id,name,mime,size,owner_id) VALUES(?,?,?,?,?)', [$id, mbSafeName($name), $mime, $size, $user['id']]); if ($viewAdmin) viewAsNote('umang_files', $id); }
+    catch (Throwable $e) { unlink($privateStorage . '/' . $id); throw $e; }
+    reply(['id' => $id, 'contentType' => $mime]);
+}
 if ($action === 'upload') {
     if (!$_POST && !$_FILES && (int)($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) reject('This file is too large. Files can be up to 20 MB.', 413, 'too_large'); // above the limit of the hosting PHP drops everything that was sent
     $view = (string)($_POST['view'] ?? '');
-    $allowed = $user['allowed_views'] ?? null;
-    $sec = explode('.', $view)[0]; $may = writeRights(); // a form can also be opened from another screen of the section, for example Edit in Designs In Progress
-    if (empty($user['owner']) && ($view === '' || ($allowed !== null && !in_array($view, $allowed, true) && !($may === null || array_filter($may, fn($k) => explode('.', (string)$k)[0] === $sec || str_starts_with((string)$k, 'leads.') && in_array($sec, ['recce','design','quotations'], true) || str_starts_with((string)$k, 'projects.') && in_array($sec, ['recce','design','quotations','requisition'], true)))))) reject('You do not have permission to upload here.', 403);
+    mayUpload($view);
     $file = $_FILES['file'] ?? null;
     if (!$file || $file['error'] !== UPLOAD_ERR_OK) reject('Upload failed. Check the hosting upload limit.', 400, 'upload_failed');
     $size = filesize($file['tmp_name']);
@@ -512,6 +540,12 @@ if ($action === 'upload') {
     try { query('INSERT INTO umang_files(id,name,mime,size,owner_id) VALUES(?,?,?,?,?)', [$id, mbSafeName((string)$file['name']), $mime, $size, $user['id']]); if ($viewAdmin) viewAsNote('umang_files', $id); }
     catch (Throwable $e) { unlink($privateStorage . '/' . $id); throw $e; }
     reply(['id' => $id, 'contentType' => $mime]);
+}
+function mayUpload(string $view): void {
+    global $user;
+    $allowed = $user['allowed_views'] ?? null;
+    $sec = explode('.', $view)[0]; $may = writeRights(); // a form can also be opened from another screen of the section, for example Edit in Designs In Progress
+    if (empty($user['owner']) && ($view === '' || ($allowed !== null && !in_array($view, $allowed, true) && !($may === null || array_filter($may, fn($k) => explode('.', (string)$k)[0] === $sec || str_starts_with((string)$k, 'leads.') && in_array($sec, ['recce','design','quotations'], true) || str_starts_with((string)$k, 'projects.') && in_array($sec, ['recce','design','quotations','requisition'], true)))))) reject('You do not have permission to upload here.', 403);
 }
 /* Office files, CSV, text, video and ZIP are accepted by their name only when their content is of that kind; web pages and programs never. */
 function uploadType(string $name, string $found): string {
@@ -539,7 +573,7 @@ if ($action === 'blob') {
     if (!$file || !is_file($privateStorage . '/' . $id)) reject('File not found.', 404);
     header('Content-Type: ' . $file['mime']); header('Content-Length: ' . $file['size']);
     header('Content-Disposition: ' . (preg_match('#^(application/pdf|image/(jpeg|png|webp)|video/mp4)$#', (string)$file['mime']) ? 'inline' : 'attachment') . '; filename="' . addcslashes($file['name'], '"\\') . '"');
-    header("Content-Security-Policy: sandbox"); header("X-Content-Type-Options: nosniff"); session_write_close(); readfile($privateStorage . '/' . $id); exit;
+    header("Content-Security-Policy: sandbox"); header("X-Content-Type-Options: nosniff"); session_write_close(); @set_time_limit(0); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','part-names','materials','stores','delivery-modes','transporters','vehicles'];
 $collections = ['leads','quotations','quote_followups','projects','recce','recce_updates','designs','design_updates','jobs','job_templates','job_assign','qc','dispatches','installations','wastage','invoices','payments','proformas','receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers','complaints','complaint_updates','counters','access_requests','work_orders','work_order_versions','material_requisitions','app_settings','vendor_payments','vendor_allocations','vendor_refunds','finance_events','vendor_openings','vendor_materials','project_rates'];
@@ -588,7 +622,7 @@ if ($user && !document('_migrations', 'recce-purge-v1')) {
     try {
         foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='deleted_records'")->fetchAll(PDO::FETCH_ASSOC) as $d) {
             $b = json_decode($d['body'], true); if (($b['path'] ?? '') !== 'recce') continue;
-            $more = []; foreach ((array)($b['children'] ?? []) as $k) $more[] = $k['body']['ppt_doc'] ?? null;
+            $more = []; foreach ((array)($b['children'] ?? []) as $k) array_push($more, $k['body']['ppt_doc'] ?? null, $k['body']['ppt_doc2'] ?? null);
             if (!document('recce', (string)$b['id'])) purgeRecce((string)$b['id'], (array)($b['body'] ?? []), $more);
             query("DELETE FROM umang_documents WHERE collection_path='deleted_records' AND id=?", [$d['id']]);
         }
@@ -1125,10 +1159,10 @@ $PURGE_FILES = [];
 function purgeRecce(string $id, array $r, array $more = []): void {
     global $PURGE_FILES; $files = [];
     $pick = function ($f) use (&$files) { if (is_array($f) && preg_match('/^[a-f0-9]{32}$/', (string)($f['id'] ?? ''))) $files[] = (string)$f['id']; };
-    $pick($r['ppt'] ?? null); $pick($r['ppt_doc'] ?? null); foreach ($more as $f) $pick($f);
+    foreach (['ppt','ppt2','ppt_doc'] as $k) $pick($r[$k] ?? null); foreach ($more as $f) $pick($f);
     foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='recce_updates' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $u) {
         $b = json_decode($u['body'], true); if (($b['recce_id'] ?? '') !== $id) continue;
-        $pick($b['ppt_doc'] ?? null); query("DELETE FROM umang_documents WHERE collection_path='recce_updates' AND id=?", [$u['id']]);
+        $pick($b['ppt_doc'] ?? null); $pick($b['ppt_doc2'] ?? null); query("DELETE FROM umang_documents WHERE collection_path='recce_updates' AND id=?", [$u['id']]);
     }
     foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='message_log' AND body LIKE ?", ['%' . $id . '%'])->fetchAll(PDO::FETCH_ASSOC) as $m) if ((json_decode($m['body'], true)['ref'] ?? '') === 'recce/' . $id) query("DELETE FROM umang_documents WHERE collection_path='message_log' AND id=?", [$m['id']]);
     $no = (string)($r['no'] ?? '');
