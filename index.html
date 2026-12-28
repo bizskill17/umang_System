@@ -6441,12 +6441,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function partBlank() { return { name: "", per: "1", pcs: "1", note: "", steps: {} }; }
   /* A Production row always has its parts: from the item's template when there is one, else one empty part. */
   function fillParts(it) { if (it.type !== "Production" || (it.parts && it.parts.length)) return; var t = tplOf(it.item_id); it.parts = t ? tplParts(t) : [partBlank()]; it._tpl = !!t; if (isD(it.src) && it.parts.length === 1) Object.assign(it.parts[0], { width: it.width, height: it.height, unit: it.uom || "Nos" }); }
-  // The rows of a job made from designs. What the design says can't be changed here; it is corrected in the design.
+  // The rows of a job made from designs. What the design says can't be changed here; it is corrected in the design. Only the quantity may be changed after the job is made, as long as no challan has anything of this job (owner, 28/12/2026).
   function dRows(v) {
+    var dc = v._id && ((U.get("jobs", v._id) || {}).items || []).some(function (x) { return dispatched(v._id, x.lid) > 0; }), box = v._id && !dc && !U.ro();
+    var qtyTd = function (it, i) { return box ? '<td class="qc-qty"><input type="number" name="ji_qty_' + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it.qty) + '" aria-label="Quantity of design ' + (i + 1) + '" data-oninput="ji-calc"></td>' : '<td class="numcell"><b>' + U.num(it.qty) + "</b>" + (dc ? '<br><span class="dim ji-lock">Challan is made, so it stays</span>' : "") + "</td>"; };
     var ro = function (x, c) { return '<td class="' + (c || "") + '">' + (x || '<span class="dim">\u2014</span>') + "</td>"; };
     return '<div class="qi-wrap" id="ji-wrap"><div class="qi-head"><span class="mf-legend">' + many(v.jitems.length, "design") + ' in this job</span></div><div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table jd-table"><thead><tr><th>No.</th><th>Item Name</th><th>Design Description</th><th>Location</th><th>Size</th><th>Quantity</th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>' +
       v.jitems.map(function (it, i) { fillParts(it); var a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lk = it._lock > 0;
-        return '<tr class="ji-tr" data-i="' + i + '">' + ro(i + 1, "dim") + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + ro(U.dsize(it), "nowrap") + ro("<b>" + U.num(it.qty) + "</b>", "numcell") + ro(a === "" ? "" : U.num(a), "numcell") +
+        return '<tr class="ji-tr" data-i="' + i + '">' + ro(i + 1, "dim") + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + ro(U.dsize(it), "nowrap") + qtyTd(it, i) + '<td class="numcell"><output id="ji_area_' + i + '">' + (a === "" ? "\u2014" : U.num(a)) + "</output></td>" +
           '<td class="qc-act"><button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Leave this design out" aria-label="Leave design ' + (i + 1) + ' out of this job"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + '</button></td></tr><tr class="ji-parts-tr"><td colspan="8">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, jid: v._id, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
   }
   // Another item in a row: what is typed stays, the parts come from the item's template when it has one. It is a new item for the bill, so it gets a new name; the saved item chosen again (_was) keeps its own, and so its rate.
@@ -6699,9 +6701,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       }
     });
   });
-  // Work Orders already given to a vendor keep what was printed on them: says which ones to revise after an item was changed.
+  // Work Orders already given to a vendor keep what was printed on them: says which ones to revise after an item was changed. A new quantity changes no Work Order: it has the quantity of its own task, and more pieces are a new task.
   function jobOrders(oj, items) {
-    var ch = {}, sig = function (x) { return JSON.stringify([x.item_id, x.qty, x.width || "", x.height || "", x.uom || "", x.description || "", (x.parts || []).map(function (p) { return [p.name, p.qty, p.pcs || 1, p.width || "", p.height || "", p.unit || ""]; })]); };
+    var ch = {}, sig = function (x) { return JSON.stringify([x.item_id, x.width || "", x.height || "", x.uom || "", x.description || "", (x.parts || []).map(function (p) { return [p.name, p.pcs || 1, p.width || "", p.height || "", p.unit || ""]; })]); };
     (oj.items || []).forEach(function (x) { var y = items.find(function (z) { return z.lid === x.lid; }); if (!y || sig(x) !== sig(y)) { ch[x.lid] = 1; partsOf(x).forEach(function (p) { ch[p.lid] = 1; }); } });
     var as = {}; U.by("job_assign", "job_id", oj.id).forEach(function (a) { if (a.job_id === oj.id && ch[a.lid]) as[a.id] = 1; });
     var nos = U.rows("work_orders").filter(function (w) { return w.status === "Issued" && (w.lines || []).some(function (l) { return l.kind === "job_assign" && as[l.source_id] && n(l.quantity) > 0; }); }).map(function (w) { return w.no; });

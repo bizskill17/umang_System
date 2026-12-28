@@ -207,6 +207,14 @@ def main():
                     update('masters/users/rows','z1',dict({'allowed_views':None,'perm_add':None,'perm_edit':None},**({} if tick is None else {'assign_outsource':tick})));Z=Client(c.base);Z.login('Zed',pw);r=give([T('jw','L1.1')],st,Z,vendor_id='v1');assert st==200 or says(r,'Required Outsource'),r
                 L=A.call('batch&paths=projects,quotations,jobs,designs,proformas&vers=,,,,')['lists'];raw=json.dumps(L);assert '"rate"' not in raw and '"base"' not in raw and '"no"' in json.dumps(L['quotations']) and '"items"' not in json.dumps(L['quotations']),json.dumps(L['quotations'])[:600]   # of a quotation only its number
                 print('Jobs passed: approved designs once and of the own project, typed items without a quotation, assigning, Work Order of one project, rates, billing from the delivery challan, returns, Cancel Order, rights.')
+                # ---- more of a design after its job is made (owner, 28/12/2026): possible until a challan has something of the job
+                put('projects','pq',{'no':'26-27/pq','customer_id':'c1','firm_id':'f1','status':'In Progress','sheet_status':'Submitted','owner':'x'});D('dq','pq',[row(qty=5),row(qty=1,description='Two')]);step('wq','dq','completed',['1','2']);step('aq','dq','approved',['1','2'])
+                put('jobs','jq',job([it(1,'D:dq:1',5,'Printing'),it(2,'D:dq:2',1,'Printing')],'pq'));Q7=lambda q,q2=1,**k:[it(1,'D:dq:1',q,'Printing',**k),it(2,'D:dq:2',q2,'Printing')]
+                for q in (0,-1):assert says(update('jobs','jq',{'items':Q7(q)},400),'above 0')
+                update('jobs','jq',{'items':Q7(7,width='99')});j=get('jobs','jq');assert (j['items'][0]['qty'],j['items'][0]['width'])==(7,'10') and get('designs','dq')['lines'][0]['qty']==5 and 'Quantity 5 to 7' in json.dumps(j['edits']),j
+                put('job_assign','gq',{'job_id':'jq','lid':'L1.1','stage':'Printing','qty':6,'completed':0,'closed':False,'vendor_id':'v1','date':'2026-12-28','target':'2026-12-30','log':[]});assert says(update('jobs','jq',{'items':Q7(5)},400),'already assigned')
+                put('dispatches','xq',{'no':'77','project_id':'pq','customer_id':'c1','date':'2026-12-28','items':[{'job_id':'jq','lid':'L1','qty':1}]})
+                assert says(update('jobs','jq',{'items':Q7(8)},400),'challan is made') and says(update('jobs','jq',{'items':Q7(7,2)},400),'challan is made');update('jobs','jq',{'items':Q7(7),'remarks':'same quantity'})
             finally:
                 proc.terminate();proc.wait(timeout=10)
                 if os.environ.get('SHOWLOG'):print((root/'server.log').read_text()[-3000:])

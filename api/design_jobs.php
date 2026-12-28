@@ -89,7 +89,11 @@ function djCheckJob(string $id, array &$b, ?array $old): bool {
     foreach ($items as &$it) {
         $src = (string)$it['src']; $l = $rows[$src] ?? null; $w = $was[$src] ?? null; if (($it['type'] ?? '') !== 'Production') businessError('A designed item is always Production.');
         foreach (['item_id', 'description', 'location', 'uom'] as $f) $it[$f] = trim((string)(($l ?? $w)[$f] ?? '')); foreach (['width', 'height'] as $f) $it[$f] = (string)(($l ?? $w)[$f] ?? '');
-        $it['qty'] = (float)($l ?? $w)['qty'];
+        // The quantity comes from the design when the job is made. After that it may be changed as long as no challan has anything of this job (owner, 28/12/2026).
+        $q = $it['qty'] ?? null; $it['qty'] = (float)($l ?? $w)['qty']; if ($l || $q === null || abs((float)$q - $it['qty']) < 1e-6) continue; $nm = (mName('items', $it['item_id']) ?: 'A design') . ': ';
+        if (!is_numeric($q) || !is_finite((float)$q) || (float)$q <= 0) businessError($nm . 'enter a quantity above 0.');
+        foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === $id) businessError($nm . 'a delivery challan is made for this job' . (($d['no'] ?? '') !== '' ? ' (' . $d['no'] . ')' : '') . ', so its quantity can\'t be changed. Make a new job for more.');
+        $it['qty'] = round((float)$q, 3);
     }
     unset($it); $b['items'] = $items; if (!$old && $rows) $b['designer'] = reset($rows)['_designer'];
     return true;
