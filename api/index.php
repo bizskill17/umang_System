@@ -617,10 +617,10 @@ if ($user && !document('_migrations', 'installation-section-v1')) {
         txCommit(); $user = insMoved($user, true);
     } catch (Throwable $e) { txRollback(); error_log('Umang installation section: ' . get_class($e)); }
 }
-require __DIR__ . '/ims.php';
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
 require __DIR__ . '/part.php'; // User Role Employee: only their own part
+require __DIR__ . '/ims.php';
 require __DIR__ . '/design_jobs.php'; // jobs from approved designs, their rates, assigning many tasks
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';

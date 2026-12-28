@@ -984,6 +984,10 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .pt-table td.pt-name .ss-btn, .pt-table td.pt-name select { white-space: normal; text-align: left; line-height: 1.3; min-height: 42px; height: auto; }
 .pt-table input[name^="ji_pd_"] { min-width: 110px; width: 100%; }
 .pt-table .qc-out { white-space: nowrap; }
+.ps-pick { display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: 13px; } .ps-facts { margin-top: 14px; }
+.ps-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 8px; margin: 14px 0; }
+.ps-tabs button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 6px 11px; border-radius: 11px; border: 2px solid #cfe3d6; background: #fff; color: #10292c; font-size: 13px; font-weight: 600; }
+.ps-tabs button b { font-size: 16px; } .ps-tabs button[aria-pressed="true"] { background: #166d37; border-color: #fff; color: #fff; } .ps-tabs button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
 .pt-table td.pt-per input:disabled { background: #eef2f6; color: var(--muted); }
 .pt-table tr.pt-main td { border-bottom: 0; padding-bottom: 4px; }
 .pt-table tr.pt-steps-tr td { padding-top: 2px; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
@@ -1413,6 +1417,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     ]},
     projects: { name: "Projects", add: ["add", "Add Project", "Create a project directly, or from an approved quotation, with its owner, controller and project sheet."], start: "in-progress", items: [
       ["dashboard", "Project Dashboard", "Projects by status and owner at a glance."],
+      ["summary", "Project Summary", "One project with its job items, parts, Work Orders, material and quotation items."],
       ["pending-create", "Pending Create Project", "Approved quotations that don't have a project yet."],
       ["pending-quotation", "Projects Pending Quotation", "Projects without an approved quotation. Jobs do not wait for it, the bill does."],
       ["pending-jobs", "Pending Job Creation", "Designs approved by the client that have no job yet."],
@@ -7233,7 +7238,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function loadThumbs() { document.querySelectorAll("img[data-thumb]:not([src])").forEach(function (im) { var id = im.getAttribute("data-thumb"); if (THUMBS[id]) { im.src = THUMBS[id]; return; } im.setAttribute("src", "data:image/gif;base64,R0lGODlhAQABAAAAACw="); fetch(window.UmangBlobURL(id)).then(function (r) { if (!r.ok) throw 0; return r.blob(); }).then(function (b) { THUMBS[id] = URL.createObjectURL(b); document.querySelectorAll('img[data-thumb="' + id + '"]').forEach(function (x) { x.src = THUMBS[id]; }); }).catch(function () { im.alt = "Photo"; im.classList.add("w-thumb-x"); }); }); }
   new MutationObserver(loadThumbs).observe(document.body, { childList: true, subtree: true });
   U.dispatched = dispatched; U.liveJobs = liveJobs;
-  U.PJ = { instOf: instOf, isD: isD, isJ: isJ, isQ: isQ, own: function (s) { return isD(s) || isJ(s); }, sized: sized, jno: jno, may: may, many: many, proj: proj, cust: cust, toAssign: toAssign, avail: avail, whoMsg: whoMsg, sortJobs: sortJobs, SP: SP, lineJob: function (id) { return lineJobs().get(id); }, openLines: openLines, waitLines: waitLines, pendRows: pendRows, workOf: workOf, needQuote: needQuote, noQuote: noQuote, canQuote: canQuote, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, giveFields: giveFields, giveMsg: giveMsg, inHouse: inHouse, needOf: needOf, askOutsource: askOutsource, osRight: osRight, osOwn: osOwn, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
+  U.PJ = { jiStatus: jiStatus, partView: partView, asgOf: asgOf, instOf: instOf, isD: isD, isJ: isJ, isQ: isQ, own: function (s) { return isD(s) || isJ(s); }, sized: sized, jno: jno, may: may, many: many, proj: proj, cust: cust, toAssign: toAssign, avail: avail, whoMsg: whoMsg, sortJobs: sortJobs, SP: SP, lineJob: function (id) { return lineJobs().get(id); }, openLines: openLines, waitLines: waitLines, pendRows: pendRows, workOf: workOf, needQuote: needQuote, noQuote: noQuote, canQuote: canQuote, pendJob: pendJob, working: working, onlyCharges: onlyCharges, qcPendingItem: qcPendingItem, sheetPending: sheetPending, approvedFree: approvedFree, jobItemsFlat: jobItemsFlat, avail: avail, qcDue: qcDue, onHold: onHold, passed: passed, finalOut: finalOut, dispatched: dispatched, deliverable: deliverable, out: out, used: used, get STAGES() { return stages(); }, toAssign: toAssign, partsOf: partsOf, slug: SP.slug, whoName: whoName, itemName: itemName, sizeOf: sizeOf, whoFields: whoFields, giveFields: giveFields, giveMsg: giveMsg, inHouse: inHouse, needOf: needOf, askOutsource: askOutsource, osRight: osRight, osOwn: osOwn, whoOf: whoOf, hasWho: hasWho, base: base, jobDone: jobDone };
 })();
 </script>
 <script>
@@ -7964,6 +7969,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/returns.js?v=20261226s"></script>
 <script src="assets/design-lines.js?v=20261226s"></script>
 <script src="assets/quote-sheet.js?v=20261225a"></script>
+<script src="assets/project-summary.js?v=20261228a"></script>
 <script src="assets/view-as.js?v=20261223a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">

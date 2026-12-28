@@ -62,7 +62,7 @@ let browser;try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?actio
  assert.deepEqual(await page.evaluate(()=>['Printing','Laser','Fabrication','Cutting','LED Wiring'].map(s=>U.PJ.whoFields(s)[0].label)),['Machine','Machine','In House','Machine','Machine']);
  // Every view opens, and every list has a search, an Excel and a PDF button.
  const routes=await page.evaluate(()=>{const o=[];for(const s in UmangMenus)UmangMenus[s].items.forEach(i=>{if(!/^(label|group):/.test(i[0]))o.push(s+'.'+i[0]);});return[...new Set(o)];}),bad=[];
- const FORMS=/(dashboard-settings|add-job|add-delivery|create-project|wastage-form|add-receipt|issue-material|create-work-order|job-dashboard|message-settings|data-migration|speed-check|material-settings|pending-assignee|pending-tasks)$/;
+ const FORMS=/(dashboard-settings|add-job|add-delivery|create-project|wastage-form|add-receipt|issue-material|create-work-order|job-dashboard|projects.summary|message-settings|data-migration|speed-check|material-settings|pending-assignee|pending-tasks)$/;
  for(const r of routes){await page.evaluate(r=>{location.hash='';location.hash=r;},r);await page.waitForFunction(()=>{const e=['leads-live','mod-live'].map(i=>document.getElementById(i)).find(e=>!e.hidden);return !e||!/Loading/i.test(e.innerText.slice(0,200));},null,{timeout:6000}).catch(()=>{});await wait(130);
   const g=await page.evaluate(()=>{const v=e=>e.offsetParent!==null,c=document.querySelector('.content'),q=s=>[...c.querySelectorAll(s)].filter(v).length;return{wrong:c.innerText.includes('Something went wrong'),s:q('input[type=search]'),x:q('[data-ops="excel"]'),p:q('[data-ops="list-pdf"]')};});
   if(g.wrong||(!FORMS.test(r)&&(!g.s||g.x!==1||g.p!==1)))bad.push(r+JSON.stringify(g));}

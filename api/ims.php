@@ -4,8 +4,8 @@
 if (!defined('UMANG_VENDOR_FINANCE')) exit;
 if ($action !== 'ims') return;
 if (!$user) reject('Sign in first.', 401, 'unauthenticated');
-$allowed = in_array((string)($input['cmd'] ?? ''), ['masters', 'status'], true) ? ($user['allowed_views'] ?? null) : writeRights();
-if (empty($user['owner']) && is_array($allowed) && !array_filter($allowed, fn($v) => is_string($v) && str_starts_with($v, 'requisition.'))) reject('You do not have access to Material Requisition.', 403);
+$allowed = in_array((string)($input['cmd'] ?? ''), ['masters', 'status', 'project'], true) ? ($user['allowed_views'] ?? null) : writeRights();
+if (empty($user['owner']) && is_array($allowed) && !array_filter($allowed, fn($v) => is_string($v) && (($input['cmd'] ?? '') === 'project' ? $v === 'projects.summary' : str_starts_with($v, 'requisition.')))) reject('You do not have access to Material Requisition.', 403);
 $imsBase = rtrim((string)($config['ims_url'] ?? 'https://ims.umangcommunications.com'), '/');
 
 $IMS_SOFT = false;
@@ -35,10 +35,10 @@ function imsList(string $path, string $key): array { $d = imsCall('GET', $path);
 function pickFields(array $rows, array $keys): array { return array_map(fn($r) => array_intersect_key($r, array_flip($keys)), $rows); }
 
 $cmd = (string)($input['cmd'] ?? '');
-if ($cmd === 'masters') {
-    // Cached briefly so the form opens fast; only the fields the form needs are kept (no contact or bank details).
+/* Cached briefly so the form opens fast; only the fields the form needs are kept (no contact or bank details). */
+function imsMasters(bool $fresh): array {
     $cacheFile = dirname(__DIR__, 2) . '/config/umang-ims-masters.json';
-    if (empty($input['fresh']) && is_file($cacheFile) && filemtime($cacheFile) > time() - 600) { $c = json_decode((string)file_get_contents($cacheFile), true); if (is_array($c)) reply($c); }
+    if (!$fresh && is_file($cacheFile) && filemtime($cacheFile) > time() - 600) { $c = json_decode((string)file_get_contents($cacheFile), true); if (is_array($c)) return $c; }
     $out = [
         'firms' => pickFields(imsList('/api/masters/firms', 'firms'), ['id', 'name']),
         'stores' => pickFields(imsList('/api/masters/stores', 'stores'), ['id', 'name', 'firmId', 'location']),
@@ -53,6 +53,30 @@ if ($cmd === 'masters') {
         'at' => gmdate('c'),
     ];
     @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    return $out;
+}
+/* Project Summary (owner, 28/12/2026): what the store issued for a project and what came back. The Inventory system sends all its transactions at once, so they are kept for 3 minutes. */
+function imsMoves(): array {
+    $f = dirname(__DIR__, 2) . '/config/umang-ims-moves.json';
+    if (is_file($f) && filemtime($f) > time() - 180) { $c = json_decode((string)file_get_contents($f), true); if (is_array($c)) return $c; }
+    $o = []; $s = fn($v) => trim((string)($v ?? ''));
+    foreach (['issues' => 'issueType', 'returns' => 'returnType'] as $k => $type) { $o[$k] = []; foreach (imsList('/api/stock-transactions/' . $k, $k) as $t) if (($t[$type] ?? '') === 'Project')
+        $o[$k][] = ['no' => $s($t['transactionNo'] ?? ''), 'date' => substr($s($t['date'] ?? ''), 0, 10), 'pid' => $s($t['projectId'] ?? ''), 'rid' => $s($t['materialRequestId'] ?? ''), 'req' => $s($t['materialRequestNo'] ?? ''), 'store' => $s($t['store'] ?? ''), 'to' => $s($t[$k === 'issues' ? 'issuedTo' : 'returnBy'] ?? ''), 'by' => $s($t['person'] ?? ''),
+            'items' => array_map(fn($i) => [$s($i['itemId'] ?? ''), (float)($i['quantity'] ?? 0), $s($i['specification'] ?? ''), $s($i['item'] ?? '')], (array)($t['items'] ?? []))]; }
+    @file_put_contents($f, json_encode($o, JSON_UNESCAPED_UNICODE), LOCK_EX); return $o;
+}
+if ($cmd === 'masters') reply(imsMasters(!empty($input['fresh'])));
+if ($cmd === 'project') {
+    $id = (string)($input['id'] ?? ''); $p = preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id) ? (partUser() ? partFind('projects', $id) : document('projects', $id)) : null; $no = trim((string)($p['no'] ?? ''));
+    if (!$p || $no === '') reject('Project not found.', 404);
+    /* The project there must carry the number exactly as here ("26-27/39", more words may follow). The older projects of the Inventory system have numbers of the old app ("26/27 - 39 - (Signage Work ...)"), which are OTHER projects: never compare the bare numbers. */
+    $M = imsMasters(false); $pids = []; foreach ((array)$M['projects'] as $x) if (preg_match('~^\s*' . preg_quote($no, '~') . '(?!\d)~u', (string)($x['name'] ?? ''))) $pids[(string)$x['id']] = 1;
+    $reqs = []; foreach (query("SELECT body FROM umang_documents WHERE collection_path='material_requisitions' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $b) { $r = json_decode((string)$b, true) ?: []; if (($r['project_id'] ?? '') === $id && !empty($r['ims_id'])) $reqs[(string)$r['ims_id']] = 1; }
+    $names = array_column((array)$M['itemNames'], null, 'id'); $items = array_column((array)$M['items'], null, 'id'); $out = ['known' => (bool)$pids, 'issues' => [], 'returns' => []];
+    if ($pids || $reqs) foreach (imsMoves() as $k => $l) foreach ($l as $t) { if (!isset($pids[$t['pid']]) && !($k === 'issues' && $t['rid'] !== '' && isset($reqs[$t['rid']]))) continue;
+        foreach ($t['items'] as [$iid, $q, $spec, $label]) { $n = $names[$items[$iid]['itemNameId'] ?? ''] ?? null;
+            $out[$k][] = ['no' => $t['no'], 'date' => $t['date'], 'req' => $t['req'], 'store' => $t['store'], 'to' => $t['to'], 'by' => $t['by'], 'itemId' => $iid, 'item' => (string)($n['name'] ?? $label), 'desc' => implode(' · ', array_filter(array_map('trim', preg_split('/\r?\n/', $spec)), fn($z) => $z !== '')), 'unit' => (string)($n['unitName'] ?? ''), 'qty' => $q]; } }
+    foreach (['issues', 'returns'] as $k) usort($out[$k], fn($a, $b) => [$a['date'], $a['no']] <=> [$b['date'], $b['no']]);
     reply($out);
 }
 function mrSave(string $id, array $doc): void { $doc['updatedAt'] = gmdate('Y-m-d\TH:i:s\Z'); query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($doc, JSON_UNESCAPED_UNICODE), 'material_requisitions', $id]); }
