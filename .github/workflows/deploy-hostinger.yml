@@ -100,6 +100,7 @@ jobs:
           php -l api/part_names.php
           php -l api/quote_numbers.php
           php -l api/job_delete.php
+          php -l api/wo_delete.php
           php -l api/design_jobs.php
           php -l config/database.example.php
           node tests/check-js.cjs
@@ -116,6 +117,7 @@ jobs:
           python3 tests/fab_change_backend_test.py
           python3 tests/bulk_change_backend_test.py
           python3 tests/work_order_backend_test.py
+          python3 tests/wo_delete_backend_test.py
           python3 tests/messaging_backend_test.py
           php -l api/migrate.php
           php -l api/migrate_lib.php

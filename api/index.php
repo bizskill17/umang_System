@@ -636,6 +636,17 @@ if ($user && !document('_migrations', 'job-delete-10-v1')) {
         txCommit();
     } catch (Throwable $e) { txRollback(); error_log('Umang job delete: ' . get_class($e) . ' ' . $e->getMessage()); }
 }
+// Once only: one Work Order that was made by mistake is deleted completely, on the owner's word (28/12/2026: "1 number wo delete completely"). See wo_delete.php.
+if ($user && !document('_migrations', 'wo-delete-1-v1')) {
+    require_once __DIR__ . '/wo_delete.php'; txBegin();
+    try {
+        if (!document('_migrations', 'wo-delete-1-v1')) {
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','wo-delete-1-v1','{}')"); $done = woDeleteOnce('WO-26/27-00001', dirname(__DIR__, 2) . '/config');
+            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', 'wo-delete-1-v1']);
+        }
+        txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang Work Order delete: ' . get_class($e) . ' ' . $e->getMessage()); }
+}
 // Once only: a wrong first name of a user is put right (owner, 26/12/2026). Everything that names the user goes by the id, so nothing else changes.
 if ($user && !document('_migrations', 'user-name-v1')) {
     txBegin();
