@@ -84,13 +84,47 @@ def main():
                 # A canceled design takes no step. A design of the lead can go in a job of its project.
                 put('designs','d3',dict(base,no='DSN-26-27/3',lines=[row()]));update('designs','d3',{'status':'Canceled'});assert nums('d3')[5]=='Canceled';r=step('completed',['1'],400,did='d3');assert says(r,'canceled'),r
                 put('designs','d4',{'no':'DSN-26-27/4','lead_id':'l1','source_locked':True,'designer':'u8','lines':[row()]});step('completed',['1'],did='d4');x=step('approved',['1'],did='d4');job('j4',[x]);assert get('jobs','j4')['designer']=='u8'
+                # Edit after the client's approval, while the design is in no job (owner, 28/12/2026). ed: 1 changed in the form, 0 not touched there.
+                put('designs','da',dict(base,no='DSN-26-27/7',lines=[row(location=''),row(item_id='i2',description='B'),row(description='C'),row(description='D'),row(description='E')]));step('completed',['1','2','3','4'],did='da');ap=step('approved',['1','3'],did='da',remarks='by mail');step('canceled',['4'],did='da',remarks='no')
+                A=lambda:get('designs','da');keep=lambda *ch,**k:[dict(l,ed=0) if l['k'] not in k else dict(l,ed=1,**k[l['k']]) for l in A()['lines']];sv=lambda rows,status=200,who=c:update('designs','da',dict(lines=rows,line_base=9,edits=[{'by':'x'}]),status,who)
+                sv(keep(**{'1':dict(item_id='i2',width=20,qty=6,location='2nd Floor',st='',ok='zz')}));d=A();l=d['lines'][0];assert (l['item_id'],l['item'],l['width'],l['height'],l['qty'],l['location'],l['st'],l['ok'],l['note'])==('i2','Flex Banner',20,3,6,'2nd Floor','approved',ap,'by mail') and 'ed' not in l,l
+                assert nums('da')==(5,3,1,2,12,'In Progress') and len(d['edits'])==1 and d['edits'][0]['st']=='approved' and d['edits'][0]['lines']==['1'] and d['edits'][0]['what']==[['1','Item Front Sign Board → Flex Banner','Width 10 → 20 Foot','Quantity 2 → 6','Location: 2nd Floor']] and d['edits'][0]['by']=='server-owner',d['edits']
+                # One that waits for the approval too; the size can go, or come. A canceled one stays, a wrong value is refused, and a finished row is not removed.
+                sv(keep(**{'2':dict(width='',height='',uom='')}));l=A()['lines'][1];assert (l['width'],l['height'],l['uom'],l['st'])==('','','','completed') and A()['edits'][1]['st']=='completed' and A()['edits'][1]['what']==[['2','Width 10 → empty','Height 3 → empty','Unit Foot → empty']],A()['edits']
+                r=sv(keep(**{'4':dict(qty=9)}),400);assert says(r,'canceled now'),r;r=sv(keep(**{'1':dict(qty=0)}),400);assert says(r,'Row 1: enter the quantity'),r;r=sv(keep(**{'1':dict(width='')}),400);assert says(r,'enter the width'),r;r=sv([l for l in keep() if l['k']!='1'],400);assert says(r,'be removed'),r
+                # Saved without a change: no entry. A page of before the change (no ed) can't change it. A form opened earlier does not undo what somebody else changed.
+                n=len(A()['edits']);old=keep();sv(old);sv(keep(**{'1':{}}));assert len(A()['edits'])==n;r=sv([{k:v for k,v in dict(l,qty=99).items() if k!='ed'} if l['k']=='3' else l for l in old],400);assert says(r,'approved by the client now'),r
+                sv(keep(**{'3':dict(qty=7)}));sv(old);assert A()['lines'][2]['qty']==7;sv(keep(**{'5':dict(qty=3)}));assert A()['lines'][4]['qty']==3 and len(A()['edits'])==n+1,'a pending row is changed without an entry, as before'
+                # In a job it is locked, whether the job names the design or the approval; after the job is canceled it opens again. The job takes the values as they are now.
+                part=lambda lid,q,*s:[{'lid':lid,'name':'','per':1,'qty':q,'steps':list(s)}]
+                it=lambda k,q:{'lid':'L1','type':'Production','src':'D:da:'+k,'qty':q,'uom':'Foot','item_id':'i1','parts':part('L1.1',q,'Printing'),'steps':['Printing']}
+                put('jobs','ja',{'project_id':'p1','date':'2026-12-28','status':'Pending','items':[it('1',6)]});j=get('jobs','ja');assert (j['items'][0]['qty'],j['items'][0]['item_id'],float(j['items'][0]['width']))==(6,'i2',20),j['items']
+                r=sv(keep(**{'1':dict(qty=8)}),400);assert says(r,'Design 1 is in Job '+j['no']+' already') and says(r,'Edit Job'),r;sv(keep(**{'3':dict(qty=8)}));assert [l['qty'] for l in A()['lines']][:3]==[6,2,8]
+                update('jobs','ja',{'status':'Canceled'});sv(keep(**{'1':dict(qty=8)}));assert A()['lines'][0]['qty']==8
+                job('jb',[ap]);r=sv(keep(**{'3':dict(qty=1)}),400);assert says(r,'is in Job '),r;update('jobs','jb',{'status':'Canceled'})
+                # The quantity is changed at the moment the job is made: the job and the design never differ.
+                for i in range(6):
+                    cs2=[Client(c.base) for _ in range(2)];[x.login() for x in cs2];q0=A()['lines'][0]['qty'];rows=keep(**{'1':dict(qty=q0+1)});res={}
+                    def a1():
+                        try:cs2[0].call('update',{'path':'designs','id':'da','data':{'lines':rows,'line_base':9}});res['e']=1
+                        except AssertionError as x:assert 'is in Job' in str(x),x
+                    def a2():
+                        try:cs2[1].call('set',{'path':'jobs','id':'jr%d'%i,'data':{'project_id':'p1','date':'2026-12-28','status':'Pending','items':[it('1',q0)]}});res['j']=1
+                        except AssertionError as x:res['x']=str(x)
+                    th=[threading.Thread(target=f) for f in ([a1,a2] if i%2 else [a2,a1])];[t.start() for t in th];[t.join() for t in th]
+                    if 'j' in res:assert get('jobs','jr%d'%i)['items'][0]['qty']==A()['lines'][0]['qty'],(res,q0);update('jobs','jr%d'%i,{'status':'Canceled'})
+                # Many rows in one save: one entry, at most 60 rows named in it.
+                put('designs','db',dict(base,no='DSN-26-27/8',lines=[row() for _ in range(300)]));al=[str(k) for k in range(1,301)];step('completed',al,did='db');step('approved',al,did='db');t=time.time();update('designs','db',{'line_base':300,'lines':[dict(l,ed=1,qty=5) for l in get('designs','db')['lines']]});ms=(time.time()-t)*1000
+                d=get('designs','db');assert nums('db')[3:]==(300,1500,'Completed') and len(d['edits'])==1 and len(d['edits'][0]['lines'])==300 and len(d['edits'][0]['what'])==61;print('edit 300 approved rows: %.0f ms'%ms)
                 # A designer (role Employee) works on their own designs only, with the views they are given.
                 salt='0123456789abcdef0123456789abcdef';pw='EmployeePassword123'
                 put('masters/user-roles/rows','emp',{'name':'Employee'})
                 put('masters/users/rows','u7',{'name':'Ravi','email':'r@example.invalid','role_id':'emp','status':'Active','pw_salt':salt,'pw_hash':hashlib.pbkdf2_hmac('sha256',pw.encode(),salt.encode(),120000).hex(),'allowed_views':['design.in-progress']})
                 put('designs','d5',dict(base,no='DSN-26-27/5',lines=[row(),row()]));put('designs','d6',dict(base,no='DSN-26-27/6',designer='u8',lines=[row()]))
                 e=Client(c.base);e.login('Ravi',pw);ids=[x['id'] for x in e.call('list&path=designs')['docs']];assert 'd5' in ids and 'd6' not in ids,ids
-                step('completed',['1'],did='d5',who=e);assert st('d5')=={'1':'completed','2':''};i='nope';r=e.call('set',{'path':'design_updates','id':i,'data':{'design_id':'d6','step':'completed','lines':['1'],'by':'u7'}},expected=403);assert st('d6')=={'1':''},r
+                step('completed',['1'],did='d5',who=e);D5=lambda **k:{'path':'designs','id':'d5','data':{'line_base':2,'lines':[dict(l,ed=1,**k) if l['k']=='1' else dict(l,ed=0) for l in get('designs','d5')['lines']]}}
+                e.call('update',D5(qty=4));assert get('designs','d5')['lines'][0]['qty']==4 and get('designs','d5')['edits'][0]['by']=='u7';u7=get('masters/users/rows','u7')
+                update('masters/users/rows','u7',{'perm_add':[],'perm_edit':[],'data_own':['design']});e.call('update',D5(qty=5),expected=403);update('masters/users/rows','u7',{'perm_add':None,'perm_edit':None});assert st('d5')=={'1':'completed','2':''};i='nope';r=e.call('set',{'path':'design_updates','id':i,'data':{'design_id':'d6','step':'completed','lines':['1'],'by':'u7'}},expected=403);assert st('d6')=={'1':''},r
                 # A designer may add an item by its name, and nothing else in the Part Names master.
                 I=lambda i,d,status:e.call('set',{'path':'masters/part-names/rows','id':i,'data':d},expected=status)
                 I('n1',{'name':'Convex Mirror','status':'Active'},403);put('masters/designation/rows','dg',{'name':'Designer'});update('masters/users/rows','u7',{'designation_id':'dg'})

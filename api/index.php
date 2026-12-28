@@ -925,7 +925,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
         }
     }
     if ($path === 'quotations') quoteNumber($body, $old);
-    if ($path === 'designs') designLines($body, $old);
+    if ($path === 'designs') { if (isset($old['edits'])) $body['edits'] = $old['edits']; else unset($body['edits']); designLines($body, $old, $id); }
     if ($path === 'designs' && $old && !empty($body['lines']) && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') foreach (djJobsWith(array_map(fn($l) => 'D:' . $id . ':' . $l['k'], $body['lines'])) as $j) businessError('Designs of this are in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be canceled.');
     if ($path === 'quotations' && $old && ($old['status'] ?? '') === 'Pending Checking' && ($body['status'] ?? '') === 'Pending Sending' && !empty($old['checker']) && $old['checker'] !== ($user['id'] ?? '') && !canManageUsers()) businessError('Only ' . (mNameOf((string)$old['checker']) ?: 'the checker') . ' or an Admin can mark this quotation as checked.');
     if ($path === 'quotations' && $old) {
@@ -1009,18 +1009,30 @@ function designNumbers(array &$b): void {
     if (($b['status'] ?? '') !== 'Canceled') $b['status'] = $b['count'] > $n['completed'] + $n['cancel'] ? 'In Progress' : ($n['completed'] > $n['approved'] ? 'Pending Approval' : 'Completed');
 }
 function designNow(array $l, string $what): string { return 'Design ' . $l['k'] . ' is ' . DESIGN_WORDS[$l['st'] ?? ''] . ' now, so it can\'t be ' . $what . '. Open the design again.'; }
-function designLines(array &$b, ?array $old): void {
+/* What was changed in a row, in words, for the history of the design. */
+function designDiff(array $w, array $n): array {
+    $o = []; $v = fn($x) => trim((string)($x ?? '')) === '' ? 'empty' : trim((string)$x); $u = (string)($w['uom'] ?? ''); $u2 = (string)($n['uom'] ?? ''); $iname = fn($l) => (string)($l['item'] ?? '') ?: (mName('part-names', (string)($l['item_id'] ?? '')) ?: (mName('items', (string)($l['item_id'] ?? '')) ?: 'Item'));
+    if ((string)($w['item_id'] ?? '') !== (string)($n['item_id'] ?? '')) $o[] = 'Item ' . $iname($w) . ' → ' . $iname($n);
+    foreach (['width' => 'Width', 'height' => 'Height'] as $f => $t) if (abs((float)($w[$f] ?? 0) - (float)($n[$f] ?? 0)) > 1e-6) $o[] = $t . ' ' . ((float)($w[$f] ?? 0) > 0 ? (float)$w[$f] : 'empty') . ' → ' . ((float)($n[$f] ?? 0) > 0 ? (float)$n[$f] : 'empty') . ($u === $u2 && $u !== '' ? ' ' . $u : '');
+    if ($u !== $u2) $o[] = 'Unit ' . $v($u) . ' → ' . $v($u2); if (abs((float)($w['qty'] ?? 0) - (float)($n['qty'] ?? 0)) > 1e-6) $o[] = 'Quantity ' . (float)($w['qty'] ?? 0) . ' → ' . (float)($n['qty'] ?? 0);
+    foreach (['description' => 'Description', 'location' => 'Location'] as $f => $t) if (trim((string)($w[$f] ?? '')) !== trim((string)($n[$f] ?? ''))) $o[] = trim((string)($w[$f] ?? '')) === '' ? $t . ': ' . mb_substr(trim((string)$n[$f]), 0, 120) : $t . ' ' . mb_substr(trim((string)$w[$f]), 0, 120) . ' → ' . mb_substr($v($n[$f] ?? ''), 0, 120);
+    return $o;
+}
+/* A row the client approved, or that waits for the approval, can still be edited while it is in no job (owner, 28/12/2026): it keeps its status and its approval, and the change is written in "edits".
+   ed is what the form says of a row that was there when it was opened: 1 changed by this person, 0 not touched. A page opened before this change sends no ed: a finished row must then come back as it is. */
+function designLines(array &$b, ?array $old, string $id = ''): void {
     $was = []; foreach ((array)($old['lines'] ?? []) as $l) $was[(string)$l['k']] = $l;
     if (!$was && empty($b['lines'])) { unset($b['lines']); return; }
     if ($old && !$was) businessError('This design was given before designs were kept in rows. Give a new design for more.');
     if (!is_array($b['lines'] ?? null) || !$b['lines']) businessError('Add at least one design.');
     if (count($b['lines']) > 1000) businessError('One design can have at most 1000 rows. Give the rest as another design.');
-    $out = []; $seen = []; $items = []; $top = (int)($old['line_seq'] ?? 0); foreach ($was as $k => $l) $top = max($top, (int)$k);
+    $out = []; $seen = []; $items = []; $chg = []; $top = (int)($old['line_seq'] ?? 0); foreach ($was as $k => $l) $top = max($top, (int)$k);
     $base = isset($b['line_base']) ? (int)$b['line_base'] : PHP_INT_MAX; unset($b['line_base']); // the last number the form knew: a later row was added by someone else meanwhile, and stays
     foreach (array_values($b['lines']) as $i => $l) {
         if (!is_array($l)) businessError('A row of this design can\'t be read.');
         $k = (string)($l['k'] ?? ''); $w = $k !== '' && (int)$k <= $base && !isset($seen[$k]) ? ($was[$k] ?? null) : null; if ($w) $seen[$k] = 1;
-        if ($w && ($w['st'] ?? '') !== '') { // no longer pending: it stays as it is
+        $ed = array_key_exists('ed', $l) ? !empty($l['ed']) : null; if ($w && $ed === false) { $out[] = $w; continue; } // not touched: as it is now, also when someone else changed it meanwhile
+        if ($w && ($w['st'] ?? '') !== '' && (!$ed || $w['st'] === 'canceled')) { // no longer pending: it stays as it is
             foreach (['item_id','description','location','uom'] as $f) if (trim((string)($l[$f] ?? '')) !== (string)($w[$f] ?? '')) businessError(designNow($w, 'changed'));
             foreach (['width','height','qty'] as $f) if (abs((float)($l[$f] ?? 0) - (float)$w[$f]) > 1e-6) businessError(designNow($w, 'changed'));
             $out[] = $w; continue;
@@ -1034,12 +1046,19 @@ function designLines(array &$b, ?array $old): void {
         foreach ($sized ? ['width' => 'width', 'height' => 'height', 'qty' => 'quantity'] : ['qty' => 'quantity'] as $f => $t) { $x = $l[$f] ?? ''; if (!is_numeric($x) || !is_finite((float)$x) || (float)$x <= 0) businessError($row . 'enter the ' . $t . '.'); $n[$f] = round((float)$x, 3); }
         $n['uom'] = $sized ? (string)($l['uom'] ?? '') : ''; if ($sized && !in_array($n['uom'], DESIGN_UNITS, true)) businessError($row . 'choose the unit: Foot, Inch, cm or Metre.');
         if (!empty($l['sh'])) $n['sh'] = 1; // the description came with a sheet
-        if ($w) foreach (['rv', 'note', 'at', 'by'] as $f) if (isset($w[$f])) $n[$f] = $w[$f];
+        if ($w) foreach (['st', 'ok', 'rv', 'note', 'at', 'by'] as $f) if (isset($w[$f])) $n[$f] = $w[$f];
+        if ($w && ($w['st'] ?? '') !== '' && ($t = designDiff($w, $n))) $chg[$w['st']][$k] = $t;
         $out[] = $n;
     }
     foreach ($was as $k => $w) if ((int)$k > $base) $out[] = $w;
         elseif (($w['st'] ?? '') !== '' && !isset($seen[(string)$k])) businessError(designNow($w, 'removed'));
     foreach ($out as &$n) if ($n['k'] === '') $n['k'] = (string)(++$top); unset($n);
+    if ($chg) { // the design is locked in this save, and a job locks it too, so a design that goes into a job at this moment is seen here
+        $src = []; foreach ($chg as $ks) foreach ($ks as $k => $t) { $src['D:' . $id . ':' . $k] = $k; if (!empty($was[$k]['ok'])) $src[(string)$was[$k]['ok']] ??= $k; }
+        foreach (djJobsWith(array_keys($src)) as $j) foreach (array_merge(array_keys(djSrcs((array)($j['items'] ?? []))), (array)($j['design_lines'] ?? [])) as $x) if (isset($src[(string)$x])) businessError('Design ' . $src[(string)$x] . ' is in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be changed here. Its size and quantity can be changed in Edit Job until a delivery challan is made.');
+        foreach ($chg as $st => $ks) { $what = []; foreach (array_slice($ks, 0, 60, true) as $k => $t) $what[] = array_merge([(string)$k], $t); if (count($ks) > 60) $what[] = ['', 'and ' . (count($ks) - 60) . ' more designs']; $b['edits'][] = ['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => (string)($GLOBALS['user']['id'] ?? ''), 'st' => (string)$st, 'lines' => array_map('strval', array_keys($ks)), 'what' => $what]; }
+        $b['edits'] = array_slice($b['edits'], -100);
+    }
     $b['lines'] = $out; $b['line_seq'] = $top; designNumbers($b);
 }
 // One step for the rows it names: completed, approved, revised (back to pending, R1, R2 …) or canceled. The design is saved in the same go.

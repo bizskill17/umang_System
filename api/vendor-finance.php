@@ -78,7 +78,7 @@ function vfSplit(string $kind,string $id,array $r,float $q,array $rows,string $n
       $go=[];$stay=[];foreach((array)($r['lines']??[]) as $l)if(in_array((string)$l['k'],$rows,true)){if(($l['st']??'')!=='')vfFail($name.': design '.$l['k'].' is already worked. Refresh the page.');$go[]=$l;}else $stay[]=$l;
       if(!$stay||count($go)!==count($rows))vfFail($name.' has changed since. Refresh the page.');$r['lines']=$stay;$n['lines']=$go;designNumbers($r);$n['status']='In Progress';designNumbers($n);
     }
-    foreach(['id','no','seq','fy','createdAt','rec_by','rec_at','upd_by','upd_at','delete_reason'] as $k)unset($n[$k]);$n['date']=(new DateTimeImmutable('now',new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');$n['status']='In Progress';$n['from']=$id;$n['createdAt']=$n['updatedAt']=$n['assignedAt']=$now;
+    foreach(['id','no','seq','fy','createdAt','rec_by','rec_at','upd_by','upd_at','delete_reason','edits'] as $k)unset($n[$k]);$n['date']=(new DateTimeImmutable('now',new DateTimeZone('Asia/Kolkata')))->format('Y-m-d');$n['status']='In Progress';$n['from']=$id;$n['createdAt']=$n['updatedAt']=$n['assignedAt']=$now;
     $pre=$kind==='recce'?'REC-':'DSN-';yearNumber($n,$kind,$kind==='recce'?'recce':'design',$kind==='recce'?'Recce No.':'Design No.',fn($fy,$x)=>$pre.str_replace('/','-',$fy).'/'.$x);
     $r['updatedAt']=$now;vfPut($kind,$id,$r);vfPut($kind,bin2hex(random_bytes(16)),$n);
 }
