@@ -655,6 +655,17 @@ if ($user && !document('_migrations', 'wo-delete-1-v1')) {
         txCommit();
     } catch (Throwable $e) { txRollback(); error_log('Umang Work Order delete: ' . get_class($e) . ' ' . $e->getMessage()); }
 }
+// Once only: the work of one project starts again, on the owner's word (28/12/2026: "Delete the dispatch, quality check and assign entries of Project 26-27/6 and make it live"). See project_reset.php.
+if ($user && !document('_migrations', 'project-reset-6-v1')) {
+    require_once __DIR__ . '/project_reset.php'; txBegin();
+    try {
+        if (!document('_migrations', 'project-reset-6-v1')) {
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','project-reset-6-v1','{}')"); $done = projectResetOnce('26-27/6', dirname(__DIR__, 2) . '/config');
+            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', 'project-reset-6-v1']);
+        }
+        txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang project reset: ' . get_class($e) . ' ' . $e->getMessage()); }
+}
 // Once only: a wrong first name of a user is put right (owner, 26/12/2026). Everything that names the user goes by the id, so nothing else changes.
 if ($user && !document('_migrations', 'user-name-v1')) {
     txBegin();
