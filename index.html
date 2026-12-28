@@ -505,7 +505,8 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .ls-k.os-tile { --k: #b4470c; --s: #ffe0cc; } .os-tag { background: #ffe8d6; color: #8a3a08; white-space: nowrap; }
 .field:has(> .chk > #um_need) { border: 1.5px solid #d9a441; background: #fff8e6; border-radius: 10px; padding: 10px 13px; } .field:has(> .chk > #um_need) .chk { font-weight: 600; } .field:has(> .chk > #um_need) .mf-hint { margin: 4px 0 0; }
 .dj-bar b { color: #5b21b6; } .dj-bar .dj-go { margin-left: auto; display: inline-flex; gap: 8px; }
-.mv-table input.dj-t, .mv-table input.dj-all { width: 19px !important; height: 19px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; accent-color: #5b21b6; vertical-align: middle; cursor: pointer; } .mv-table input.dj-t:disabled { opacity: .35; cursor: default; }
+.dj-bar label { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; font-weight: 600; cursor: pointer; }
+.mv-table input.dj-t, .mv-table input.dj-all, .mv-table input.sc-t, .dj-bar input.sc-all { width: 19px !important; height: 19px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; accent-color: #5b21b6; vertical-align: middle; cursor: pointer; } .mv-table input.dj-t:disabled { opacity: .35; cursor: default; }
 .mv-table tr.dj-on > td { background: #ede9fe !important; color: #1f2937; } .mv-table th.pick, .mv-table td.pick { width: 44px; text-align: center; }
 .dj-sec { grid-column: 1 / -1; margin: 6px 0 16px; } .dj-sec h3 { margin: 0 0 6px; font-size: 16px; } .dj-sec .mv-table th, .dj-sec .mv-table td { padding: 8px 12px; }
 .mi-free .mi-sold { display: none; }
@@ -6881,6 +6882,51 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         return said;
       } });
   });
+  /* Change Assignee in Bulk (owner, 28/12/2026) in Pending Printing, Laser, Fabrication and Cutting: the ticked rows go to one machine, team or vendor in one save (change_many in api/design_jobs.php).
+     A row has a tick box where its own Change button shows. A tick stays when the search or the page of the list changes, and goes when the screen is left. */
+  var SC = { s: "", ids: {}, shown: [] }, WOX = { rows: null, map: null };
+  function leftOf(a) { return q3(n(a.qty) - n(a.completed)); }
+  function mayTick(a, j) { return leftOf(a) > 0 && (a.stage === "Fabrication" ? U.mayFab(j.project_id) : !U.ro()); }
+  // The Work Order that a vendor's work is on, or "". It stays with that vendor, because the paper would still show the old name.
+  function orderOf(a) {
+    if (!a.vendor_id || a.machine_id) return ""; var rows = U.rows("work_orders");
+    if (WOX.rows !== rows || !WOX.map) { WOX = { rows: rows, map: {} }; rows.forEach(function (w) { if (w.status !== "Cancelled" && w.status !== "Canceled") (w.lines || []).forEach(function (l) { if (l.kind === "job_assign" && n(l.quantity) > 0) WOX.map[l.source_id + "|" + w.vendor_id] = w.no || "Work Order"; }); }); }
+    return WOX.map[a.id + "|" + a.vendor_id] || "";
+  }
+  function scAll() { return SC.shown.length > 0 && SC.shown.every(function (id) { return SC.ids[id]; }); }
+  function scSay() { var ids = Object.keys(SC.ids), on = {}; SC.shown.forEach(function (id) { on[id] = 1; }); var off = ids.filter(function (id) { return !on[id]; }).length; return ids.length ? "<b>" + many(ids.length, "task") + " ticked</b>" + (off ? ", " + off + " not in this search" : "") : "Tick the tasks to change."; }
+  function scBar(stage) { return '<div class="dj-bar" id="sc-bar"><label><input type="checkbox" class="sc-all"' + (scAll() ? " checked" : "") + '> Select all</label><span id="sc-say" aria-live="polite">' + scSay() + '</span><span class="dj-go"><button type="button" class="mv-btn primary sm" id="sc-go" data-a="st-change-bulk" data-id="' + esc(stage) + '"' + (Object.keys(SC.ids).length ? "" : " disabled") + ">Change Assignee in Bulk</button></span></div>"; }
+  function scShow() { // in place, the list is not drawn again
+    document.querySelectorAll("#mod-live .sc-t").forEach(function (c) { c.checked = !!SC.ids[c.dataset.id]; c.closest("tr").classList.toggle("dj-on", c.checked); });
+    var a = document.querySelector("#mod-live .sc-all"), t = document.getElementById("sc-say"), b = document.getElementById("sc-go"); if (a) a.checked = scAll(); if (t) t.innerHTML = scSay(); if (b) b.disabled = !Object.keys(SC.ids).length;
+  }
+  document.addEventListener("change", function (e) {
+    var c = e.target; if (!c.classList || !(c.classList.contains("sc-t") || c.classList.contains("sc-all"))) return;
+    (c.classList.contains("sc-all") ? SC.shown : [c.dataset.id]).forEach(function (id) { if (c.checked) SC.ids[id] = 1; else delete SC.ids[id]; }); scShow();
+  });
+  window.addEventListener("hashchange", function () { SC.ids = {}; scShow(); });
+  U.act("st-change-bulk", function (stage) {
+    var fab = stage === "Fabrication", l = (SC.s === stage ? Object.keys(SC.ids) : []).map(function (id) { var a = U.get("job_assign", id), j = a && U.get("jobs", a.job_id); return j && U.jobStagePending(a) && mayTick(a, j) ? { a: a, j: j, it: unitOf(j, a.lid, stage) } : null; }).filter(Boolean);
+    if (!l.length) { U.flash("Tick at least one task."); return; }
+    var own = l.filter(function (r) { return U.mayOutsource(r.j.project_id); }).length, may = fab || own === l.length, names = function (x) { return x.slice(0, 8).join(", ") + (x.length > 8 ? " and " + (x.length - 8) + " more" : ""); };
+    var held = l.filter(function (r) { return orderOf(r.a); }), free = l.filter(function (r) { return !orderOf(r.a); }), pend = 0, by = {}; l.forEach(function (r) { var w = whoName(r.a) || "nobody"; by[w] = (by[w] || 0) + 1; pend += leftOf(r.a); });
+    var withIt = function (a, w) { return (a.machine_id || "") === w.machine_id && (a.vendor_id || "") === w.vendor_id && !a.assignee; }, HELD = "This work is on a Work Order, so it stays with its vendor. Cancel that quantity in the Work Order first.";
+    U.modal({ mod: "projects", title: "Change Assignee in Bulk \u2013 " + stage, submit: "Save Assignee", v: {},
+      sub: "<b>" + many(l.length, "task") + "</b> \u00b7 Pending: <b>" + U.num(q3(pend)) + "</b> \u00b7 Now with <b>" + esc(names(Object.keys(by).sort(function (x, y) { return by[y] - by[x]; }).map(function (w) { return w + " (" + by[w] + ")"; }))) + "</b>",
+      intro: function () { return held.length ? '<p class="mv-note warn">' + many(held.length, "task") + (held.length === 1 ? " is" : " are") + " on a Work Order and " + (held.length === 1 ? "stays with its" : "stay with their") + " vendor: " + esc(names(held.map(function (r) { return jno(r.j, r.it) + " (" + orderOf(r.a) + ")"; }))) + ". To move " + (held.length === 1 ? "it" : "them") + ", cancel that quantity in the Work Order first.</p>" : ""; },
+      fields: whoFields(stage).filter(function (f) { return f.k !== "vendor_id" || may; }).map(function (f) { return own && !may ? Object.assign({}, f, { hint: "For a vendor, tick only the tasks of your own projects." }) : f; }).concat(fab ? [{ k: "inst", label: "Installation Person & PPT", type: "select", first: "Choose a user or vendor", hint: "Leave it blank to keep who is chosen now.", opts: function () { return instOpts(null); } }] : [], [
+        { k: "remarks", label: "Reason / Remarks", type: "textarea" }]),
+      validate: function (v) {
+        var w = whoOf(v); if (!hasWho(v)) return v.inst ? null : fab ? "Choose In House, a vendor or the Installation Person & PPT." : may ? whoMsg(stage) : "Choose a machine.";
+        return v.inst ? null : !free.length ? HELD : free.every(function (r) { return withIt(r.a, w); }) ? "Select a different assignee." : null;
+      },
+      save: async function (v) {
+        var S = window.UmangServer, w = whoOf(v), nm = whoName(w), ni = v.inst || "", no = {}; l.forEach(function (r) { no[r.a.id] = jno(r.j, r.it); }); if (!S || !S.jobTasks) throw U.fail("Saving isn\u2019t available here.");
+        var r = await S.jobTasks(Object.assign({ change_many: l.map(function (x) { return x.a.id; }), stage: stage, remarks: v.remarks || "" }, hasWho(v) ? { machine_id: w.machine_id, vendor_id: w.vendor_id } : {}, ni ? { inst: ni } : {})); SC.ids = {};
+        return [r.moved ? many(r.moved, stage + " task") + " given to " + nm + "." : "", r.same ? many(r.same, "task") + (r.same === 1 ? " was" : " were") + " with " + nm + " already." : "", r.held.length ? "Not moved, on a Work Order: " + names(r.held.map(function (x) { return no[x.id]; })) + "." : "", r.gone ? many(r.gone, "task") + (r.gone === 1 ? " was" : " were") + " finished or removed meanwhile." : "",
+          r.inst ? "Installation & PPT of " + many(r.inst, "item") + ": " + whoName({ assignee: ni.charAt(0) === "u" ? ni.slice(2) : "", vendor_id: ni.charAt(0) === "v" ? ni.slice(2) : "" }) + "." : ""].filter(Boolean).join(" ");
+      } });
+  });
   U.act("st-update", function (id) {
     var a = U.get("job_assign", id); if (!a) return; var j = U.get("jobs", a.job_id) || {}, it = unitOf(j, a.lid, a.stage), left = q3(n(a.qty) - n(a.completed));
     U.modal({ mod: "projects", title: "Update " + a.stage, sub: "Job " + esc(jno(j, it)) + " · " + esc(itemName(it)) + " · Pending: <b>" + U.num(left) + "</b> of " + U.num(a.qty), v: {}, intro: function () { return pcsLive(it, 0); },
@@ -6941,8 +6987,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     function alist(filter, actions, master) {
       if (!base([U.m("vendors")])) return U.loading;
-      var st = U.st(), rows = U.rows("job_assign").filter(function (a) { return a.stage === stage; }).filter(filter).map(function (a) { var j = U.get("jobs", a.job_id) || {}; return { a: a, j: j, it: unitOf(j, a.lid, a.stage), p: proj(j.project_id) }; })
-        .filter(function (r) { if (st.who && r.a.assignee !== st.who) return false; return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it), whoName(r.a)].join(" "), r.a.date, r); })
+      var st = U.st(), all = U.rows("job_assign").filter(function (a) { return a.stage === stage; }).filter(filter).map(function (a) { var j = U.get("jobs", a.job_id) || {}; return { a: a, j: j, it: unitOf(j, a.lid, a.stage), p: proj(j.project_id) }; }), on = {}, tick = false;
+      if (!master) { if (SC.s !== stage) SC = { s: stage, ids: {}, shown: [] }; all.forEach(function (r) { if (mayTick(r.a, r.j)) tick = on[r.a.id] = true; }); Object.keys(SC.ids).forEach(function (id) { if (!on[id]) delete SC.ids[id]; }); if (tick) U.watch("work_orders"); }
+      var rows = all.filter(function (r) { if (st.who && r.a.assignee !== st.who) return false; return U.match(st, [jno(r.j, r.it), r.p.no, cust(r.j), itemName(r.it), whoName(r.a)].join(" "), r.a.date, r); })
         .sort(function (x, y) { return String(y.a.createdAt).localeCompare(String(x.a.createdAt)); });
       var c = [["Assign Date", function (r) { return U.dta(r.a); }], ["Job No.", function (r) { return '<b class="nowrap">' + esc(jno(r.j, r.it)) + "</b>"; }], ["Project", function (r) { return esc(r.p.no); }], ["Customer", function (r) { return esc(cust(r.j)); }], ["Item", function (r) { return esc(itemName(r.it)); }, "strong"],
         [whoLabel(stage), function (r) { return r.a.vendor_id && !r.a.machine_id ? "" : esc(whoName(r.a)); }], ["Vendor", function (r) { return esc(U.nm("vendors", r.a.vendor_id)); }]].concat(stage === "Fabrication" && !master ? [["Installation<br>Person &amp; PPT", function (r) { var x = instOf(r.j, r.a.lid); return x ? esc(whoName(x)) : ""; }]] : [], [
@@ -6950,7 +6997,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         ["Target", function (r) { return '<span class="nowrap' + (!r.a.closed && r.a.target && r.a.target < U.today() ? " late" : "") + '">' + U.dmy(r.a.target) + "</span>"; }]]);
       if (master) c.push(["Remarks", function (r) { var t = stageRem(r.a); return t ? '<span class="cell-wrap">' + esc(t) + "</span>" : ""; }]);
       if (actions) c.push(['<span class="sr-only">Actions</span>', actions, "act"]);
-      return U.bar(st, [], true) + U.table(c, rows, master ? function (r) { return "click-row st-row sid-" + esc(r.a.id); } : null, "Nothing here yet.") + U.count(rows.length, "assignment");
+      if (!tick) return U.bar(st, [], true) + U.table(c, rows, master ? function (r) { return "click-row st-row sid-" + esc(r.a.id); } : null, "Nothing here yet.") + U.count(rows.length, "assignment");
+      var h = U.bar(st, [], true); rows = U.pickRows(rows); SC.shown = U.onlyRows(rows).map(function (r) { return r.a.id; }).filter(function (id) { return on[id]; }); // all pages of the list
+      c.unshift(['<span class="sr-only">Select</span>', function (r) { return on[r.a.id] ? '<input type="checkbox" class="sc-t" data-id="' + esc(r.a.id) + '" aria-label="Tick ' + esc(jno(r.j, r.it)) + '"' + (SC.ids[r.a.id] ? " checked" : "") + ">" : ""; }, "pick"]);
+      return h + scBar(stage) + U.table(c, rows, function (r) { return SC.ids[r.a.id] ? "dj-on" : ""; }, "Nothing here yet.") + U.count(rows.length, "assignment");
     }
     U.page("projects.pending-" + s, function () { return alist(U.jobStagePending, function (r) { return '<span class="row-acts st-acts">' + U.btn("st-update", r.a.id, "Update", true) + ((stage === "Fabrication" ? !U.mayFab(r.j.project_id) : U.ro()) ? "" : '<button type="button" class="mv-btn ghost sm st-chg" data-a="st-change" data-id="' + esc(r.a.id) + '" title="Change Assignee" aria-label="Change assignee"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21v-1a7 7 0 0 1 7-7h2a7 7 0 0 1 7 7v1"/></svg></button>') + "</span>"; }); });
     U.page("projects." + s + "-master", function () { return alist(function () { return true; }, function (r) { return U.btn("st-history", r.a.id, "History"); }, true); });
