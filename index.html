@@ -1465,6 +1465,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["add-delivery", "Add Delivery", "Dispatch QC-passed items for a project. Each dispatch gets its own number.", 1],
       ["delivered", "Delivered Projects", "Every dispatch made, one row per dispatch number.", 1],
       ["delivery-items", "Delivery Items", "Every item dispatched, with its job and dispatch number.", 1],
+      ["delivery-certificate-pending", "Delivery Certificate Pending", "Challans delivered, waiting for the receiving copy signed by the client. Upload it here.", 1],
       ["sales-returns", "Goods Returned", "Goods that came back after delivery: repaired free, or credited to the client.", 1],
       ["group:installation", "Installation"],
       ["assign-installation", "Assign Installation", "Delivered items waiting to be given to a person or a vendor for installation.", 1],
@@ -3616,7 +3617,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
-  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|sales-returns)|design\.pending-assign|installation\..*|invoices\..*|outsource\..*|requisition\..*)$/;
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|delivery-certificate-pending|sales-returns)|design\.pending-assign|installation\..*|invoices\..*|outsource\..*|requisition\..*)$/;
   var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
   U.screen = function () { return CTX || ""; };
   U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
@@ -7260,6 +7261,13 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       fields: [{ k: "cert", label: "Installation Certificate", type: "file", req: 1 }, { k: "date", label: "Installation Date", type: "date", req: 1 }, BY],
       save: async function (v) { await U.upd("dispatches", id, { install_cert: v.cert, install_date: v.date, install_at: U.now(), install_by: v.by }); return "Installation certificate saved for " + d.no + "."; } });
   });
+  /* Receiving copy of a challan, signed by the client (owner, 28/12/2026). It holds nothing back: billing, installation and Complete Project go on without it. */
+  U.act("d-receiving", function (id) {
+    var d = U.get("dispatches", id); if (!d) return;
+    U.modal({ mod: "projects", title: "Receiving Copy", sub: "Dispatch " + esc(d.no) + " · Project " + esc(proj(d.project_id).no) + " · " + esc(cust(d)), v: {},
+      fields: [{ k: "copy", label: "Receiving Copy", type: "file", req: 1 }],
+      save: async function (v) { await U.upd("dispatches", id, { receiving_copy: v.copy, receiving_at: U.now(), receiving_by: U.meId() || "" }); return "Receiving copy saved for " + d.no + "."; } });
+  });
   function dMode(d) { return (U.nm("delivery-modes", d.mode) || d.mode_type || "") + (d.party ? " · " + (d.mode_type === "Outsource" ? U.nm("vendors", d.party) : U.user(d.party)) : ""); }
   function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (isD(it.src) || isJ(it.src)) rate = U.DJ ? U.DJ.pieceRate(j.project_id, it.src) : 0; else if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = U.qLine(q, sp[1]); if (ql) rate = U.perInch(ql) && n(ql.qty) > 0 && ql.base != null ? n(ql.base) / n(ql.qty) : n(ql.rate); } return { j: j, it: it, rate: rate }; }
   function dAmt(d) { return U.round2((d.items || []).reduce(function (s, x) { return s + n(x.qty) * dLine(x).rate; }, 0)); }
@@ -7300,13 +7308,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     date: ["Delivery Date", function (d) { return U.dtc(d); }],
     idoc: ["Installation Document", function (d) { return d.install_cert ? U.fileLink(d.install_cert, "View") : d.installation ? U.pill("Pending", "warn") : ""; }],
     idate: ["Installation Date", function (d) { return d.install_date ? '<span class="nowrap">' + U.dt(d.install_date, d.install_at) + "</span>" : ""; }],
+    rcopy: ["Receiving Copy", function (d) { return d.receiving_copy ? U.fileLink(d.receiving_copy, "View") : U.pill("Pending", "warn"); }],
     by: ["Delivered By", function (d) { return esc(U.user(d.delivered_by)); }],
     mode: ["Mode", function (d) { return esc(dMode(d)); }],
     qty: ["Dispatch Qty", function (d) { return U.num((d.items || []).reduce(function (s, x) { return s + n(x.qty); }, 0)); }, "numcell"],
     amt: ["Amount", function (d) { var a = dAmt(d); return a ? U.money(a) : ""; }, "numcell"]
   };
-  U.page("projects.delivered", function () { return dlist(["sl", "no", "pno", "qno", "cust", "date", "idoc", "idate", "by", "mode", "qty", "amt"].map(function (k) { return DC[k]; }), function () { return true; }, function (d) { return U.downloads ? '<button type="button" class="mv-btn ghost sm" data-dpdf="' + esc(d.id) + '" title="Download Dispatch PDF">PDF</button>' : ""; }); });
+  U.page("projects.delivered", function () { return dlist(["sl", "no", "pno", "qno", "cust", "date", "rcopy", "idoc", "idate", "by", "mode", "qty", "amt"].map(function (k) { return DC[k]; }), function () { return true; }, function (d) { return U.downloads ? '<button type="button" class="mv-btn ghost sm" data-dpdf="' + esc(d.id) + '" title="Download Dispatch PDF">PDF</button>' : ""; }); });
   U.page("projects.installation-pending", function () { return dlist(["sl", "no", "ono", "cust", "date", "by"].map(function (k) { return DC[k]; }), function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d) && U.INS.sees(d)); }, function (d) { return U.btn("d-cert", d.id, "Upload certificate", true); }, "No installation certificates pending. A challan comes here after everything on it is installed."); });
+  U.page("projects.delivery-certificate-pending", function () { return dlist(["sl", "no", "pno", "cust", "date", "by", "mode", "qty"].map(function (k) { return DC[k]; }), function (d) { return !d.receiving_copy; }, function (d) { return U.btn("d-receiving", d.id, "Upload receiving copy", true); }, "No receiving copies pending."); });
   U.page("projects.delivery-items", function () {
     if (!base([U.m("vendors")])) return U.loading;
     var st = U.st(), rows = [];
@@ -7773,6 +7783,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       "completed-jobs": function () { return cnt("jobs", function (j) { return j.status === "Completed"; }); }, "canceled-jobs": function () { return cnt("jobs", function (j) { return j.status === "Canceled"; }); },
       "installation-pending": function () { return cnt("dispatches", function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d)); }); }, "assign-installation": function () { return U.INS ? U.INS.toAssign().length : 0; }, "pending-installation": function () { return cnt("installations", function (a) { return !a.closed; }); }, "installation-master": function () { return cnt("installations"); }, "sales-returns": function () { return U.SR ? U.SR.waiting().length : 0; }, delivered: function () { return cnt("dispatches"); },
       "delivery-items": function () { var s = 0; U.rows("dispatches").forEach(function (d) { s += (d.items || []).length; }); return s; },
+      "delivery-certificate-pending": function () { return cnt("dispatches", function (d) { return !d.receiving_copy; }); },
       "wastage-master": function () { return cnt("wastage"); }, "item-templates": function () { return cnt("job_templates"); }, master: function () { return cnt("projects"); }, canceled: function () { return cnt("projects", function (p) { return p.status === "Canceled"; }); }
     },
     invoices: {
