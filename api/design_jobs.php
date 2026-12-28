@@ -77,6 +77,16 @@ function djTake(array $srcs, string $pid, string $job): array {
     foreach (djJobsWith($keys, $job) as $j) businessError('These approved designs are already in Job ' . ($j['no'] ?? '') . '. Refresh the page.');
     return $o;
 }
+/* The size sent for a design that is in this job already: null when it is as it was. Both sides with Foot, Inch, cm or Metre, or no size at all, as in the design itself. */
+function djNewSize(array $in, array $was, callable $no): ?array {
+    if (!isset($in['width'], $in['height'])) return null; // sent without its size
+    $v = []; foreach (['width', 'height'] as $f) { $x = $in[$f] ?? $was[$f] ?? ''; $v[$f] = is_string($x) && trim($x) === '' ? 0.0 : (is_numeric($x) && is_finite((float)$x) ? round((float)$x, 3) : -1.0); }
+    $u = trim((string)($in['uom'] ?? $was['uom'] ?? '')); $w = round((float)($was['width'] ?? 0), 3); $h = round((float)($was['height'] ?? 0), 3);
+    if (abs($v['width'] - $w) < 1e-9 && abs($v['height'] - $h) < 1e-9 && ($u === trim((string)($was['uom'] ?? '')) || ($w <= 0 && $h <= 0))) return null;
+    if (abs($v['width']) < 1e-9 && abs($v['height']) < 1e-9) return ['width' => '', 'height' => '', 'uom' => ''];
+    if ($v['width'] <= 0 || $v['height'] <= 0) $no('enter both Width and Height, or none.'); if (!in_array($u, DESIGN_UNITS, true)) $no('choose the unit: Foot, Inch, cm or Metre.');
+    return ['width' => (string)$v['width'], 'height' => (string)$v['height'], 'uom' => $u];
+}
 /* Called for every job that is saved. True when the job is made from design rows. */
 function djCheckJob(string $id, array &$b, ?array $old): bool {
     $items = array_values((array)($b['items'] ?? [])); $now = djSrcs($items); $was = djSrcs((array)($old['items'] ?? []));
@@ -86,14 +96,18 @@ function djCheckJob(string $id, array &$b, ?array $old): bool {
     if (count($now) !== count($items)) businessError('A job made from designs has only designs in it. Make another job for the other items.');
     if (count($items) > 1000) businessError('One job can have at most 1000 designs.');
     $new = $old && ($old['status'] ?? '') === 'Canceled' ? array_keys($now) : array_keys(array_diff_key($now, $was)); $rows = djTake($new, (string)($b['project_id'] ?? ''), $id);
+    $dc = null; $challan = function () use (&$dc, $id): string { // what stops a change: the first challan that has something of this job
+        if ($dc === null) { $dc = ''; foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if ($dc === '' && ($x['job_id'] ?? '') === $id) $dc = 'a delivery challan is made for this job' . (($d['no'] ?? '') !== '' ? ' (' . $d['no'] . ')' : '') . ', so its '; }
+        return $dc;
+    };
     foreach ($items as &$it) {
-        $src = (string)$it['src']; $l = $rows[$src] ?? null; $w = $was[$src] ?? null; if (($it['type'] ?? '') !== 'Production') businessError('A designed item is always Production.');
+        $src = (string)$it['src']; $l = $rows[$src] ?? null; $w = $was[$src] ?? null; if (($it['type'] ?? '') !== 'Production') businessError('A designed item is always Production.'); $in = $it;
         foreach (['item_id', 'description', 'location', 'uom'] as $f) $it[$f] = trim((string)(($l ?? $w)[$f] ?? '')); foreach (['width', 'height'] as $f) $it[$f] = (string)(($l ?? $w)[$f] ?? '');
-        // The quantity comes from the design when the job is made. After that it may be changed as long as no challan has anything of this job (owner, 28/12/2026).
-        $q = $it['qty'] ?? null; $it['qty'] = (float)($l ?? $w)['qty']; if ($l || $q === null || abs((float)$q - $it['qty']) < 1e-6) continue; $nm = (mName('items', $it['item_id']) ?: 'A design') . ': ';
-        if (!is_numeric($q) || !is_finite((float)$q) || (float)$q <= 0) businessError($nm . 'enter a quantity above 0.');
-        foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === $id) businessError($nm . 'a delivery challan is made for this job' . (($d['no'] ?? '') !== '' ? ' (' . $d['no'] . ')' : '') . ', so its quantity can\'t be changed. Make a new job for more.');
-        $it['qty'] = round((float)$q, 3);
+        // Size and quantity come from the design when the job is made. After that both may be changed as long as no challan has anything of this job (owner, 28/12/2026). The design keeps its own.
+        $it['qty'] = (float)($l ?? $w)['qty']; if ($l) continue; $iid = $it['item_id']; $no = function (string $t) use ($iid): never { businessError((mName('items', $iid) ?: 'A design') . ': ' . $t); exit; };
+        if ($size = djNewSize($in, $w, $no)) { if ($challan() !== '') $no($challan() . 'size can\'t be changed.'); $it = $size + $it; }
+        $q = $in['qty'] ?? null; if ($q === null || abs((float)$q - $it['qty']) < 1e-6) continue; if (!is_numeric($q) || !is_finite((float)$q) || (float)$q <= 0) $no('enter a quantity above 0.');
+        if ($challan() !== '') $no($challan() . 'quantity can\'t be changed. Make a new job for more.'); $it['qty'] = round((float)$q, 3);
     }
     unset($it); $b['items'] = $items; if (!$old && $rows) $b['designer'] = reset($rows)['_designer'];
     return true;
