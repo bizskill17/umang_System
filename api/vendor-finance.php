@@ -37,6 +37,19 @@ function vfSize(array $item,?array $part): array {
     if(!($w>0&&$h>0)){if($part&&count((array)($item['parts']??[]))>1)return [];$w=(float)($item['width']??0);$h=(float)($item['height']??0);$u=trim((string)($item['uom']??''));}
     return $w>0&&$h>0&&isset(VF_AREA[strtolower($u)])?['width'=>round($w,3),'height'=>round($h,3),'size_unit'=>$u]:[];
 }
+/* Size of a task typed in the Work Order (owner, 28/12/2026). It counts only there; the size of the job stays on the line as job_size. A size like that of the job is not one of its own: a revision then takes a new size of the job, as before.
+   size is not sent by a form that was opened before this: what the order had stays. */
+function vfOwnSize(array $task,array $line,?array $was): array {
+    $s=array_key_exists('size',$line)?$line['size']:(!empty($was['own_size'])?['width'=>$was['width']??'','height'=>$was['height']??'','unit'=>$was['size_unit']??'']:null);if($s===null)return $task;
+    $no=(string)$task['reference'];if(!is_array($s)||!in_array($task['kind'],['job_assign','installations'],true))vfFail('The size of '.$no.' can\'t be changed here.');
+    $side=function(string $k) use($s,$no): float {$x=trim((string)($s[$k]??''));if($x==='')return 0;if(!is_numeric($x)||!is_finite((float)$x)||(float)$x<0||(float)$x>1000000)vfFail('Enter a valid '.$k.' of '.$no.'.');return round((float)$x,3);};
+    $w=$side('width');$h=$side('height');$u='';foreach(['Foot','Inch','cm','Metre'] as $x)if(strcasecmp($x,trim((string)($s['unit']??'')))===0)$u=$x;
+    if($w>0!==$h>0)vfFail('Enter both Width and Height of '.$no.', or leave both empty.');if($w>0&&$u==='')vfFail('Choose the unit of the size of '.$no.'.');
+    $job=isset($task['width'])?['width'=>$task['width'],'height'=>$task['height'],'size_unit'=>$task['size_unit']]:null;
+    if($job?($w==$job['width']&&$h==$job['height']&&strcasecmp($u,$job['size_unit'])===0):!$w)return $task;
+    unset($task['width'],$task['height'],$task['size_unit']);if($w>0){$task['width']=$w;$task['height']=$h;$task['size_unit']=$u;if(isset(VF_AREA[strtolower((string)$task['uom'])]))$task['uom']='Nos';}
+    $task['own_size']=true;$task['job_size']=$job;return $task;
+}
 /* Amounts of one line for its net quantity (ordered less cancelled). Basis: unit (per piece, site, design), sqft (area) or lump. */
 function vfLine(array $l): array {
     $q=(float)$l['quantity'];$has=!empty($l['width'])&&!empty($l['height'])&&isset(VF_AREA[strtolower((string)($l['size_unit']??''))]);
@@ -179,7 +192,7 @@ if($action==='workorder'){
       $lines=$input['lines']??[];if(!is_array($lines)||!count($lines)||count($lines)>500)vfFail('Select between 1 and 500 tasks.');
       if(($input['status']??'')!=='Issued')vfFail('Work Orders are no longer saved as drafts. Refresh the page and save again.');$issued=true;
       $seen=[];$tasks=[];$taken=[];foreach(vfRows('work_orders') as $other)if($other['id']!==$id&&$other['status']==='Issued')foreach($other['lines']??[] as $x)if((float)($x['quantity']??0)>0)$taken[$x['assignment_key']]=1;$oldBy=[];foreach((array)($old['lines']??[]) as $x)if((float)($x['quantity']??0)>0)$oldBy[$x['assignment_key']]=$x;$taxMode=(string)($input['tax_mode']??'None');if(!in_array($taxMode,['None','CGST/SGST','IGST'],true))vfFail('Choose a valid GST treatment.');
-      foreach($lines as $line){if(!is_array($line))vfFail('Invalid task line.');$task=vfSource($line);if($task['vendor_id']!==$vendor)vfFail('All tasks must be assigned to the selected vendor.');if($task['firm_id']&&$task['firm_id']!==$firm)vfFail('Select tasks belonging to the same issuing firm.');if(isset($seen[$task['assignment_key']]))vfFail('A task is selected more than once.');$seen[$task['assignment_key']]=true;
+      foreach($lines as $line){if(!is_array($line))vfFail('Invalid task line.');$task=vfSource($line);$task=vfOwnSize($task,$line,$oldBy[$task['assignment_key']]??null);if($task['vendor_id']!==$vendor)vfFail('All tasks must be assigned to the selected vendor.');if($task['firm_id']&&$task['firm_id']!==$firm)vfFail('Select tasks belonging to the same issuing firm.');if(isset($seen[$task['assignment_key']]))vfFail('A task is selected more than once.');$seen[$task['assignment_key']]=true;
         if($issued){if(($task['status']??'')==='Canceled')vfFail('Cancelled tasks cannot be newly issued.');if(isset($taken[$task['assignment_key']]))vfFail('A selected task already belongs to an issued Work Order.');}
         $rate=($line['rate']??'')===''?null:vfMoney($line['rate']);$pct=(string)($line['gst_pct']??'0');if(!is_numeric($pct)||(float)$pct<0||(float)$pct>100||round((float)$pct,2)!=(float)$pct)vfFail('GST percentage must be between 0 and 100, with at most two decimals.');$bp=(int)round((float)$pct*100);if($bp&&$taxMode==='None')vfFail('Choose CGST/SGST or IGST when GST is entered.');
         $basis=(string)($line['basis']??'unit');$task['basis']=in_array($basis,['lump','sqft'],true)?$basis:'unit';if($task['basis']==='sqft'&&empty($task['width']))vfFail('The rate of '.$task['reference'].' can\'t be per sq. ft., because it has no size.');
