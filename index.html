@@ -506,6 +506,15 @@ body.in-module .topbar .user, body.on-login .topbar .user { display: none; }
 .field:has(> .chk > #um_need) { border: 1.5px solid #d9a441; background: #fff8e6; border-radius: 10px; padding: 10px 13px; } .field:has(> .chk > #um_need) .chk { font-weight: 600; } .field:has(> .chk > #um_need) .mf-hint { margin: 4px 0 0; }
 .dj-bar b { color: #5b21b6; } .dj-bar .dj-go { margin-left: auto; display: inline-flex; gap: 8px; }
 .dj-bar label { display: inline-flex; align-items: center; gap: 9px; min-height: 40px; font-weight: 600; cursor: pointer; }
+/* Steps in bulk: the bar above the items of a job. It stays in view while a long list is scrolled. */
+.jb-bar { position: sticky; top: 8px; z-index: 9; gap: 4px 22px; margin: 0; box-shadow: 0 6px 18px rgba(20, 30, 60, .14); }
+/* "hidden" on the body stops everything from sticking; with "clip" the bar can. Only on this form, and the menu goes on scrolling away with the page there, as on every other screen. */
+body:has(#jb-bar) { overflow-x: clip; } body:has(#jb-bar) #va-bar { position: relative; top: auto; } @media (min-width: 1024px) { body:has(#jb-bar) .side { position: relative; top: auto; } }
+.jb-bar input[type=checkbox], .ji-table input.jb-t { flex: none; width: 19px !important; height: 19px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; accent-color: #5b21b6; cursor: pointer; }
+.jb-item, .jb-steps { display: inline-flex; align-items: center; } .jb-item { gap: 8px; } .jb-item .ss-btn { min-width: 170px; max-width: 300px; } .jb-steps { flex-wrap: wrap; gap: 0 18px; padding-left: 18px; border-left: 1px solid var(--border); }
+.jb-bar .jb-steps b, .jb-bar .jb-item label { font-size: 12px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; color: #0f766e; } #jb-say { font-weight: 600; } #jb-say.late { color: #b91c1c; }
+.jb-no, .jb-first { display: flex; align-items: center; gap: 10px; } .jb-first > div { flex: 1; min-width: 0; } .ji-table tr.jb-off { display: none; }
+@media (max-width: 899px) { .jb-bar { top: calc(8px + env(safe-area-inset-top, 0px)); gap: 0 14px; padding: 4px 12px; font-size: 14px; } .jb-bar label { min-height: 34px; } .jb-steps { padding-left: 0; border-left: 0; gap: 0 14px; } }
 .mv-table input.dj-t, .mv-table input.dj-all, .mv-table input.sc-t, .dj-bar input.sc-all { width: 19px !important; height: 19px !important; min-height: 0 !important; margin: 0 !important; padding: 0 !important; accent-color: #5b21b6; vertical-align: middle; cursor: pointer; } .mv-table input.dj-t:disabled { opacity: .35; cursor: default; }
 .mv-table tr.dj-on > td { background: #ede9fe !important; color: #1f2937; } .mv-table th.pick, .mv-table td.pick { width: 44px; text-align: center; }
 .dj-sec { grid-column: 1 / -1; margin: 6px 0 16px; } .dj-sec h3 { margin: 0 0 6px; font-size: 16px; } .dj-sec .mv-table th, .dj-sec .mv-table td { padding: 8px 12px; }
@@ -6518,17 +6527,77 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     if (whole) it._fs = now;
   }
+  /* ---- Steps in bulk (owner, 28/12/2026): a bar above the items of a job. A step ticked there goes to every item that is ticked and shown, to all its parts; unticked, it goes from them.
+     _pk: the item is ticked. _bh: the Item box of the bar leaves it out, and v._bi is what that box says. These are only for the form, they are never saved.
+     The boxes are set in place and the form is not drawn again: a job can have hundreds of items. ---- */
+  function bkHas(it) { return it.type === "Production"; } // a Readymade item has no steps
+  function bkNone(it) { return bkHas(it) && (it.parts || []).some(function (p) { return !Object.keys(p.steps).some(function (s) { return p.steps[s]; }); }); }
+  function bkOn(v) { return !U.ro() && v.jitems.filter(bkHas).length > 1; }
+  function bkForm() { var st = P.forms["projects.add-job"]; return st && st.v && st.v.jitems ? st.v : null; }
+  function bkShown(v) { return v.jitems.filter(function (it) { return bkHas(it) && !it._bh; }); }
+  // now: the numbers of this moment, when the box is opened. Else the chosen one says how many are shown.
+  function bkOpts(v, now) {
+    var l = v.jitems.filter(bkHas), c = {}, cur = v._bi || ""; l.forEach(function (it) { if (it.item_id) c[it.item_id] = (c[it.item_id] || 0) + 1; });
+    if (cur.indexOf("i:") === 0 && !c[cur.slice(2)]) c[cur.slice(2)] = 0; // its last row just got another item, and is still in view
+    return [{ id: "", name: "All items (" + l.length + ")" }, { id: "none", name: "No step yet (" + (cur === "none" && !now ? bkShown(v) : l.filter(bkNone)).length + ")" }].concat(Object.keys(c).map(function (id) { return { id: "i:" + id, name: (U.nm("items", id) || "Item") + " (" + c[id] + ")" }; }).sort(U.byName))
+      .map(function (x) { return '<option value="' + esc(x.id) + '"' + (x.id === cur ? " selected" : "") + ">" + esc(x.name) + "</option>"; }).join("");
+  }
+  // Of the selected items: 2 when all have the step, 1 when only some have it, else 0. Without a step: how many of the items shown are selected.
+  function bkMark(v, s) { var t = 0, y = 0; bkShown(v).forEach(function (it) { if (!s) { t++; if (it._pk) y++; } else if (it._pk) (it.parts || []).forEach(function (p) { t++; if (p.steps[s]) y++; }); }); return y && y === t ? 2 : y ? 1 : 0; }
+  function bkBar(v) {
+    v.jitems.forEach(fillParts); if (!bkOn(v)) { v.jitems.forEach(function (it) { it._pk = it._bh = false; }); v._bi = ""; return ""; }
+    if (v._bi && !bkShown(v).length) { v._bi = ""; v.jitems.forEach(function (it) { it._bh = false; }); } // the last one of them was taken out of the job
+    setTimeout(function () { bkShow(); }, 0);
+    return '<div class="dj-bar jb-bar" id="jb-bar" role="group" aria-label="Steps for many items at once"><label><input type="checkbox" id="jb-all" data-onchange="jb-all"' + (bkMark(v) === 2 ? " checked" : "") + '> <span id="jb-n">Select all (' + bkShown(v).length + ')</span></label><span class="jb-item"><label for="jb-item">Item</label><select id="jb-item" data-lazy="jb-item" data-onchange="jb-item">' + bkOpts(v) + '</select></span><span class="jb-steps"><b>Steps</b>' +
+      steps().map(function (s) { return '<label><input type="checkbox" class="jb-s" id="jb-s-' + SP.slug(s) + '" data-s="' + esc(s) + '" data-onchange="jb-step"' + (bkMark(v, s) === 2 ? " checked" : "") + "> " + esc(s) + "</label>"; }).join("") + '</span><span id="jb-say" aria-live="polite"></span></div>';
+  }
+  function bkTick(it, i) { return bkHas(it) ? '<input type="checkbox" class="jb-t" id="jb-t-' + i + '" data-i="' + i + '" data-onchange="jb-row"' + (it._pk ? " checked" : "") + ' aria-label="Select item ' + (i + 1) + '">' : ""; }
+  // What the bar shows: a tick when all have it, a dash when only some have it.
+  function bkShow(say, good) {
+    var v = bkForm(), bar = document.getElementById("jb-bar"); if (!v || !bar) return; var l = bkShown(v), on = l.filter(function (it) { return it._pk; }).length;
+    bar.querySelectorAll("#jb-all, .jb-s").forEach(function (e) { var m = bkMark(v, e.getAttribute("data-s")); e.checked = m === 2; e.indeterminate = m === 1; });
+    document.getElementById("jb-n").textContent = "Select all (" + l.length + ")"; var w = document.getElementById("jb-say"); w.textContent = say || (on ? on + " selected" : ""); w.className = say && !good ? "late" : "";
+  }
+  function bkTicks(v, say) { document.querySelectorAll("#ji-wrap .jb-t").forEach(function (t) { t.checked = !!v.jitems[+t.getAttribute("data-i")]._pk; }); bkShow(say, true); }
+  function bkAll(v) { if (v._bi) { v._bi = ""; v.jitems.forEach(function (it) { it._pk = it._bh = false; }); } }
+  U.act("jb-row", function (e) { var v = bkForm(), it = v && v.jitems[+e.getAttribute("data-i")]; if (it) { it._pk = e.checked; bkShow(); } });
+  U.act("jb-all", function (e) { var v = bkForm(); if (!v) return; bkShown(v).forEach(function (it) { it._pk = e.checked; }); bkTicks(v); });
+  // Another choice in Item: only those rows show, and nothing is ticked. A row shown as "No step yet" stays when it gets its first step, so that it can get the next one too.
+  U.act("jb-item", function (e) {
+    var v = bkForm(), say = ""; if (!v) return; v._bi = e.value;
+    if (v._bi === "none" && !v.jitems.some(bkNone)) { v._bi = ""; say = "Every item has a step."; e.innerHTML = bkOpts(v); if (e._ssBtn) e._ssBtn.querySelector(".ss-val").textContent = e.options[0].textContent; }
+    v.jitems.forEach(function (it) { it._pk = false; it._bh = !!v._bi && !(v._bi === "none" ? bkNone(it) : bkHas(it) && v._bi === "i:" + it.item_id); });
+    document.querySelectorAll("#ji-wrap .ji-tr").forEach(function (r) { var off = !!v.jitems[+r.getAttribute("data-i")]._bh, p = r.nextElementSibling; r.classList.toggle("jb-off", off); if (p && p.classList.contains("ji-parts-tr")) p.classList.toggle("jb-off", off); });
+    bkTicks(v, say); var w = document.getElementById("ji-wrap"); if (w.getBoundingClientRect().top < 0) w.scrollIntoView();
+  });
+  U.act("jb-step", function (e) {
+    var v = bkForm(), s = e.getAttribute("data-s"), on = e.checked, k = "ji_st_" + SP.slug(s) + "_", kept = {}; if (!v) return;
+    if (!bkShown(v).some(function (it) { return it._pk; })) { bkShow("Press Select all, or tick the items first."); return; }
+    document.querySelectorAll('#ji-wrap input[name^="' + k + '"]').forEach(function (c) {
+      var m = /^(\d+)_(\d+)$/.exec(c.name.slice(k.length)), it = m && v.jitems[+m[1]], p = it && it.parts && it.parts[+m[2]]; if (!p || !it._pk || it._bh || c.checked === on) return;
+      if (c.disabled || (!on && p._su && p._su[s])) { kept[m[1]] = 1; return; } c.checked = on; p.steps[s] = on; // what is assigned already is not taken off here
+    });
+    kept = Object.keys(kept).length; bkShow(kept ? s + (on ? " is not given to " : " stays in ") + many(kept, "item") + " where work is assigned." : "");
+  });
+  // A step ticked by hand in a row: the bar follows.
+  document.addEventListener("change", function (e) {
+    var c = e.target, m = /^ji_st_.+_(\d+)_(\d+)$/.exec((c && c.name) || ""), v = m && document.getElementById("jb-bar") && bkForm(), it = v && v.jitems[+m[1]], p = it && it.parts && it.parts[+m[2]]; if (!p) return;
+    var s = steps().concat(Object.keys(p.steps)).filter(function (x) { return c.name === "ji_st_" + SP.slug(x) + "_" + m[1] + "_" + m[2]; })[0]; if (s) { p.steps[s] = c.checked; bkShow(); }
+  });
+  // The Item box is filled each time it is opened, with the numbers of that moment. "No step yet" can be chosen again, to see what is left.
+  window.UmangLazy = Object.assign(window.UmangLazy || {}, { "jb-item": function (sel) { var v = bkForm(); if (!v) return; sel.innerHTML = bkOpts(v, true); sel.setAttribute("data-lazy", "jb-item"); if (v._bi === "none") sel.selectedIndex = -1; } });
   function dRows(v) {
+    var bk = bkBar(v);
     var dc = v._id && ((U.get("jobs", v._id) || {}).items || []).some(function (x) { return dispatched(v._id, x.lid) > 0; }), box = v._id && !dc && !U.ro();
     var qtyTd = function (it, i) { return box ? '<td class="qc-qty"><input type="number" name="ji_qty_' + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it.qty) + '" aria-label="Quantity of design ' + (i + 1) + '" data-oninput="ji-calc"></td>' : '<td class="numcell"><b>' + U.num(it.qty) + "</b>" + (dc ? '<br><span class="dim ji-lock">Challan is made, so it stays</span>' : "") + "</td>"; };
     var ro = function (x, c) { return '<td class="' + (c || "") + '">' + (x || '<span class="dim">\u2014</span>') + "</td>"; };
     var sizeTd = function (it, i) {
       if (!box) return ro(U.dsize(it), "nowrap"); var side = function (k, t) { return '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '" aria-label="' + t + " of design " + (i + 1) + '" data-oninput="ji-calc">'; };
       return '<td class="jd-sz"><div class="jd-size">' + side("width", "Width") + '<span aria-hidden="true">\u00d7</span>' + side("height", "Height") + '<select name="ji_uom_' + i + '" aria-label="Unit of design ' + (i + 1) + '" data-onchange="ji-calc">' + (D_UNITS.indexOf(it.uom) === -1 ? [it.uom || ""] : []).concat(D_UNITS).map(function (x) { return '<option value="' + esc(x) + '"' + (x === (it.uom || "") ? " selected" : "") + ">" + esc(x || "Unit") + "</option>"; }).join("") + "</select></div></td>"; };
-    return '<div class="qi-wrap" id="ji-wrap"><div class="qi-head"><span class="mf-legend">' + many(v.jitems.length, "design") + ' in this job</span></div><div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table jd-table"><thead><tr><th>No.</th><th>Item Name</th><th>Design Description</th><th>Location</th><th>Size</th><th>Quantity</th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>' +
+    return '<div class="qi-wrap" id="ji-wrap"><div class="qi-head"><span class="mf-legend">' + many(v.jitems.length, "design") + ' in this job</span></div>' + bk + '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table jd-table"><thead><tr><th>No.</th><th>Item Name</th><th>Design Description</th><th>Location</th><th>Size</th><th>Quantity</th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>' +
       v.jitems.map(function (it, i) { fillParts(it); var a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lk = it._lock > 0;
-        return '<tr class="ji-tr" data-i="' + i + '">' + ro(i + 1, "dim") + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + sizeTd(it, i) + qtyTd(it, i) + '<td class="numcell"><output id="ji_area_' + i + '">' + (a === "" ? "\u2014" : U.num(a)) + "</output></td>" +
-          '<td class="qc-act"><button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Leave this design out" aria-label="Leave design ' + (i + 1) + ' out of this job"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + '</button></td></tr><tr class="ji-parts-tr"><td colspan="8">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, jid: v._id, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
+        return '<tr class="ji-tr' + (it._bh ? " jb-off" : "") + '" data-i="' + i + '">' + (bk ? ro('<span class="jb-no">' + bkTick(it, i) + (i + 1) + "</span>", "dim") : ro(i + 1, "dim")) + ro("<b>" + esc(U.nm("items", it.item_id) || "Item") + "</b>" + (lk ? '<br><span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "")) + ro(esc(it.description)) + ro(esc(it.location)) + sizeTd(it, i) + qtyTd(it, i) + '<td class="numcell"><output id="ji_area_' + i + '">' + (a === "" ? "\u2014" : U.num(a)) + "</output></td>" +
+          '<td class="qc-act"><button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Leave this design out" aria-label="Leave design ' + (i + 1) + ' out of this job"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + '</button></td></tr><tr class="ji-parts-tr' + (it._bh ? " jb-off" : "") + '"><td colspan="8">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, jid: v._id, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>"; }).join("") + "</tbody></table></div></div>";
   }
   // Another item in a row: what is typed stays, the parts come from the item's template when it has one. It is a new item for the bill, so it gets a new name; the saved item chosen again (_was) keeps its own, and so its rate.
   function jiPick(it, val) {
@@ -6538,9 +6607,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function jiSel(it) { return it.item_id ? "I:" + it.item_id : ""; }
   var PLUS = '<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>';
   function jiHtml(v) {
-    if (!v.jitems || !v.jitems.length) v.jitems = [jiBlank()]; var goods = U.goods(), long = U.goodsLong(), ro = U.ro(); // a View-only person has no button here
+    if (!v.jitems || !v.jitems.length) v.jitems = [jiBlank()]; var goods = U.goods(), long = U.goodsLong(), ro = U.ro(), bk = bkBar(v); // a View-only person has no button here
     var h = '<div class="qi-wrap" id="ji-wrap"><div class="qi-head"><span class="mf-legend">Jobs <span class="req" aria-hidden="true">*</span></span><span class="qi-tools">' + (ro ? "" : '<button type="button" class="mv-btn ghost sm" data-a="ji-add">＋ Add Job</button>') + '</span></div>' +
-      '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table"><thead><tr><th>Particular <span class="req">*</span></th><th>Item Type <span class="req">*</span></th><th>Description</th><th>Width</th><th>Height</th><th>Location</th><th>Quantity <span class="req">*</span></th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>';
+      bk + '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table ji-table"><thead><tr><th>Particular <span class="req">*</span></th><th>Item Type <span class="req">*</span></th><th>Description</th><th>Width</th><th>Height</th><th>Location</th><th>Quantity <span class="req">*</span></th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Action</th></tr></thead><tbody>';
     v.jitems.forEach(function (it, i) {
       fillParts(it);
       var sel = jiSel(it), old = isQ(it.src), lk = it._lock > 0, bl = onPf(v, it.src), stay = bl || (lk && !v._adm), fix = old || bl || (it._sent > 0 && !v._adm), a = U.qCalc({ width: it.width, height: it.height, qty: it.qty, uom: it.uom }).area, lab = function (t) { return ' aria-label="' + esc(t + " for job " + (i + 1)) + '"'; }, why = bl || old ? "This item is on a proforma, so it stays. Cancel that proforma first." : "Work has started on this item, so only an Admin can change it.", whyS = bl || old ? "This item is on a proforma, so its size stays. Cancel that proforma first." : "This item is delivered, so only an Admin can change its size.";
@@ -6549,14 +6618,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       if (!stay && !old && !ro && U.mayAdd("part-names")) pSel = '<div class="sel-add">' + pSel + '<button type="button" class="sel-plus" data-a="ji-new-item" data-id="' + i + '" title="Add new item" aria-label="Add new item for job ' + (i + 1) + '">' + PLUS + "</button></div>";
       var fixed = function (c, k, name) { return '<input type="text" class="erp-ro' + c + '" value="' + esc(it[k]) + '" readonly tabindex="-1" title="' + whyS + '"' + lab(name) + ">"; }, dim = function (k, name) { return fix ? fixed("", k, name) : '<input type="number" name="ji_' + k + "_" + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it[k]) + '"' + lab(name) + ' data-oninput="ji-calc">'; };
       var words = function (k, key, name, hint) { return '<td class="qc-description"><textarea class="ji-loc" name="ji_' + k + "_" + i + '" rows="1" placeholder="' + hint + '"' + lab(name) + '>' + esc(it[key]) + "</textarea></td>"; };
-      h += '<tr class="ji-tr" data-i="' + i + '"><td class="qc-item_id">' + pSel + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + (bl ? '<span class="dim ji-lock">On a proforma: item and size stay</span>' : v._adm && it._sent > 0 ? '<span class="dim ji-lock">Delivered ' + U.num(it._sent) + ". If you change the item or size, the challan already given to the client may not match.</span>" : "") + "</td>" +
+      h += '<tr class="ji-tr' + (it._bh ? " jb-off" : "") + '" data-i="' + i + '"><td class="qc-item_id">' + (bk && bkHas(it) ? '<div class="jb-first">' + bkTick(it, i) + "<div>" + pSel + "</div></div>" : pSel) + (lk ? '<span class="dim ji-lock">Started \u00b7 ' + U.num(it._lock) + " done or assigned</span>" : "") + (bl ? '<span class="dim ji-lock">On a proforma: item and size stay</span>' : v._adm && it._sent > 0 ? '<span class="dim ji-lock">Delivered ' + U.num(it._sent) + ". If you change the item or size, the challan already given to the client may not match.</span>" : "") + "</td>" +
         '<td class="qc-type"><select name="ji_type_' + i + '"' + lab("Item Type") + (lk ? " disabled" : ' data-onchange="ji-pick"') + '><option value="">Choose</option>' + ITYPES.map(function (t) { return "<option" + (it.type === t ? " selected" : "") + ">" + t + "</option>"; }).join("") + "</select></td>" +
         words("desc", "description", "Description", "Optional") + '<td class="qc-width">' + dim("width", "Width") + '</td><td class="qc-height">' + dim("height", "Height") + "</td>" + words("loc", "location", "Location", "Enter Location") +
         '<td class="qc-qty"><input type="number" name="ji_qty_' + i + '" min="0" step="any" inputmode="decimal" value="' + esc(it.qty) + '"' + (it.max < Infinity ? ' max="' + esc(it.max) + '" title="Up to ' + esc(U.num(it.max)) + '"' : "") + lab("Quantity") + ' data-oninput="ji-calc"></td>' +
         '<td class="qc-uom">' + (fix && it.uom ? fixed(" ji-uom-ro", "uom", "Unit") : '<select name="ji_uom_' + i + '"' + lab("Unit") + ' data-onchange="ji-calc"><option value="">Select Unit</option>' + sizeUnits(it.uom).map(function (x) { return "<option" + (x === it.uom ? " selected" : "") + ">" + esc(x) + "</option>"; }).join("") + "</select>") + "</td>" +
         '<td class="qc-out"><output id="ji_area_' + i + '">' + (a === "" ? "\u2014" : U.num(a)) + "</output></td>" +
         '<td class="qc-act"><span class="ji-acts">' + (ro ? "" : '<button type="button" class="ji-copy" data-a="ji-copy" data-id="' + i + '" title="Copy row" aria-label="Copy row ' + (i + 1) + '">' + JCOPY + "</button>") + '<button type="button" class="qi-del" data-a="ji-del" data-id="' + i + '" title="Remove job item" aria-label="Remove job item ' + (i + 1) + '"' + (v.jitems.length > 1 && !lk ? "" : " disabled") + ">" + JDEL + "</button></span></td></tr>";
-      if (it.type === "Production") h += '<tr class="ji-parts-tr"><td colspan="10">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, jid: v._id, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>";
+      if (it.type === "Production") h += '<tr class="ji-parts-tr' + (it._bh ? " jb-off" : "") + '"><td colspan="10">' + ptHtml(it.parts, i, { qty: n(it.qty), lock: it._made > 0, adm: v._adm, jid: v._id, item: it.item_id, tpl: it._tpl, uom: it.uom, width: it.width, height: it.height }) + "</td></tr>";
     });
     return h + "</tbody></table></div></div>";
   }
@@ -6733,6 +6802,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       init: function () { return { date: U.today() }; }, title: function (v) { return v._id ? "Edit Job " + ((U.get("jobs", v._id) || {}).no || "") : v.rework ? "Free Rework Job" : "Add Job"; }, intro: function (v) { return v.rework ? '<p class="mv-note">This job is free for the client. It goes through production, Quality Check and delivery, but nothing is billed.</p>' : ""; },
       fields: J_FIELDS, extra: function (v) { if (v._d) return dRows(v); var dn = v.project_id && !v._id && !v.rework ? openLines(proj(v.project_id)).filter(function (x) { return x.row; }).length : 0; return (dn ? '<p class="mf-hint">' + many(dn, "approved design") + " of this project " + (dn === 1 ? "has" : "have") + " no job yet. Make that job from Pending Job Creation: tick the designs there and press Add Job.</p>" : "") + djHtml(v) + jiHtml(v); }, readExtra: function (fm, v) { djRead(fm, v); jiRead(fm, v); },
       validate: function (v) {
+        bkAll(v); // all items show again: a message can be about one that the Item box left out
         if (!v._id) v.date = U.today();
         if (P.cur === "design.add-job" && !v._d && !formTicked(v).length) return "Tick the approved designs for this job.";
         var on = v.jitems || [], sum = {};
