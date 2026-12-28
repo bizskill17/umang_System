@@ -38,7 +38,7 @@ function partScope(): array {
     $set = function (string $p, string $id, int $level) use (&$L, &$D): void { if (isset($D[$p][$id]) && (!isset($L[$p][$id]) || $L[$p][$id] > $level)) $L[$p][$id] = $level; };
     $at = function (string $p, $id, int $max) use (&$L): bool { return is_string($id) && $id !== '' && ($L[$p][$id] ?? 9) <= $max; };
     // 1. Their own work
-    $own = ['leads'=>['assigned_to','owner_id','entered_by'], 'recce'=>['assigned_to','ppt_by'], 'designs'=>['designer'], 'quotations'=>['assigned_to','made_by','sales_person'], 'projects'=>['owner','controller'], 'job_assign'=>['assignee'], 'installations'=>['assignee'], 'complaints'=>['assigned_to']];
+    $own = ['leads'=>['assigned_to','owner_id','entered_by'], 'recce'=>['assigned_to','ppt_by'], 'designs'=>['designer'], 'quotations'=>['assigned_to','made_by','sales_person'], 'projects'=>['owner','controller'], 'job_assign'=>['assignee'], 'installations'=>['assignee','ppt_by'], 'complaints'=>['assigned_to']];
     foreach ($own as $p => $keys) foreach ($D[$p] as $id => $b) foreach ($keys as $k) if (($b[$k] ?? '') === $me) { $set($p, (string)$id, 0); break; }
     foreach ($D['leads'] as $id => $b) if (empty($b['entered_by']) && ($b['rec_by'] ?? '') === $me) $set('leads', (string)$id, 0);
     // 2. What belongs to their own leads and projects
@@ -130,9 +130,9 @@ function partScope(): array {
 function partBare(array $b): array { return array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','rec_at','createdAt','updatedAt']))) + ['_p' => 2]; }
 function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
 /* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list.
-   r2 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
+   r3 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
 function partBatch(array $paths, array $tokens, int $cur): array {
-    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r2'; $lists = $vers = [];
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r3'; $lists = $vers = [];
     foreach ($paths as $p) {
         $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
         $rows = partRows($p === 'project_rates' ? djRatesOwn() : partNow()[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);

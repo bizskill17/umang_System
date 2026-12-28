@@ -436,7 +436,7 @@ if ($action === 'jobtasks' && isset($input['change_many'])) {
     if (!$go && !$set) vfFail($held ? 'This work is on a Work Order, so it stays with its vendor. Cancel that quantity in the Work Order first.' : ($same || $items ? 'This work is already with the one you chose.' : 'This work is finished or not there any more. Refresh the page.'));
     txCommit(); reply(['ok' => true, 'moved' => count($go), 'inst' => $set, 'same' => $same, 'gone' => $gone, 'held' => $held]);
 }
-/* A delivery challan with Installation Required gives the installation of an item to its Installation Person & PPT by itself. Items without one wait in Assign Installation, as before.
+/* A delivery challan with Installation Required gives the installation of an item to its Installation Person & PPT by itself: that one installs and makes the PPT. Items without one wait in Assign Installation, as before.
    The target date is that of the project, but never before the challan. */
 function instAuto(string $did, array $d): void {
     global $user; if (empty($d['installation'])) return; $sum = []; $p = null; $now = gmdate('Y-m-d\TH:i:s.v\Z'); $date = (string)($d['date'] ?? '');
@@ -445,7 +445,7 @@ function instAuto(string $did, array $d): void {
         [$jid, $lid] = explode('|', $k, 2); $w = (document('jobs', $jid) ?? [])['installer'][$lid] ?? []; $v = (string)($w['vendor_id'] ?? ''); $u = $v === '' ? (string)($w['assignee'] ?? '') : ''; if ($v === '' && $u === '') continue;
         $row = document($v !== '' ? 'masters/vendors/rows' : 'masters/users/rows', $v !== '' ? $v : $u); if (!$row || ($row['status'] ?? '') === 'Inactive') continue; // somebody who has left: it waits in Assign Installation
         $p ??= document('projects', (string)($d['project_id'] ?? '')) ?? [];
-        $b = ['dispatch_id' => $did, 'job_id' => $jid, 'lid' => $lid, 'project_id' => $d['project_id'] ?? '', 'customer_id' => ($d['customer_id'] ?? '') ?: ($p['customer_id'] ?? ''), 'qty' => $q, 'done' => 0, 'closed' => false, 'assignee' => $u, 'vendor_id' => $v, 'date' => $date, 'target' => max($date, (string)($p['due'] ?? '')), 'remarks' => '', 'log' => [], 'by_itself' => true, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
+        $b = ['dispatch_id' => $did, 'job_id' => $jid, 'lid' => $lid, 'project_id' => $d['project_id'] ?? '', 'customer_id' => ($d['customer_id'] ?? '') ?: ($p['customer_id'] ?? ''), 'qty' => $q, 'done' => 0, 'closed' => false, 'assignee' => $u, 'vendor_id' => $v, 'ppt_by' => $u, 'ppt_vendor' => $v, 'date' => $date, 'target' => max($date, (string)($p['due'] ?? '')), 'remarks' => '', 'log' => [], 'by_itself' => true, 'createdAt' => $now, 'updatedAt' => $now, 'rec_by' => $user['id'], 'rec_at' => $now];
         $iid = bin2hex(random_bytes(12)); checkInstallation($iid, $b, null); vfPut('installations', $iid, $b);
     }
 }

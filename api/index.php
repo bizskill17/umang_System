@@ -437,23 +437,30 @@ function projectPurpose(string $id, array &$b, ?array $old): void {
     if ($old || $foc) $b['purpose_log'] = array_slice(array_merge((array)($old['purpose_log'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'from' => $was, 'to' => $new, 'by0' => $by0, 'by1' => $by]]), -100);
 }
 /* Installation is a section of its own (owner, 26/12/2026), with the same four screens as in Projects. Add or Edit on one of them there lets a person give and update installations
-   and save the certificate of a challan, nothing else of Projects. With Data: Own only: only what is given to them, or belongs to a project or lead they own or control. */
+   and save the certificate of a challan, nothing else of Projects. With Data: Own only: only what is given to them (to install, or for its PPT), or belongs to a project or lead they own or control. */
 const INS_VIEWS = ['installation.assign-installation','installation.pending-installation','installation.installation-pending','installation.installation-master'];
 function insOwnOnly(): bool { global $user; if (!partUser()) return false; return is_array($user['data_own'] ?? null) ? in_array('installation', $user['data_own'], true) : true; }
 function insMine(array $b): bool {
-    global $user; $me = (string)($user['id'] ?? ''); if ($me === '') return false; if (($b['assignee'] ?? '') === $me) return true;
+    global $user; $me = (string)($user['id'] ?? ''); if ($me === '') return false; if (($b['assignee'] ?? '') === $me || ($b['ppt_by'] ?? '') === $me) return true;
     $p = document('projects', (string)($b['project_id'] ?? '-')) ?? []; $l = !empty($p['lead_id']) ? (document('leads', (string)$p['lead_id']) ?? []) : [];
     return in_array($me, [$p['owner'] ?? '', $p['controller'] ?? '', $l['owner_id'] ?? '', $l['assigned_to'] ?? ''], true);
 }
+/* The Installation Person & PPT of an installation (owner, 28/12/2026) always may update it and upload its PPT, without Add or Edit in the rights table, like the PPT Maker of a recce:
+   the quantity installed and new entries, nothing else on it. */
+function insPpt(string $path, string $id, string $action, array $d): bool {
+    global $user; $me = (string)($user['id'] ?? ''); if ($path !== 'installations' || $action !== 'update' || $me === '' || array_diff(array_keys($d), ['done','closed','log','updatedAt'])) return false;
+    $old = document($path, $id); if (!$old || ($old['ppt_by'] ?? '') !== $me) return false; $n = $d + $old; $done = (float)($n['done'] ?? 0);
+    return $done >= (float)($old['done'] ?? 0) - 1e-6 && (!empty($n['closed']) === !empty($old['closed']) || $done >= (float)($n['qty'] ?? 0) - 1e-6);
+}
 function insWork(string $path, string $id, string $action, array $d): bool {
-    if (!in_array($path, ['installations','dispatches'], true) || !in_array($action, ['set','update'], true)) return false;
+    if (!in_array($path, ['installations','dispatches'], true) || !in_array($action, ['set','update'], true)) return false; if (insPpt($path, $id, $action, $d)) return true;
     $w = writeRights(); if ($w === null || !array_intersect(INS_VIEWS, $w)) return false; $own = insOwnOnly(); $old = document($path, $id);
     if ($path === 'installations') { if (!$own) return true; if ($old) return insMine($old);
         $ch = document('dispatches', (string)($d['dispatch_id'] ?? '')) ?? []; $from = !empty($d['from']) ? document('installations', (string)$d['from']) : null; // "from": the rest of an installation of theirs goes to another person
         return insMine(['project_id' => $ch['project_id'] ?? '']) || $from && ($from['dispatch_id'] ?? '') === ($d['dispatch_id'] ?? '') && insMine($from); }
     if ($action !== 'update' || !$old || empty($old['installation']) || array_diff(array_keys($d), ['install_cert','install_date','install_at','install_by','updatedAt'])) return false;
     if (!$own || insMine(['project_id' => $old['project_id'] ?? ''])) return true;
-    foreach (query("SELECT body FROM umang_documents WHERE collection_path='installations' AND body LIKE ?", ['%"dispatch_id":"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $r) if ((json_decode($r, true)['assignee'] ?? '') === (string)$GLOBALS['user']['id']) return true;
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='installations' AND body LIKE ?", ['%"dispatch_id":"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $r) { $r = json_decode($r, true); if (in_array((string)$GLOBALS['user']['id'], [$r['assignee'] ?? '', $r['ppt_by'] ?? ''], true)) return true; }
     return false;
 }
 function permittedWrite(string $path): bool {
@@ -927,6 +934,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
 // Installation can't be given for more than the challan delivered, and never shows more done than was given.
 function checkInstallation(string $id, array $b, ?array $old): void {
     if ($old) foreach (['dispatch_id', 'job_id', 'lid'] as $k) if (($b[$k] ?? '') !== ($old[$k] ?? '')) businessError('The challan and item of an installation can\'t be changed.');
+    // Who installs and the Installation Person & PPT may both enter work: an entry that is there is never lost, also when both save at the same time.
+    $was = array_values((array)($old['log'] ?? [])); if (array_slice(array_values((array)($b['log'] ?? [])), 0, count($was)) != $was) businessError('This installation was updated a moment ago. Close this box and open it again.');
     $d = document('dispatches', (string)($b['dispatch_id'] ?? ''), true); if (!$d || empty($d['installation'])) businessError('This challan needs no installation.');
     $max = 0; foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === ($b['job_id'] ?? '') && ($x['lid'] ?? '') === ($b['lid'] ?? '') && ($x['install'] ?? true) !== false) $max += (float)$x['qty'];
     $q = (float)($b['qty'] ?? 0); $done = (float)($b['done'] ?? 0); if (!($q > 0) || $done < 0 || $done > $q + 1e-6) businessError('The installed quantity can\'t be more than the quantity given.');
@@ -934,6 +943,10 @@ function checkInstallation(string $id, array $b, ?array $old): void {
     foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='installations' AND body LIKE ?", ['%"' . $b['dispatch_id'] . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) { $o = json_decode($r['body'], true); if ($r['id'] !== $id && ($o['dispatch_id'] ?? '') === $b['dispatch_id'] && $o['job_id'] === $b['job_id'] && $o['lid'] === $b['lid']) $use += !empty($o['closed']) ? (float)$o['done'] : (float)$o['qty']; }
     if ($use > $max + 1e-6) businessError('Only ' . $max . ' of this item is on the challan for installation.');
     if ((trim((string)($b['vendor_id'] ?? '')) === '') === (trim((string)($b['assignee'] ?? '')) === '')) businessError('Choose a person or a vendor.');
+    // Installation Person & PPT: one user (ppt_by) or one vendor (ppt_vendor), or nobody. Who is new must be in the list; who stood on this installation before stays, also when Inactive now.
+    $u = (string)($b['ppt_by'] ?? ''); $v = (string)($b['ppt_vendor'] ?? ''); if ($u !== '' && $v !== '') businessError('Choose one Installation Person & PPT.');
+    $was = $old ?? (!empty($b['from']) ? document('installations', (string)$b['from']) : null) ?? [];
+    if ($u !== '' && !in_array($u, [$was['ppt_by'] ?? '', $was['assignee'] ?? ''], true)) instPick('u:' . $u); if ($v !== '' && !in_array($v, [$was['ppt_vendor'] ?? '', $was['vendor_id'] ?? ''], true)) instPick('v:' . $v);
 }
 /* A design record can hold many designs, one in each row ("lines"): k (its number), item_id, description (the words of the client), location, width, height, uom, qty and st:
    '' is pending, completed waits for the client, approved, canceled. A design given before this has no rows: numbers only, and it stays so.
