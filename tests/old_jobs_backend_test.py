@@ -111,7 +111,7 @@ def main():
                 ask(adm,j,qty(5),'less than the 6');ask(adm,j,S(item_id='i1'));ask(adm,j,S(item_id='i3'));ask(adm,j,steps('Printing','Laser'));ask(adm,j,steps('Laser'),'work is already done in Printing');ask(adm,j,S(type='Readymade',parts=[]),'type can');r=adm(j,[ty(2,qty=1)],400);assert says(r,'it can\'t be removed'),r
                 ask(adm,j,lambda i:i['parts'].append(P('L1.2',10,'Cutting',name='Back')) or i['parts'][0].update(name='Front'));ask(adm,j,lambda i:i['parts'].pop());r=adm(j,get('jobs',j)['items']+[ty(2,qty=1)]);assert len(get('jobs',j)['items'])==2
                 put('qc',new('c'),{'job_id':j,'lid':'L1','passed':4,'hold':1,'failed':0,'date':D})
-                ask(adm,j,steps('Printing'),'Assembly or Quality Check has started');ask(adm,j,lambda i:i['parts'].append(P('L1.3',10,'Cutting',name='Back')),'Assembly or Quality Check has started');ask(adm,j,S(width='5',height='2',uom='Foot'))
+                ask(adm,j,steps('Printing'),'Quality Check has started');ask(adm,j,lambda i:i['parts'].append(P('L1.3',10,'Cutting',name='Back')),'Quality Check has started');ask(adm,j,S(width='5',height='2',uom='Foot'))
                 send(p,j,4);ask(man,j,S(width='6',height='2',uom='Foot'),'only an Admin can change its size');ask(adm,j,S(width='',height='',uom='Nos'));ask(adm,j,qty(12));ask(man,j,qty(11))
                 bill(p,src(j),400);ask(adm,j,S(item_id='i1'),'on a proforma invoice');ask(adm,j,S(description='Lit',location='Gate'));ask(adm,j,qty(13))
                 # completed, canceled, and what the View shows
@@ -126,7 +126,7 @@ def main():
                 wo=lambda st,q=6:older('work_orders','w9',{'no':'WO-9','status':st,'vendor_id':'v1','lines':[{'kind':'job_assign','source_id':A,'assignment_key':'job_assign:'+A+':v1','quantity':q,'cancelled':6-q}]});wo('Issued');K=['L1.1|Printing']
                 ask(adm,j,steps('Laser'),'on Work Order WO-9. Cancel or revise',drop_steps=K);assert there(A) and there(B);wo('Issued',0);update('job_assign',B,{'completed':1});ask(adm,j,steps('Laser'),'work is already done in Printing',drop_steps=K);assert there(A);update('job_assign',B,{'completed':0})
                 ask(adm,j,steps('Laser'),drop_steps=K);g=get('jobs',j);assert not there(A) and not there(B) and 'drop_steps' not in g and g['items'][0]['parts'][0]['steps']==['Laser'] and g['edits'][-1]['what'][-1]=='Standee: Printing taken off, it was assigned to Bright Signs (6), Bright Signs (4)',g['edits']
-                ask(adm,j,steps('Laser','Printing'));C=new('s');asg(C,'Printing',10);put('qc',new('c'),{'job_id':j,'lid':'L1','passed':1,'hold':0,'failed':0,'date':D});ask(adm,j,steps('Laser'),'Assembly or Quality Check has started',drop_steps=K);assert there(C)
+                ask(adm,j,steps('Laser','Printing'));C=new('s');asg(C,'Printing',10);put('qc',new('c'),{'job_id':j,'lid':'L1','passed':1,'hold':0,'failed':0,'date':D});ask(adm,j,steps('Laser'),'Quality Check has started',drop_steps=K);assert there(C)
                 # nothing started: a removed row does not read as a change of the others
                 p,_=project(ql('0',9,100,900));j,_s=typed(p,dict(qty=1),dict(qty=2,item_id='i1'));I=get('jobs',j)['items'];adm(j,[dict(I[1],lid='L1')]);assert get('jobs',j)['edits'][-1]['what']==['Standee removed'],get('jobs',j)['edits']
                 print('Older jobs and Edit Job passed: own items with the same money, backup, billed ones stay, quotation free, and what may change at each step for an Admin and for others.')

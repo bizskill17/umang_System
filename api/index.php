@@ -1033,6 +1033,7 @@ function checkParts(array $items): void {
         foreach ($ps as $p) {
             if (empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs at least one step.');
             if (!((float)($p['per'] ?? 0) > 0) || abs((float)($p['qty'] ?? 0) - (float)$p['per'] * (float)($it['qty'] ?? 0)) > 0.01) businessError('The quantity of a part is not right. Open the job again.');
+            if (isset($p['pcs']) && (!is_numeric($p['pcs']) || (float)$p['pcs'] < 1 || (float)$p['pcs'] > 100000 || floor((float)$p['pcs']) != (float)$p['pcs'])) businessError('Pieces in 1 item must be a whole number, 1 or more.');
             if (count($ps) > 1 && trim((string)($p['name'] ?? '')) === '') businessError('Enter a name for every part.');
             if ((string)($p['lid'] ?? '') !== $lids[0]) $lids[] = (string)($p['lid'] ?? '');
         }

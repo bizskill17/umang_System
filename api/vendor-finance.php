@@ -84,13 +84,14 @@ function vfSource(array $ref): array {
     $description=$kind==='installations'?trim('Installation - '.($itemMaster['name']??'').' '.($item['description']??'')):($kind==='job_assign'?trim(($r['stage']??'').' - '.($part!==''?$part.', ':'').($itemMaster['name']??'').' '.($item['description']??'')):((is_array($r['outsource_job']??null)?implode(', ',array_map('strval',$r['outsource_job'])):($r['outsource_job']??''))?:($r['remarks']??'')));
     $qty=$kind==='recce'?($r['units']??1):($kind==='designs'?($r['count']??1):(in_array($kind,['job_assign','installations'],true)?($r['qty']??1):1));
     if(!is_numeric($qty)||!is_finite((float)$qty)||(float)$qty<=0||(float)$qty>1000000000)vfFail('The task quantity is invalid. Correct the assignment first.');
+    $pcs=$kind==='job_assign'?max(1,(int)($pt0['pcs']??1)):1;$qty=(float)$qty*$pcs; // a part counts in items, a Work Order in pieces
     $source=['kind'=>$kind,'source_id'=>$id,'vendor_id'=>$vendor,'assignment_key'=>$kind.':'.$id.':'.$vendor,'department'=>['recce'=>'Recce','designs'=>'Design','job_assign'=>$r['stage']??'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind],
       'reference'=>$r['no']??(isset($job['no'])?$job['no'].(preg_match('/^L(\d+)(?:\.(\d+))?$/',(string)($r['lid']??''),$ln)?'('.$ln[1].')'.(isset($ln[2])?'-'.$ln[2]:''):''):$id),'project_id'=>$pid,'project_no'=>$p['no']??'','customer_id'=>$r['customer_id']??$p['customer_id']??$lead['customer_id']??'',
       'firm_id'=>$r['firm_id']??$p['firm_id']??$lead['firm_id']??'','quantity'=>(float)$qty,'uom'=>str_starts_with((string)($item['src']??''),'D:')||perInch($item)?'Nos':($item['uom']??($kind==='recce'?'Sites':($kind==='designs'?'Designs':'Job'))),
       'description'=>$description?:['recce'=>'Recce','designs'=>'Design','job_assign'=>'Production','projects'=>'Project','dispatches'=>'Delivery','installations'=>'Installation'][$kind].' task','assigned_date'=>$r['date']??'','target'=>$r['target']??$r['due']??$job['target']??'','status'=>$r['status']??(!empty($r['closed'])?'Completed':'In Progress'),'photo'=>$item['photo']??$itemMaster['photo']??$r['attach']??$r['doc']??null];
     // What the Work Order PDF is grouped by, and what the size list shows for each row.
     $iname=trim((string)($itemMaster['name']??''));$size=$item?vfSize($item,$pt0):[];if($size&&isset(VF_AREA[strtolower((string)$source['uom'])]))$source['uom']='Nos';
-    $source['item_name']=$item?($part!==''&&strcasecmp($part,$iname)!==0?$part.($iname!==''?' ('.$iname.')':''):$iname):'';$source['detail']=trim((string)($item['description']??''));$source['location']=trim((string)($item['location']??$r['site_address']??''));$source['contact']=trim((string)($r['site_contact']??''));$source+=$size;
+    $source['item_name']=$item?($part!==''&&strcasecmp($part,$iname)!==0?$part.($iname!==''?' ('.$iname.')':''):$iname):'';$source['detail']=implode(' · ',array_filter([trim((string)($item['description']??'')),trim((string)($pt0['note']??''))],fn($z)=>$z!==''));if($pcs>1)$source['pcs']=$pcs;$source['location']=trim((string)($item['location']??$r['site_address']??''));$source['contact']=trim((string)($r['site_contact']??''));$source+=$size;
     if($kind==='designs')$source['list']=array_values(array_map(fn($l)=>['k'=>(string)$l['k'],'item'=>(string)($l['item']??(document('masters/part-names/rows',(string)($l['item_id']??''))['name']??'')),'detail'=>(string)($l['description']??''),'location'=>(string)($l['location']??''),'width'=>$l['width']??'','height'=>$l['height']??'','unit'=>(string)($l['uom']??''),'qty'=>(float)($l['qty']??0)],array_filter((array)($r['lines']??[]),fn($l)=>($l['st']??'')!=='canceled')));
     $signature=$source;unset($signature['status']);$source['fingerprint']=hash('sha256',json_encode($signature));return $source;
 }
@@ -104,7 +105,7 @@ function vfDone(array $l,array $w): float {
     $manual=$w['accepted'][$l['assignment_key']??'']??null;if($manual!==null)return (float)$manual;
     $kind=(string)($l['kind']??'');$r=document($kind,(string)($l['source_id']??''));if(!$r)return 0;
     $v=vfVendor((string)($kind==='projects'?(($r['outsource_to']??'')?:($r['vendor_id']??'')):($kind==='dispatches'?($r['party']??''):($r['vendor_id']??''))));if($v!==$w['vendor_id'])return 0;
-    if($kind==='job_assign')return (float)($r['completed']??0);if($kind==='installations')return (float)($r['done']??0);
+    if($kind==='job_assign')return (float)($r['completed']??0)*max(1,(int)($l['pcs']??1));if($kind==='installations')return (float)($r['done']??0);
     if($kind==='recce')return (float)($r['done']['completed']??0);if($kind==='designs')return (float)(!empty($r['approval_required'])?($r['done']['approved']??0):($r['done']['completed']??0));
     if($kind==='dispatches')return (float)($l['quantity']??1);return ($r['status']??'')==='Completed'?(float)($l['quantity']??1):0;
 }
@@ -222,10 +223,10 @@ if($action==='workorder'){
           $r=document($kind,(string)$l['source_id'],true);if($r&&vfVendor((string)($r['vendor_id']??''))===$w['vendor_id'])vfSplit($kind,(string)$l['source_id'],$r,$q,$rows,$now,$name);
         }elseif($q<$have-1e-6){
           if(!in_array($kind,['job_assign','installations'],true))vfFail($name.' can only be cancelled completely.');
-          $r=document($kind,(string)$l['source_id'],true);$dk=$kind==='job_assign'?'completed':'done';
-          if($r&&vfVendor((string)($r['vendor_id']??''))===$w['vendor_id']){if(!empty($r['closed'])||(float)$r['qty']-(float)($r[$dk]??0)<$q-1e-6)vfFail($name.' has changed since. Refresh the page.');
-            $n=$r;$r['qty']=round((float)$r['qty']-$q,3);$r['closed']=(float)($r[$dk]??0)>=$r['qty']-1e-6;$r['updatedAt']=$now;vfPut($kind,(string)$l['source_id'],$r);
-            $n['qty']=$q;$n[$dk]=0;$n['closed']=false;$n['log']=[];$n['from']=(string)$l['source_id'];$n['createdAt']=$n['updatedAt']=$now;unset($n['id'],$n['photos'],$n['reassigned'],$n['changed']);vfPut($kind,bin2hex(random_bytes(16)),$n);}
+          $r=document($kind,(string)$l['source_id'],true);$dk=$kind==='job_assign'?'completed':'done';$pc=max(1,(int)($l['pcs']??1));$qi=round($q/$pc,3);if($pc>1&&abs($qi-round($qi))>1e-6)vfFail($name.': 1 item has '.$pc.' pieces, so cancel '.$pc.', '.($pc*2).' and so on.');
+          if($r&&vfVendor((string)($r['vendor_id']??''))===$w['vendor_id']){if(!empty($r['closed'])||(float)$r['qty']-(float)($r[$dk]??0)<$qi-1e-6)vfFail($name.' has changed since. Refresh the page.');
+            $n=$r;$r['qty']=round((float)$r['qty']-$qi,3);$r['closed']=(float)($r[$dk]??0)>=$r['qty']-1e-6;$r['updatedAt']=$now;vfPut($kind,(string)$l['source_id'],$r);
+            $n['qty']=$qi;$n[$dk]=0;$n['closed']=false;$n['log']=[];$n['from']=(string)$l['source_id'];$n['createdAt']=$n['updatedAt']=$now;unset($n['id'],$n['photos'],$n['reassigned'],$n['changed']);vfPut($kind,bin2hex(random_bytes(16)),$n);}
         }
         $l=vfCancelled($l,$q,$reason,$now,$actor);
       }unset($l);

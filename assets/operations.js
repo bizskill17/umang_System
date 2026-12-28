@@ -267,8 +267,7 @@
       var size=function(w,h,u){return w||h?(!U.runInch(u)||w&&h?'':w?'Width ':'Height ')+[w,h].filter(Boolean).join(' x ')+(u?' '+u:''):'';},area=function(w,h,q,u){var a=U.qCalc({width:w,height:h,qty:q,uom:u}).area;return a===''?'':U.num(a);};
       (j.items||[]).forEach(function(it,i){var ps=U.PJ.partsOf(it),one=ps.length===1;
         row([i+1,(U.nm('items',it.item_id)||'')+(it.description?'\n'+it.description:''),size(it.width,it.height,it.uom),it.location||'',U.num(it.qty),area(it.width,it.height,it.qty,it.uom)||(U.perInch(it)?'Nos':it.uom||''),one?(ps[0].steps||[]).join(', '):ps.length?'':'Readymade'],{fill:0.86,bold:0});
-        if(ps.length>1){ps.forEach(function(pt,k){var u=pt.unit||'Inch';row([(i+1)+'.'+(k+1),(pt.name||'')+(pt.note?'\n'+pt.note:''),u==='Nos'?'':size(pt.width,pt.height,u),'',U.num(pt.qty),u==='Nos'?'Nos':area(pt.width,pt.height,pt.qty,u),(pt.steps||[]).join(', ')]);});
-          row([(i+1)+'.'+(ps.length+1),'Assembly','','',U.num(it.qty),'','Assembly']);}
+        if(ps.length>1||one&&n(ps[0].pcs)>1)ps.forEach(function(pt,k){var u=pt.unit||'Inch';row([(i+1)+'.'+(k+1),(pt.name||'')+(pt.note?'\n'+pt.note:''),u==='Nos'?'':size(pt.width,pt.height,u),'',U.num(pt.qty)+(n(pt.pcs)>1?'\n('+U.num(pt.qty*pt.pcs)+' pcs)':''),u==='Nos'?'Nos':area(pt.width,pt.height,pt.qty*(n(pt.pcs)||1),u),(pt.steps||[]).join(', ')]);});
       });
       c.need(40);c.y-=22;var sg='Signature';c.text(sg,X+TW,{size:10,bold:1,right:1});c.hline(X+TW-c.B.widthOfTextAtSize(sg,10),X+TW,c.y-2,0.7);c.y-=10;
     });return bytes;}

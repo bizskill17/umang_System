@@ -84,7 +84,7 @@ const MSG_STEP = ['Printing' => 'P', 'Cutting' => 'C', 'Fabrication' => 'F', 'La
 function mJobItem(array $it): string {
     $name = mName('items', $it['item_id'] ?? '') ?: (mOne($it['description'] ?? '') ?: 'Item'); $size = mSize($it); $parts = array_values(array_filter((array)($it['parts'] ?? []), 'is_array'));
     if ($size === '' && count($parts) === 1 && ($parts[0]['unit'] ?? '') !== 'Nos') $size = mSize(['width' => $parts[0]['width'] ?? '', 'height' => $parts[0]['height'] ?? '', 'uom' => ($parts[0]['unit'] ?? '') ?: 'Inch']);
-    $have = array_filter((array)($it['steps'] ?? []), 'is_string'); $steps = []; foreach (MSG_STEP as $k => $l) if (in_array($k, $have, true)) $steps[] = $l; foreach ($have as $k) if (!isset(MSG_STEP[$k])) $steps[] = $k; // any other step (Assembly, or one of the owner's own) keeps its name
+    $have = array_filter((array)($it['steps'] ?? []), 'is_string'); $steps = []; foreach (MSG_STEP as $k => $l) if (in_array($k, $have, true)) $steps[] = $l; foreach ($have as $k) if (!isset(MSG_STEP[$k]) && $k !== 'Assembly') $steps[] = $k; // any other step keeps its name; Assembly is no step any more
     return $name . ($size !== '' ? ' (' . $size . ')' : '') . ($steps ? ' (' . implode(',', $steps) . ')' : '') . ' - Qty ' . ($it['qty'] ?? '');
 }
 function mMoney($v): string { $v = (float)$v; return $v ? '₹' . number_format($v, 0, '.', ',') : ''; }

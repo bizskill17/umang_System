@@ -9,7 +9,7 @@ var AREA={foot:1,inch:1/144,cm:1/900,metre:10.7639};
 
 /* ================= 1. tasks that nobody has ================= */
 var T={stage:'',ids:{},msg:''};
-function stages(){return J.STAGES.filter(function(s){return s!==J.SP.ASM;});}
+function stages(){return J.STAGES;}
 /* Whose tasks are shown: of the own designs, of the own projects (Owner, Controller), and all that the person sees in full.
    A vendor is chosen only by those with U.mayOutsource. Others tick Required Outsource; then the task waits in its own tile, OS (owner, 25/12/2026). */
 var OS='#outsource';

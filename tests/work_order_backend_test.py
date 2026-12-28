@@ -121,6 +121,18 @@ def main():
     command('save_order',dict(base,id=z,release_surplus=True,lines=[ln('a3','50')]),400)   # done work can't be taken out
     command('save_order',dict(base,id=z,release_surplus=True,charges=[],lines=[ln('a2','25','sqft')]));w=wo(z);assert (w['lines'][2]['cancelled'],w['lines'][2]['quantity'])==(4,0) and w['charges']==[] and w['total_cents']==35400
     command('save_order',dict(base,lines=[ln('a3','50')]))   # free again
+    # A part counts in items, its Work Order in pieces (owner, 28/12/2026): 10 items of 3 pieces are 30, 2 items done are 6 accepted, and only whole items can be cancelled.
+    pj=it(1,'i1','','','Nos',10);pj['parts']=[{'lid':'L1.1','name':'Letter','per':1,'qty':10,'pcs':3,'width':'12','height':'12','unit':'Inch','note':'Red acrylic','steps':['Printing']},{'lid':'L1.2','name':'Frame','per':1,'qty':10,'steps':['Printing']}]
+    put('jobs','jp',{'project_id':'p1','quotation_id':'qz','customer_id':'c1','status':'Pending','lid_seq':1,'items':[pj]});ja('p1a','L1',10,job_id='jp');ja('p1b','L1',10,job_id='jp',lid='L1.2')
+    y=command('save_order',dict(base,lines=[ln('p1a','500',g='0'),ln('p1b','100',g='0')]))['id'];w=wo(y);L=w['lines'];assert [(l['quantity'],l.get('pcs'),l['area'],l['base_cents']) for l in L]==[(30,3,30,1500000),(10,None,None,100000)] and L[0]['detail']=='Row 1 · Red acrylic',L
+    c.call('update',{'path':'job_assign','id':'p1a','data':{'completed':2}});cp=lambda q,st=200:command('cancel_qty',dict(id=y,reason='x',lines=[{'key':key('p1a'),'qty':q}]),st)
+    cp('25',400);cp('4',400);cp('6');L=wo(y)['lines'];assert (L[0]['quantity'],L[0]['cancelled'],L[0]['base_cents'])==(24,6,1200000),L[0];js={r['id']:r for r in rows('job_assign')};assert js['p1a']['qty']==8 and [r['qty'] for r in js.values() if r.get('from')=='p1a']==[2]
+    pay=command('payment',dict(amount='3001',mode='UPI',account='Bank'))['id'];alo=lambda a,st=200:command('allocate',{'allocations':[dict(payment_id=pay,work_order_id=y,amount=a)],'advance_ok':False},st)
+    alo('3001',400);alo('3000')   # 2 items done are 6 pieces x 500
+    bad=json.loads(json.dumps(pj));bad['parts'][0]['pcs']=2
+    for u,q in ((bad,2),(dict(bad,parts=[dict(bad['parts'][0],pcs=2.5),bad['parts'][1]]),2.5)):
+        try:c.call('update',{'path':'jobs','id':'jp','data':{'items':[u]}});assert False,'pieces changed after work was given'
+        except AssertionError as e:assert 'pieces in 1 item' in str(e).lower(),str(e)
     assert len(rows('finance_events'))
     # Accepted work counts only what is still ordered: 2 of 2 are done, so all of it may be paid without a warning.
     command('unallocate',dict(id=next(a['id'] for a in rows('vendor_allocations') if a['work_order_id']==z and a['status']=='Active'),reason='x'))

@@ -174,7 +174,7 @@ function djUnlinkOnce(string $dir): array {
 }
 
 /* Who may change what in a job on which work has started (owner, 26/12/2026: "Admin can change anything of that job according to next step"). The form shows the same; here it is made sure.
-   Started: the quantity not below what is given or done, what has work stays. An Admin may also change the item, the size after delivery, and add steps. After Assembly or Quality Check parts and steps stay.
+   Started: the quantity not below what is given or done, what has work stays. An Admin may also change the item, the size after delivery, and add steps. After Quality Check parts and steps stay. Old Assembly entries hold nothing (owner, 28/12/2026).
    An Admin may also take off a step that is assigned while nothing of it is done (owner, 26/12/2026): $drop holds the steps the form asked about, "<part>|<step>". Their assignments go; returns what to write in the record of changes. */
 function djEditGuard(string $id, array &$b, array $old, array $drop = []): array {
     if (($old['status'] ?? '') === 'Canceled') { if (($b['status'] ?? '') === 'Canceled' && ($b['items'] ?? null) != ($old['items'] ?? null)) businessError('A canceled job can\'t be changed.'); return []; }
@@ -189,7 +189,7 @@ function djEditGuard(string $id, array &$b, array $old, array $drop = []): array
     $parts = function (array $it): array { $o = []; if (!empty($it['parts'])) foreach ($it['parts'] as $p) $o[(string)$p['lid']] = $p; elseif (($it['type'] ?? '') === 'Production' || (!isset($it['type']) && !empty($it['steps']))) $o[(string)$it['lid']] = ['lid' => $it['lid'], 'per' => 1, 'qty' => $it['qty'] ?? 0, 'steps' => array_values(array_diff((array)($it['steps'] ?? []), ['Assembly']))]; return $o; };
     $steps = function (array $p): array { $s = array_values((array)($p['steps'] ?? [])); sort($s); return $s; }; $num = fn($q) => rtrim(rtrim(number_format($q, 3, '.', ''), '0'), '.');
     foreach ((array)($old['items'] ?? []) as $w) {
-        $l = (string)($w['lid'] ?? ''); $nm = (mName('items', $w['item_id'] ?? '') ?: 'An item') . ': '; $P = $parts($w); $made = max($use[$l]['Assembly'] ?? 0, ($qc[$l] ?? 0) + ($hold[$l][1] ?? 0), $sent[$l] ?? 0);
+        $l = (string)($w['lid'] ?? ''); $nm = (mName('items', $w['item_id'] ?? '') ?: 'An item') . ': '; $P = $parts($w); $made = max(($qc[$l] ?? 0) + ($hold[$l][1] ?? 0), $sent[$l] ?? 0);
         if ($adm && $made <= 1e-6 && isset($new[$l])) { $N0 = $parts($new[$l]); foreach ($P as $k => $p) if (isset($N0[$k])) foreach (array_diff((array)($p['steps'] ?? []), (array)($N0[$k]['steps'] ?? [])) as $s) {
             osSet($b, $k . '|' . $s, 0); if (($use[$k][$s] ?? 0) <= 1e-6) continue; $said[] = $nm . djStepOff($id, (string)$k, (string)$s, $nm, in_array($k . '|' . $s, $drop, true)); $use[$k][$s] = 0; } }
         $work = $made; $pu = [];
@@ -200,10 +200,11 @@ function djEditGuard(string $id, array &$b, array $old, array $drop = []): array
         $item = ($x['item_id'] ?? '') !== ($w['item_id'] ?? ''); $size = false; foreach (['width', 'height', 'uom'] as $k) if (trim((string)($x[$k] ?? '')) !== trim((string)($w[$k] ?? ''))) $size = true;
         if (($w['src'] ?? '') !== '' && !djOwn((string)$w['src']) && ($item || $size)) businessError($nm . 'it is billed from the quotation, so its item, size and unit stay. Cancel that proforma first.');
         if (!$adm && $item) businessError($nm . 'work has started on it, so only an Admin can change the item.'); if (!$adm && $size && ($sent[$l] ?? 0) > 0) businessError($nm . 'it is delivered, so only an Admin can change its size.');
-        $N = $parts($x); if ($made > 1e-6 && array_keys($N) != array_keys($P)) businessError($nm . 'Assembly or Quality Check has started, so parts can\'t be added or removed.');
+        $N = $parts($x); if ($made > 1e-6 && array_keys($N) != array_keys($P)) businessError($nm . 'Quality Check has started, so parts can\'t be added or removed.');
         foreach ($P as $k => $p) { $np = $N[$k] ?? null; if (!$np) { if ($pu[$k] > 1e-6) businessError($nm . 'a part with work can\'t be removed.'); continue; }
-            if ($made > 1e-6 && $steps($np) !== $steps($p)) businessError($nm . 'Assembly or Quality Check has started, so the steps can\'t be changed.'); if ($pu[$k] <= 1e-6) continue;
+            if ($made > 1e-6 && $steps($np) !== $steps($p)) businessError($nm . 'Quality Check has started, so the steps can\'t be changed.'); if ($pu[$k] <= 1e-6) continue;
             if (!$adm && $steps($np) !== $steps($p)) businessError($nm . 'work has started on this part, so only an Admin can change its steps.'); foreach ($use[$k] ?? [] as $s => $q) if ($q > 1e-6 && $s !== 'Assembly' && !in_array($s, (array)$np['steps'], true)) businessError($nm . 'work is given for ' . $s . ', so this step can\'t be taken off.');
+            if (max(1, $f($np['pcs'] ?? 1)) != max(1, $f($p['pcs'] ?? 1)) || abs(($f($np['per'] ?? 1) ?: 1) - ($f($p['per'] ?? 1) ?: 1)) > 0.001) businessError($nm . 'work is given for a part, so its pieces in 1 item can\'t be changed.');
             if ($f($np['qty'] ?? 0) < $pu[$k] - 1e-6) businessError($nm . 'the quantity of a part can\'t be less than the ' . $num($pu[$k]) . ' already assigned.'); }
     }
     return $said;
@@ -232,7 +233,7 @@ function djEditText(array $b, array $old): array {
         if (($x['item_id'] ?? '') !== ($w['item_id'] ?? '')) $c[] = 'Item ' . $n . ' to ' . $nm($x);
         if ((float)($x['qty'] ?? 0) !== (float)($w['qty'] ?? 0)) $c[] = 'Quantity ' . (float)($w['qty'] ?? 0) . ' to ' . (float)($x['qty'] ?? 0); if ($size($x) !== $size($w)) $c[] = 'Size ' . $v($size($w)) . ' to ' . $v($size($x));
         foreach (['uom' => 'Unit', 'type' => 'Type', 'description' => 'Description', 'location' => 'Location'] as $f => $t) if (trim((string)($x[$f] ?? '')) !== trim((string)($w[$f] ?? ''))) $c[] = $t . ' ' . $v($w[$f] ?? '') . ' to ' . $v($x[$f] ?? '');
-        $pt = fn($i) => implode('; ', array_map(fn($p) => trim((trim((string)($p['name'] ?? '')) ?: 'Part') . (trim((string)($p['width'] ?? '')) !== '' || trim((string)($p['height'] ?? '')) !== '' ? ' ' . ($p['width'] ?? '') . ' x ' . ($p['height'] ?? '') . ' ' . ($p['unit'] ?? '') : '')) . ': ' . implode(', ', (array)($p['steps'] ?? [])), (array)($i['parts'] ?? [])));
+        $pt = fn($i) => implode('; ', array_map(fn($p) => trim((trim((string)($p['name'] ?? '')) ?: 'Part') . (trim((string)($p['width'] ?? '')) !== '' || trim((string)($p['height'] ?? '')) !== '' ? ' ' . ($p['width'] ?? '') . ' x ' . ($p['height'] ?? '') . ' ' . ($p['unit'] ?? '') : '') . ((float)($p['pcs'] ?? 1) > 1 ? ' (' . (float)$p['pcs'] . ' pcs in 1 item)' : '')) . ': ' . implode(', ', (array)($p['steps'] ?? [])), (array)($i['parts'] ?? [])));
         if (!empty($w['parts']) && $pt($x) !== $pt($w)) $c[] = 'Parts and steps ' . $v($pt($w)) . ' to ' . $v($pt($x)); if ($c) $o[] = $n . ': ' . implode(', ', $c); }
     foreach ($was as $k => $x) if (!in_array($k, $pair, true)) $o[] = $nm($x) . ' removed'; if (($b['designer'] ?? '') !== ($old['designer'] ?? '')) $o[] = 'Designer ' . $v(mNameOf((string)($old['designer'] ?? ''))) . ' to ' . $v(mNameOf((string)($b['designer'] ?? '')));
     return array_map(fn($t) => mb_substr($t, 0, 600), $o);
