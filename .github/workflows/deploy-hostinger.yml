@@ -100,12 +100,14 @@ jobs:
           php -l api/part_names.php
           php -l api/quote_numbers.php
           php -l api/job_delete.php
+          php -l api/ims_projects.php
           php -l api/wo_delete.php
           php -l api/design_jobs.php
           php -l config/database.example.php
           node tests/check-js.cjs
           node tests/adapter_test.cjs
           python3 tests/operations_backend_test.py
+          python3 tests/ims_projects_backend_test.py
           python3 tests/design_lines_backend_test.py
           python3 tests/part_names_backend_test.py
           python3 tests/quote_numbers_backend_test.py

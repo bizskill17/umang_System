@@ -620,6 +620,7 @@ if ($user && !document('_migrations', 'installation-section-v1')) {
 require __DIR__ . '/migrate.php';
 require __DIR__ . '/messaging.php';
 require __DIR__ . '/part.php'; // User Role Employee: only their own part
+require __DIR__ . '/ims_projects.php'; // a project made here is made in the Inventory system too
 require __DIR__ . '/ims.php';
 require __DIR__ . '/design_jobs.php'; // jobs from approved designs, their rates, assigning many tasks
 require __DIR__ . '/proforma.php';
@@ -1208,5 +1209,6 @@ if ($action === 'delete') {
 }
 txCommit();
 purgeFilesNow();
+if ($path === 'projects' && $action !== 'delete') imsProjectsLater();
 if ($action !== 'delete') { try { msgOnWrite($path, $id, $old, $body); } catch (Throwable $e) { error_log('Umang messaging queue: ' . get_class($e)); } }
 reply(['ok' => true, 'id' => $id]);

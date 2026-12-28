@@ -70,7 +70,8 @@ if ($cmd === 'project') {
     $id = (string)($input['id'] ?? ''); $p = preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id) ? (partUser() ? partFind('projects', $id) : document('projects', $id)) : null; $no = trim((string)($p['no'] ?? ''));
     if (!$p || $no === '') reject('Project not found.', 404);
     /* The project there must carry the number exactly as here ("26-27/39", more words may follow). The older projects of the Inventory system have numbers of the old app ("26/27 - 39 - (Signage Work ...)"), which are OTHER projects: never compare the bare numbers. */
-    $M = imsMasters(false); $pids = []; foreach ((array)$M['projects'] as $x) if (preg_match('~^\s*' . preg_quote($no, '~') . '(?!\d)~u', (string)($x['name'] ?? ''))) $pids[(string)$x['id']] = 1;
+    $M = imsMasters(false); $pids = []; foreach ((array)$M['projects'] as $x) if (imsHasNo((string)($x['name'] ?? ''), $no)) $pids[(string)$x['id']] = 1;
+    $made = (string)((document(IMSP, $id) ?? [])['ims_id'] ?? ''); if ($made !== '') $pids[$made] = 1; // made there from here
     $reqs = []; foreach (query("SELECT body FROM umang_documents WHERE collection_path='material_requisitions' AND body LIKE ?", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $b) { $r = json_decode((string)$b, true) ?: []; if (($r['project_id'] ?? '') === $id && !empty($r['ims_id'])) $reqs[(string)$r['ims_id']] = 1; }
     $names = array_column((array)$M['itemNames'], null, 'id'); $items = array_column((array)$M['items'], null, 'id'); $out = ['known' => (bool)$pids, 'issues' => [], 'returns' => []];
     if ($pids || $reqs) foreach (imsMoves() as $k => $l) foreach ($l as $t) { if (!isset($pids[$t['pid']]) && !($k === 'issues' && $t['rid'] !== '' && isset($reqs[$t['rid']]))) continue;

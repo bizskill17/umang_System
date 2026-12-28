@@ -43,12 +43,14 @@ function autoDept(type){var want=type==='Vendor'?'vendor':'signage',d=(M.departm
    The IMS accepts only a project it already has, so for one of ours that it does not have, the project and customer go in the remarks it receives. */
 function ourProject(v){var id=String(v||'');return id.indexOf('u:')===0?U.get('projects',id.slice(2)):null;}
 function custName(p){return U.nm('customers',p.customer_id)||'';}
-function imsProject(p){return(M.projects||[]).find(function(x){return low(x.name)===low(p.no);})||null;}
+// In the Inventory system the name begins with our number: "26-27/39 - (Customer)". Not "26-27/390", and not "26/27 - 39" of the old app, which is another project.
+function hasNo(name,no){var a=low(name),b=low(no);return!!b&&a.indexOf(b)===0&&!/^\d/.test(a.slice(b.length));}
+function imsProject(p){return(M.projects||[]).find(function(x){return hasNo(x.name,p.no);})||null;}
 function imsCustomer(p){var n=low(custName(p));return n?(M.customers||[]).find(function(c){return low(c.name)===n;})||null:null;}
 function projectOpts(v,cust){
  var ours=U.rows('projects').filter(function(p){return('u:'+p.id===v.ims_proj)||(p.no&&p.status!=='Completed'&&p.status!=='Canceled'&&(!cust||low(custName(p))===low(cust.name)));}).sort(function(a,b){return String(b.fy||'').localeCompare(String(a.fy||''))||num(b.seq)-num(a.seq);});
  var have={};U.rows('projects').forEach(function(p){have[low(p.no)]=1;});
- return ours.map(function(p){return{id:'u:'+p.id,name:p.no+(custName(p)?' · '+custName(p):'')};}).concat(opts((M.projects||[]).filter(function(p){return!have[low(p.name)]&&(!cust||low(p.clientName)===low(cust.name));})));}
+ return ours.map(function(p){return{id:'u:'+p.id,name:p.no+(custName(p)?' · '+custName(p):'')};}).concat(opts((M.projects||[]).filter(function(p){return!have[low(p.name)]&&!have[(/^\d\d-\d\d\/\d+/.exec(low(p.name))||[''])[0]]&&(!cust||low(p.clientName)===low(cust.name));})));}
 var TYPES=[{id:'Inhouse',name:'Inhouse'},{id:'Vendor',name:'Vendor'}];
 U.page(FK,function(){U.watch('projects');U.watch(U.m('customers'));if(!ready())return U.loading;
  if(!M){if(!MLOAD&&!MERR)loadMasters();return MERR?'<div class="mv-note warn"><p>'+E(MERR)+'</p><p><button type="button" class="mv-btn primary" data-a="mr-reload" data-id="">Try again</button></p></div>':'<p class="mv-note">Loading items and masters from the Inventory system…</p>';}
