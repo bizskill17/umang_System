@@ -878,7 +878,7 @@ if ($path === 'design_updates' && $action === 'set' && isset($input['data']['lin
 // A quotation that was sent without its prices is never saved by that person: the prices would be lost. The same for a project sent in its short form.
 if (partUser() && in_array($path, ['quotations','projects'], true) && $action !== 'acquire' && !empty((partFind($path, $id) ?? [])['_np'])) reject('This ' . ($path === 'projects' ? 'project' : 'quotation') . ' is not in your part. Contact the administrator.', 403);
 if ($path === 'jobs' && in_array($action, ['set','update','delete'], true) && !$jobWork && designJobsOnly() && document($path, $id) !== null && ($action !== 'update' || array_diff(array_keys((array)($input['data'] ?? [])), ['design_lines','designer','updatedAt']))) reject('You can only link approved designs to this job.', 403);
-if (is_array($input['data'] ?? null)) unset($input['data']['_p'], $input['data']['_np'], $input['data']['_nq']);
+if (is_array($input['data'] ?? null)) unset($input['data']['_p'], $input['data']['_np'], $input['data']['_nq'], $input['data']['_qs']);
 if ($action === 'acquire') {
     if ($path !== 'counters') reject('Only counters support leases.');
     $holder = hash('sha256', session_id() . ':' . (string)($input['holder'] ?? ''));
@@ -978,6 +978,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && $old) { $off = djEditGuard($id, $body, $old, $drop); if (($body['status'] ?? '') !== 'Canceled' && ($t = array_merge(djEditText($body, $old), $off, djChanged($id, $body, $old, $chg)))) $body['edits'] = array_slice(array_merge((array)($old['edits'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'what' => $t]]), -200); }
     if ($path === 'project_rates') djCheckRates($id, $body, $old);
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !(document('masters/part-names/rows', $id) || ($old && document('masters/items/rows', $id)))) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
+    if ($path === 'projects') projectLead($id, $body, $old);
     if ($path === 'projects' && !empty($body['quotation_id']) && (!$old || ($old['quotation_id'] ?? '') !== $body['quotation_id'])) {
         $qid = (string)$body['quotation_id']; $q = document('quotations', $qid, true);
         if (!$q || ($q['status'] ?? '') !== 'Approved') businessError('Create projects only from successful quotations.');
@@ -1179,6 +1180,38 @@ function quotationInJobs(string $id, array $body, array $old): string {
     return '';
 }
 // The project number is written on its quotation together with the project: both are saved, or neither.
+/* Design Missing Project (owner, 29/12/2026): a project can be made from a lead without a quotation. Before, only an approved quotation joined the two, and the approved designs of the lead never came to a job.
+   One project for a lead this way; every approved quotation still makes its own. Linking a project that is there already was not wanted ("Link Project no need"), so the lead of a project stays. */
+function projectLead(string $id, array &$b, ?array $old): void {
+    $l = (string)($b['lead_id'] ?? ''); $was = (string)($old['lead_id'] ?? ''); $qid = (string)($b['quotation_id'] ?? '');
+    if ($l === $was || ($qid !== '' && $qid !== (string)($old['quotation_id'] ?? ''))) return; // a project made from a quotation takes the lead of that quotation, see below
+    if ($old) businessError('The lead of a project can\'t be changed.');
+    $lead = document('leads', $l, true); if (!$lead || (partUser() && !partFind('leads', $l))) businessError('This lead no longer exists.'); if (($lead['status'] ?? '') === 'Canceled') businessError('This lead is canceled.');
+    $b['customer_id'] = $lead['customer_id'] ?? '';
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='projects' AND body LIKE ?", ['%"' . $l . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $x = json_decode($r['body'], true); if (($x['lead_id'] ?? '') === $l && ($x['status'] ?? '') !== 'Canceled') businessError('Project ' . ($x['no'] ?? '') . ' is there for this lead already.');
+    }
+}
+/* The quotation of a lead goes to the project that was made from the lead without it, so that no second project is made from it: when the project is made, and when the quotation is approved later.
+   Only an approved one of the same firm and customer, and only while the project has no other quotation. */
+function projectQuotes(string $pid): bool { // has the project a quotation?
+    foreach (query("SELECT body FROM umang_documents WHERE collection_path='quotations' AND body LIKE ?", ['%"' . $pid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $r) { $q = json_decode($r, true); if (($q['project_id'] ?? '') === $pid && ($q['status'] ?? '') !== 'Canceled') return true; } return false;
+}
+function leadQuotation(string $id, array $p): void {
+    $l = (string)($p['lead_id'] ?? ''); if ($l === '' || !empty($p['quotation_id']) || projectQuotes($id)) return; $best = null;
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='quotations' AND body LIKE ?", ['%"' . $l . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $q = json_decode($r['body'], true); if (($q['lead_id'] ?? '') !== $l || ($q['status'] ?? '') !== 'Approved' || !empty($q['project_id']) || ($q['firm_id'] ?? '') !== ($p['firm_id'] ?? '') || ($q['customer_id'] ?? '') !== ($p['customer_id'] ?? '')) continue;
+        $k = ($q['approved_at'] ?? '') . '|' . ($q['approved_time'] ?? '') . '|' . $r['id']; if (!$best || $k > $best[0]) $best = [$k, (string)$r['id']];
+    }
+    if ($best && ($q = document('quotations', $best[1], true)) && empty($q['project_id'])) { $q['project_id'] = $id; query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['quotations', $best[1], json_encode($q, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]); }
+}
+function leadProject(array &$q, ?array $old): void {
+    if (($q['status'] ?? '') !== 'Approved' || ($old['status'] ?? '') === 'Approved' || !empty($q['project_id']) || empty($q['lead_id'])) return; $hit = [];
+    foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='projects' AND body LIKE ?", ['%"' . $q['lead_id'] . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $p = json_decode($r['body'], true); if (($p['lead_id'] ?? '') === $q['lead_id'] && ($p['status'] ?? '') === 'In Progress' && empty($p['order_canceled']) && empty($p['quotation_id']) && ($p['firm_id'] ?? '') === ($q['firm_id'] ?? '') && ($p['customer_id'] ?? '') === ($q['customer_id'] ?? '') && !projectQuotes((string)$r['id'])) $hit[] = (string)$r['id'];
+    }
+    if (count($hit) === 1) $q['project_id'] = $hit[0];
+}
 function linkQuotation(string $id, array $p): void {
     $qid = (string)($p['quotation_id'] ?? ''); $q = $qid === '' ? null : document('quotations', $qid, true);
     if (!$q || !empty($q['project_id'])) return;
@@ -1274,6 +1307,7 @@ if ($action === 'delete') {
     if ($action === 'update' && !$old) { txRollback(); reject('Record no longer exists.', 404); }
     if ($action === 'update') $body = array_merge($old, $body);
     validateOperations($path, $id, $body, $old);
+    if ($path === 'quotations') leadProject($body, $old);
     if ($path !== 'counters' && $path !== 'masters/users/rows') { // who typed it in, kept apart from any "Entered By" or "Update By" field on the form
         $now = gmdate('Y-m-d\TH:i:s\Z');
         if ($old) { $body['rec_by'] = $old['rec_by'] ?? ''; $body['rec_at'] = $old['rec_at'] ?? ''; $body['upd_by'] = $user['id']; $body['upd_at'] = $now; }
@@ -1291,7 +1325,7 @@ if ($action === 'delete') {
     }
     if ($path === 'counters' && (!isset($body['next']) || !is_int($body['next']) || $body['next'] < (int)($old['next'] ?? 1))) { txRollback(); reject('Invalid counter value.'); }
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$path, $id, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
-    if ($path === 'projects') linkQuotation($id, $body);
+    if ($path === 'projects') { linkQuotation($id, $body); if (!$old) leadQuotation($id, $body); }
     if ($path === 'job_assign') osAfter($body, $old);
     if ($path === 'dispatches' && !$old) instAuto($id, $body);
     if ($path === 'proformas' && $old && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') djUnlink([(string)($body['project_id'] ?? '')]);

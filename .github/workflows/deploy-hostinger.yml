@@ -162,7 +162,7 @@ jobs:
           - vendors quotation_mode part_list design_flow_live datefmt design_lines design_rows_live bulk_change_live work_order_size_live quote_note_live
           - live_fixes add_job_form work_order_ui work_order_club perm_table installation_section job_item_live
           - parts job_types project_sheet quotation_save_live quote_photo_live running_inch quote_order typed_jobs_live filter_choices job_edit_live purpose_live
-          - lead_subs returns receipts list_tools requisition pending_quotation employee project_summary
+          - lead_subs returns receipts list_tools requisition pending_quotation employee project_summary missing_project_live
           - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview delivery_mode_live delivery_certificate dispatch_pdf description_lines_live fab_change_live installation_ppt_live job_bulk_steps
           - quotation_revise mobile migration_ui pager spinner design_jobs design_rights design_group design_edit_approved recce_documents search_visible connection job_size_live
     steps:

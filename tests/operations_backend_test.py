@@ -1,5 +1,5 @@
 """Operational validation against an isolated SQLite store; never accesses production."""
-import json, os, shutil, socket, subprocess, tempfile, time
+import json, os, shutil, socket, subprocess, tempfile, time, sqlite3
 from pathlib import Path
 from backend_test import Client, ADMIN_PASSWORD
 ROOT=Path(__file__).resolve().parents[1]
@@ -19,6 +19,8 @@ def main():
                     except OSError:time.sleep(.05)
                 c=Client(f'http://127.0.0.1:{port}/api/index.php');c.login()
                 def put(path,id,data,status=200):return c.call('set',{'path':path,'id':id,'data':data},expected=status)
+                def more(path,id,data): # one more project of the same lead, as several approved quotations make them
+                    d=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);d.execute('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)',[path,id,json.dumps(data)]);d.execute('INSERT INTO umang_changes(path,id) VALUES(?,?)',[path,id]);d.commit();d.close()
                 def update(path,id,data,status=200):return c.call('update',{'path':path,'id':id,'data':data},expected=status)
                 def delete(path,id,status=200):return c.call('delete',{'path':path,'id':id},expected=status)
                 put('masters/state/rows','s1',{'name':'Assam'})
@@ -59,7 +61,6 @@ def main():
                 update('quotations','qk',{'project_id':'pk','remarks':'ok'});update('quotations','qk',{'project_id':'p1'},400);update('quotations','qk',{'lead_id':'other'},400)
                 put('projects','pk2',{'quotation_id':'qk','status':'In Progress'},400)
                 # A project saved before this fix gets its number on the quotation once, by itself.
-                import sqlite3
                 db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);old=json.loads(db.execute("SELECT body FROM umang_documents WHERE collection_path='quotations' AND id='qk'").fetchone()[0]);old['project_id']=''
                 db.execute("UPDATE umang_documents SET body=? WHERE collection_path='quotations' AND id='qk'",[json.dumps(old)]);db.execute("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='quotation-link-v1'");db.commit();db.close()
                 qk=c.call('get&path=quotations&id=qk')['data'];assert qk['project_id']=='pk' and qk['remarks']=='ok'
@@ -86,7 +87,7 @@ def main():
                 put('quotations','qf',{'status':'Approved','customer_id':'c1','total':100,'items':[line('b','10',lk='0')]});newjob('jr3',src='qf:0')
                 update('quotations','qf',dict(back,items=[line('a','1',lk='1')]))
                 # Approved designs in a job: only approvals of a design of this project or its lead, each in one live job; the designer is taken from the design.
-                put('quotations','qd',{'status':'Approved','customer_id':'c1','items':[{'lk':'0','qty':'50'}]});put('projects','pd',{'status':'In Progress','lead_id':'l1','sheet_status':'Submitted'});put('projects','pe',{'status':'In Progress','sheet_status':'Submitted'})
+                put('quotations','qd',{'status':'Approved','customer_id':'c1','items':[{'lk':'0','qty':'50'}]});more('projects','pd',{'status':'In Progress','lead_id':'l1','sheet_status':'Submitted'});put('projects','pe',{'status':'In Progress','sheet_status':'Submitted'})
                 put('designs','dd',{'project_id':'pd','count':50,'designer':'u7','done':{'completed':21,'approved':21}});put('designs','dl',{'lead_id':'l1','count':1,'vendor_id':'v1','designer':''});put('designs','de',{'project_id':'pe','count':1,'designer':'u8'})
                 put('design_updates','w1',{'design_id':'dd','kind':'work','completed':10});put('design_updates','a1',{'design_id':'dd','kind':'approval','approved':10,'update_id':'w1'});put('design_updates','a2',{'design_id':'dd','kind':'approval','approved':11})
                 put('design_updates','a3',{'design_id':'dl','kind':'approval','approved':1});put('design_updates','a4',{'design_id':'de','kind':'approval','approved':1})
@@ -262,7 +263,7 @@ def main():
                 P={n:mk('f'+n,'File '+n,allowed_views=screens,data_own=everything) for n in ['lowner','lassign','powner','pctrl','recce','other']}
                 put('leads','fl',{'lead_no':'F5','customer_id':'c1','firm_id':'f1','owner_id':'flowner','assigned_to':'flassign'});put('leads/fl/followups','ff1',{'status':'Follow Up Again','remarks':'call'})
                 put('leads','fz',{'lead_no':'Z','customer_id':'c1','firm_id':'f1','owner_id':'zz'})
-                put('projects','fp',{'status':'In Progress','customer_id':'c1','lead_id':'fl','owner':'fpowner','controller':'fpctrl'});put('projects','fp2',{'status':'In Progress','customer_id':'c1','lead_id':'fl','owner':'zz','controller':'zz'});put('projects','fpz',{'status':'In Progress','customer_id':'c1','lead_id':'fz','owner':'zz'})
+                put('projects','fp',{'status':'In Progress','customer_id':'c1','lead_id':'fl','owner':'fpowner','controller':'fpctrl'});more('projects','fp2',{'status':'In Progress','customer_id':'c1','lead_id':'fl','owner':'zz','controller':'zz'});put('projects','fpz',{'status':'In Progress','customer_id':'c1','lead_id':'fz','owner':'zz'})
                 put('recce','frl',{'units':1,'lead_id':'fl','assigned_to':'frecce'});put('recce','frp',{'units':1,'lead_id':'fl','project_id':'fp','assigned_to':'zz'});put('recce','frz',{'units':1,'lead_id':'fz','assigned_to':'zz'})
                 put('designs','fdl',{'count':1,'lead_id':'fl','designer':'zz'});put('quotations','fq',{'status':'Pending Checking','customer_id':'c1','lead_id':'fl','made_by':'zz','sales_person':'zz'});put('quotations','fqz',{'status':'Approved','customer_id':'c1','lead_id':'fz','made_by':'zz'})
                 put('complaints','fc',{'project_id':'fp','status':'Open','assigned_to':'zz'});put('jobs','fj',{'rework':{'ref':'t'},'project_id':'fp','date':'2026-12-24','items':[]});put('job_assign','fa',{'job_id':'fj','stage':'Printing','assignee':'zz'})
@@ -317,7 +318,7 @@ def main():
                 o1=mk('own1','Own One',allowed_views=QS,perm_add=[],perm_edit=QS,data_own=['quotations']);o1.call('update',{'path':'quotations','id':'ow3','data':{'remarks':'x'}},expected=403);o1.call('update',{'path':'quotations','id':'ow6','data':{'remarks':'x'}},expected=403)
                 o1.call('update',{'path':'quotations','id':'ow4','data':{'status':'Pending Sending'}});assert 'w4' not in qs(o1)
                 # A browser that still holds the lists of the older rule gets them again, although no record has changed.
-                t=o1.call('batch&paths=quotations&vers=')['vers']['quotations'];assert 'r4-' in t and not o1.call('batch&paths=quotations&vers='+t)['lists'];old=t.split('r4-')[0]+'-'+'0'*16;assert o1.call('batch&paths=quotations&vers='+old)['lists'].get('quotations')
+                t=o1.call('batch&paths=quotations&vers=')['vers']['quotations'];assert 'r5-' in t and not o1.call('batch&paths=quotations&vers='+t)['lists'];old=t.split('r5-')[0]+'-'+'0'*16;assert o1.call('batch&paths=quotations&vers='+old)['lists'].get('quotations')
                 # Installation became a section of its own (owner, 26/12/2026). The rights given while its screens stood in Recce go with them, and so does the Data choice of Recce; nobody gets more or less.
                 IT=['assign-installation','pending-installation','installation-pending','installation-master'];RO=['recce.'+x for x in IT];IN=['installation.'+x for x in IT]
                 shapes={'i1':dict(allowed_views=RO+['recce.in-progress'],perm_add=RO[:2],perm_edit=[RO[1],'recce.in-progress'],data_own=['recce','design','projects']),'i2':dict(allowed_views=RO,perm_add=[],perm_edit=[RO[1]],data_own=[]),'i3':dict(allowed_views=None,data_own=['recce']),'i4':dict(allowed_views=['recce.in-progress'],data_own=['recce','projects']),'i5':dict(allowed_views=[RO[1]],role_id='emp'),'i6':dict(allowed_views=['design.master'],data_own=['design','projects'])}

@@ -133,12 +133,12 @@
   U.excelIcon = '<svg width="23" height="23" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M9 3h11a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H9" fill="#e7f4ec" stroke="#168047" stroke-width="1.5"/><path d="M13 7h6M13 11h6M13 15h6M16 6v12" stroke="#168047" stroke-width="1.2"/><path d="M2 6l10-2v16L2 18z" fill="#168047"/><path d="M5 9l4 6M9 9l-4 6" stroke="white" stroke-width="1.8" stroke-linecap="round"/></svg>';
   U.excelButton = function (id) { return '<button type="button" class="app-excel ops-excel" data-ops="excel"'+(id?' data-export-id="'+id+'"':'')+' title="Download Excel" aria-label="Download Excel">'+U.excelIcon+'</button>'; };
   var table=U.table, exports=new Map(), exportSeq=0;
-  U.table=function(cols,rows,rowCls,empty,allRows){
+  U.table=function(cols,rows,rowCls,empty,allRows,allCols){ // allRows, allCols: what Excel and PDF hold, where the screen shows less
     if(U._look)return table(cols,rows);
     // the client and project filters are applied here once, so the screen, Excel and PDF hold the same rows
     var all=allRows||rows,main=!U._tblDone;if(U._inPage&&U._ownF){var st=U.st();rows=U.pickRows(rows);if(allRows)all=U.pickRows(allRows);else all=rows;if((st.xc||st.xp)&&main)U._ownN=rows.length;}
     U._picked=true;var h=table(cols,rows,rowCls,empty);U._picked=false;if(U._ownN!=null){U._onlyN=U._onlyN==null?U._ownN:U._onlyN;U._ownN=null;}
-    var id=String(++exportSeq), filtered=U.onlyRows(all);
+    var id=String(++exportSeq), filtered=U.onlyRows(all);cols=allCols||cols;
     var keep=cols.map(function(c,i){return /action/i.test(plain(c[0]))||c[2]==='act'||c[2]==='pick'? -1:i;}).filter(function(i){return i>=0;});
     exports.set(id,{cols:cols,rows:filtered,keep:keep});if(exports.size>120)exports.delete(exports.keys().next().value);
     return '<div class="ops-table" data-export="'+id+'">'+U.excelButton(id)+h+'</div>';

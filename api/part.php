@@ -10,6 +10,8 @@ const PART_PATHS = ['leads','quotations','quote_followups','projects','recce','r
 const PART_MONEY = ['proformas','invoices','payments','receipts','receipt_allocations','client_openings','credit_notes','bill_waivers'];
 const PART_VENDOR = ['work_orders','work_order_versions','vendor_payments','vendor_allocations','vendor_refunds','vendor_openings','vendor_materials','finance_events'];
 const PART_STUB = ['no','lead_no','fy','seq','ym','status','customer_id','firm_id','lead_id','project_id','quotation_id','job_id','dispatch_id','owner_id','assigned_to','owner','controller','purpose','approved_by','order_canceled','lead_category_id','lead_subcategory_id','lead_subcategory_ids'];
+/* How far a quotation of a lead is, the furthest first; the same words as leadQuote in index.html. */
+const LEAD_QUOTE = ['Rejected' => [1, 'Rejected'], 'Pending Prepare Quotation' => [2, 'Pending Prepare Quotation'], 'Pending Checking' => [3, 'Pending Checking'], 'Pending Sending' => [4, 'Pending Sending'], 'Pending Approval' => [5, 'Pending Client Approval'], 'Approved' => [6, 'Approved']];
 const PART_LINKS = ['lead_id'=>'leads','project_id'=>'projects','quotation_id'=>'quotations','job_id'=>'jobs','dispatch_id'=>'dispatches','recce_id'=>'recce','design_id'=>'designs','complaint_id'=>'complaints','proforma_id'=>'proformas','invoice_id'=>'invoices','receipt_id'=>'receipts','installation_id'=>'installations'];
 
 function partUser(): bool {
@@ -101,8 +103,8 @@ function partScope(): array {
     // Pending Prepare Quotation also shows every open project that has no quotation yet (owner, 25/12/2026); with Own only for Quotations, their own projects. A canceled quotation does not count.
     $noQuote = []; $allQ = in_array('quotations', partOpen(), true);
     if (partRight(['quotations.prepare'])) {
-        $has = []; foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled') { $has['q:' . $id] = 1; if (is_string($b['project_id'] ?? null)) $has['p:' . $b['project_id']] = 1; }
-        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isFoc($b) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')])) $noQuote[$id] = 1;
+        $has = []; foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled') { $has['q:' . $id] = 1; if (is_string($b['project_id'] ?? null)) $has['p:' . $b['project_id']] = 1; if (empty($b['project_id']) && ($b['status'] ?? '') !== 'Approved' && is_string($b['lead_id'] ?? null) && $b['lead_id'] !== '') $has['l:' . $b['lead_id']] = 1; }
+        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isFoc($b) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')]) && !(empty($b['quotation_id']) && isset($has['l:' . ($b['lead_id'] ?? '')]))) $noQuote[$id] = 1; // made from a lead: the quotation of the lead is on its way
     }
     // The tick "Assign Outsource": every task marked Required Outsource, of whichever designer, is shown to this person (owner, 25/12/2026).
     if (osTick()) foreach ($D['jobs'] as $id => $b) if (!empty($b['need_outsource']) && !in_array($b['status'] ?? '', ['Canceled','Completed'], true)) { $set('jobs', (string)$id, 2); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
@@ -126,6 +128,11 @@ function partScope(): array {
         $b = array_pop($todo);
         foreach (PART_LINKS as $k => $p) { $id = $b[$k] ?? ''; if (!is_string($id) || $id === '' || isset($out[$p][$id]) || !isset($D[$p][$id])) continue; $s = array_intersect_key($D[$p][$id], array_flip(PART_STUB)); $s['_p'] = 3; $out[$p][$id] = $s; $todo[] = $s; }
     }
+    // Design Missing Project (owner, 29/12/2026) shows how far the quotation of the lead is. Of a quotation that is not theirs only that one word is sent, on the lead (_qs).
+    if (partRight(['design.missing-project'])) {
+        $q = []; foreach ($D['quotations'] as $b) { $l = (string)($b['lead_id'] ?? ''); $r = LEAD_QUOTE[$b['status'] ?? ''] ?? null; if ($l !== '' && $r && empty($b['project_id']) && $r[0] > ($q[$l][0] ?? 0)) $q[$l] = $r; }
+        foreach ($L['designs'] as $id => $level) { $b = $D['designs'][$id]; $l = (string)($b['lead_id'] ?? ''); if ($l !== '' && empty($b['project_id']) && isset($out['leads'][$l])) $out['leads'][$l]['_qs'] = $q[$l][1] ?? 'No quotation'; }
+    }
     foreach ($out as &$rows) ksort($rows, SORT_STRING); unset($rows);
     return $out;
 }
@@ -133,9 +140,9 @@ function partScope(): array {
 function partBare(array $b): array { return array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','rec_at','createdAt','updatedAt']))) + ['_p' => 2]; }
 function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
 /* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list.
-   r4 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
+   r5 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
 function partBatch(array $paths, array $tokens, int $cur): array {
-    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r4'; $lists = $vers = [];
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r5'; $lists = $vers = [];
     foreach ($paths as $p) {
         $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
         $rows = partRows($p === 'project_rates' ? djRatesOwn() : partNow()[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);
