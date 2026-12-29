@@ -103,6 +103,7 @@ jobs:
           php -l api/ims_projects.php
           php -l api/wo_delete.php
           php -l api/project_reset.php
+          php -l api/design_delete.php
           php -l api/design_jobs.php
           php -l config/database.example.php
           node tests/check-js.cjs
@@ -125,6 +126,7 @@ jobs:
           python3 tests/job_item_backend_test.py
           python3 tests/wo_delete_backend_test.py
           python3 tests/project_reset_backend_test.py
+          python3 tests/design_delete_backend_test.py
           python3 tests/messaging_backend_test.py
           php -l api/migrate.php
           php -l api/migrate_lib.php

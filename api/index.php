@@ -700,6 +700,17 @@ if ($user && !document('_migrations', 'project-reset-6-v1')) {
         txCommit();
     } catch (Throwable $e) { txRollback(); error_log('Umang project reset: ' . get_class($e) . ' ' . $e->getMessage()); }
 }
+// Once only: two designs given before designs had item names are deleted, on the owner's word (29/12/2026: "Delete designs DSN-26-27/1 and DSN-26-27/6 and make it live"). See design_delete.php.
+if ($user && !document('_migrations', 'design-delete-1-6-v1')) {
+    require_once __DIR__ . '/design_delete.php'; txBegin();
+    try {
+        if (!document('_migrations', 'design-delete-1-6-v1')) {
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','design-delete-1-6-v1','{}')"); $done = designDeleteOnce(['DSN-26-27/1', 'DSN-26-27/6'], dirname(__DIR__, 2) . '/config');
+            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', 'design-delete-1-6-v1']);
+        }
+        txCommit();
+    } catch (Throwable $e) { txRollback(); error_log('Umang design delete: ' . get_class($e) . ' ' . $e->getMessage()); }
+}
 // Once only: a wrong first name of a user is put right (owner, 26/12/2026). Everything that names the user goes by the id, so nothing else changes.
 if ($user && !document('_migrations', 'user-name-v1')) {
     txBegin();
