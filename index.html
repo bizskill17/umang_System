@@ -7327,21 +7327,54 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function dLine(x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { description: x.description || "", uom: x.uom || "", location: x.location || "" }, rate = 0; if (isD(it.src) || isJ(it.src)) rate = U.DJ ? U.DJ.pieceRate(j.project_id, it.src) : 0; else if (it.src) { var sp = it.src.split(":"), q = U.get("quotations", sp[0]); var ql = U.qLine(q, sp[1]); if (ql) rate = U.perInch(ql) && n(ql.qty) > 0 && ql.base != null ? n(ql.base) / n(ql.qty) : n(ql.rate); } return { j: j, it: it, rate: rate }; }
   function dAmt(d) { return U.round2((d.items || []).reduce(function (s, x) { return s + n(x.qty) * dLine(x).rate; }, 0)); }
   function dQno(d) { return ((U.get("quotations", ((d.items || []).map(function (x) { return dLine(x).j.quotation_id; }).filter(Boolean))[0]) || projQuotes(d.project_id)[0] || pQuote(proj(d.project_id)) || {}).no) || ""; }
+  /* Dispatch PDF (owner, 29/12/2026: "No need to show job item no , project no - make 5 mockup image with logo", then "used 5"): Client Copy and Office Copy on one A4 page, each with the logo of the firm and two places to sign.
+     A long challan does not fit in half a page: then each copy has pages of its own. */
+  async function dispatchPdf(d, p, firm) {
+    var NAVY = [0, .227, .376], SOFT = [.29, .36, .41], HAIR = [.79, .83, .85], PALE = [.933, .957, .973], logos = [], hasLogo = !!(firm.logo && firm.logo.id);
+    var one = function (t) { return String(t == null ? "" : t).trim().replace(/\s*\n\s*/g, ", ").replace(/,\s*,/g, ","); };
+    var info = [["Dispatch No.", d.no], ["Delivery Date", U.dmy(d.date)], ["Customer", cust(d)], ["Qtn No.", dQno(d)], ["Mode", dMode(d)], ["Delivered By", U.user(d.delivered_by)], ["Vehicle", U.nm("vehicles", d.vehicle)], ["Transporter/Courier", U.nm("transporters", d.transporter)], ["Your PO No.", p.po_no ? p.po_no + (p.po_date ? " / " + U.dmy(p.po_date) : "") : ""]].filter(function (r) { return r[1]; });
+    var rows = (d.items || []).map(function (x, i) { var l = dLine(x); return [String(i + 1), U.nm("items", l.it.item_id) || "Item", l.it.description || "", U.num(x.qty), U.pcs(l.it), l.rate ? U.num(l.rate) : ""]; });
+    var bytes = await U.makePdf(function (c) {
+      var X = 36, R = c.W - 36, TW = R - X, H = c.y + c.M, MID = H / 2, page = 0, SIGN = 62, LB = 11.5, S = 9.3;
+      var cols = [["Sl.", 28], ["Item", 140], ["Description", 0], ["Dispatch Qty", 74, 1], ["UOM", 46], ["Rate", 56, 1]]; cols[2][1] = TW - cols.reduce(function (t, k) { return t + k[1]; }, 0);
+      var adr = c.wrap(one(firm.address), c.F, 8.6, 225).filter(Boolean), nameL = hasLogo ? [] : c.wrap(firm.name || "", c.B, 13, 330).filter(Boolean), headH = Math.max(46, (hasLogo ? 0 : nameL.length * 16 + 4) + adr.length * 12) + 8;
+      var pairs = []; info.forEach(function (r, i) { var x = i % 2 ? X + 281 : X, lw = r[0].length > 14 ? 92 : 78, w = (i % 2 ? R : X + 270) - x - lw, o = { x: x, lw: lw, k: r[0], l: c.wrap(String(r[1]), c.B, S, w) }; if (i % 2) pairs[pairs.length - 1].push(o); else pairs.push([o]); });
+      pairs = pairs.map(function (a) { return { a: a, h: Math.max.apply(null, a.map(function (o) { return o.l.length; })) * LB + 2.5 }; });
+      var cells = rows.map(function (r) { var l = cols.map(function (k, i) { return c.wrap(r[i], i === 1 || i === 3 ? c.B : c.F, S, k[1] - 10); }); return { l: l, h: Math.max.apply(null, l.map(function (x) { return x.length; })) * LB + 9 }; });
+      var REM = "Delivery Remarks: ", rw = c.B.widthOfTextAtSize(REM, S), rem = d.remarks && String(d.remarks).trim() ? c.wrap(String(d.remarks).trim(), c.F, S, TW - rw) : [], remH = rem.length ? rem.length * LB + 8 : 0, sum = function (l) { return l.reduce(function (t, x) { return t + x.h; }, 0); };
+      var half = 24 + headH + 16 + sum(pairs) + 6 + 21 + sum(cells) + remH + SIGN + 18 <= MID; // everything of one copy in half a page
+      function next() { c.y = 0; c.need(1); page++; }
+      function thead() { var x = X; c.box(X, c.y - 19, TW, 19, .1, PALE, PALE); cols.forEach(function (k) { c.text(k[0], k[2] ? x + k[1] - 5 : x + 5, { size: 9, bold: 1, color: NAVY, right: k[2], y: c.y - 13 }); x += k[1]; }); c.y -= 19; c.hline(X, R, c.y, 1.1, NAVY); }
+      function copy(name, top, low) { // from top down to low, both on the present page
+        c.y = top; var t = c.y;
+        if (hasLogo) logos.push({ page: page, x: X, y: t - 46, w: 92, h: 46 }); else nameL.forEach(function (ln, i) { c.text(ln, X, { size: 13, bold: 1, color: NAVY, y: t - 12 - i * 16 }); });
+        var ay = hasLogo ? t - 23 + (adr.length * 12) / 2 - 9 : t - nameL.length * 16 - 12; adr.forEach(function (ln, i) { c.text(ln, hasLogo ? X + 106 : X, { size: 8.6, y: ay - i * 12 }); });
+        c.text("Dispatch", R, { size: 17, bold: 1, color: NAVY, right: 1, y: t - 21 }); c.text(name, R, { size: 9, bold: 1, color: SOFT, right: 1, y: t - 35 });
+        c.y = t - headH; c.hline(X, R, c.y, 1.9, NAVY); c.y -= 16;
+        pairs.forEach(function (q) { q.a.forEach(function (o) { c.text(o.k, o.x, { size: S, color: SOFT }); o.l.forEach(function (ln, i) { c.text(ln, o.x + o.lw, { size: S, bold: 1, y: c.y - i * LB }); }); }); c.y -= q.h; });
+        c.y += 4; thead();
+        cells.forEach(function (r, n) {
+          if (c.y - r.h < low) { next(); c.y = H - 36; c.text("Dispatch " + (d.no || "") + " \u00b7 " + name + ", continued", X, { size: 9, bold: 1, color: SOFT, y: c.y - 8 }); c.y -= 18; thead(); }
+          var x = X; cols.forEach(function (k, i) { r.l[i].forEach(function (ln, z) { c.text(ln, k[2] ? x + k[1] - 5 : x + 5, { size: S, bold: i === 1 || i === 3, right: k[2], y: c.y - 13 - z * LB }); }); x += k[1]; }); c.y -= r.h; c.hline(X, R, c.y, .6, HAIR);
+        });
+        if (c.y - remH - SIGN < low) { next(); c.y = H - 36; c.text("Dispatch " + (d.no || "") + " \u00b7 " + name + ", continued", X, { size: 9, bold: 1, color: SOFT, y: c.y - 8 }); c.y -= 18; }
+        if (rem.length) { c.y -= 15; c.text(REM, X, { size: S, bold: 1 }); rem.forEach(function (ln, i) { c.text(ln, X + rw + 2, { size: S, y: c.y - i * LB }); }); }
+        [["Received by", "Name, signature and date", X], ["For " + (firm.name || ""), "Authorised signatory", R - 203]].forEach(function (g) { c.hline(g[2], g[2] + 203, low + 27, .8, [.2, .2, .2]); c.text(c.wrap(g[0], c.B, 9, 210)[0], g[2], { size: 9, bold: 1, y: low + 15 }); c.text(g[1], g[2], { size: 9, color: SOFT, y: low + 3 }); });
+      }
+      if (half) { copy("Client Copy", H - 24, MID + 18); for (var x = 0; x < c.W; x += 8) c.hline(x, x + 4.5, MID, 1, [.49, .56, .61]); copy("Office Copy", MID - 24, 18); }
+      else { copy("Client Copy", H - 36, 36); next(); copy("Office Copy", H - 36, 36); }
+    });
+    if (!hasLogo) return bytes;
+    try { // the challan is still made when the logo can't be read
+      var L = await U.loadPdfLib(), doc = await L.PDFDocument.load(bytes), img = await doc.embedPng(await U.imageForPdf(firm.logo)), pg = doc.getPages();
+      logos.forEach(function (o) { var k = Math.min(o.w / img.width, o.h / img.height), w = img.width * k, h = img.height * k; pg[o.page].drawImage(img, { x: o.x, y: o.y + (o.h - h) / 2, width: w, height: h }); }); return await doc.save();
+    } catch (e) { return bytes; }
+  }
   async function dPdf(id, btn) {
     var d = U.get("dispatches", id); if (!d) return; var p = proj(d.project_id), firm = (p.firm_id && U.mrows("firm").find(function (f) { return f.id === p.firm_id; })) || U.mrows("firm")[0] || {};
     if (btn) { btn.disabled = true; btn.dataset.lbl = btn.textContent; btn.textContent = "…"; }
     try {
-      var bytes = await U.makePdf(function (c) {
-        c.text(firm.name || "", c.M, { bold: 1, size: 14 }); c.text("DISPATCH", c.W - c.M, { bold: 1, size: 14, right: 1 }); c.y -= 16;
-        if (firm.address) { c.para(firm.address, c.M, 300, { size: 8.5 }); }
-        c.y -= 6; c.rule(); c.y -= 16;
-        var info = [["Dispatch No.", d.no], ["Delivery Date", U.dmy(d.date)], ["Project No.", p.no], ["Qtn No.", dQno(d)], ["Your PO No.", p.po_no ? p.po_no + (p.po_date ? " / " + U.dmy(p.po_date) : "") : ""], ["Customer", cust(d)], ["Delivered By", U.user(d.delivered_by)], ["Mode", dMode(d)], ["Transporter/Courier", U.nm("transporters", d.transporter)], ["Vehicle", U.nm("vehicles", d.vehicle)]].filter(function (r) { return r[1]; });
-        info.forEach(function (r, i) { var x = i % 2 ? c.W / 2 + 10 : c.M; c.text(r[0] + ":", x, { size: 8.5, bold: 1 }); c.text(String(r[1]), x + 95, { size: 8.5 }); if (i % 2) c.y -= 14; }); if (info.length % 2) c.y -= 14;
-        c.y -= 8;
-        var rows = (d.items || []).map(function (x, i) { var l = dLine(x); return [String(i + 1), jno(l.j, l.it), U.nm("items", l.it.item_id) || "Item", l.it.description || "", U.num(x.qty), U.pcs(l.it), l.rate ? U.num(l.rate) : ""]; });
-        c.table([["Sl.", 28], ["Job Item No.", 82], ["Item", 125], ["Description", 100], ["Dispatch Qty", 70, 1], ["UOM", 50], ["Rate", 60, 1]], rows);
-        if (d.remarks) { c.y -= 6; c.text("Delivery Remarks:", c.M, { bold: 1, size: 8.5 }); c.y -= 12; c.para(d.remarks, c.M, c.W - 2 * c.M, { size: 8.5 }); }
-      });
+      var bytes = await dispatchPdf(d, p, firm);
       await U.savePdf(bytes, "Dispatch " + String(d.no).replace(/[\/\\]/g, "-") + ".pdf");
     } catch (e) { alert((e && e.msg) || "Couldn’t make the PDF."); }
     if (btn) { btn.disabled = false; btn.textContent = btn.dataset.lbl; }
