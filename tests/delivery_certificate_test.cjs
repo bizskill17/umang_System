@@ -19,7 +19,7 @@ try{for(let i=0;i<100;i++){try{await fetch(url+'/api/index.php?action=session');
   dsp=id=>page.evaluate(id=>JSON.parse(JSON.stringify(U.get('dispatches',id))),id);
 
  // ---- the place in the menu, the number, and every challan of before without a copy
- await go(page,V);assert.deepEqual(await page.evaluate(()=>{const l=[...document.querySelectorAll('#side-nav a.nav-item')].map(a=>a.dataset.title),i=l.indexOf('Delivery Items');return l.slice(i-1,i+3);}),['Delivered Projects','Delivery Items','Delivery Certificate Pending','Goods Returned']);
+ await go(page,V);assert.deepEqual(await page.evaluate(()=>{const l=[...document.querySelectorAll('#side-nav a.nav-item')].map(a=>a.dataset.title),i=l.indexOf('Delivery Items');return l.slice(i-1,i+3);}),['Delivered Projects','Delivery Items','Delivery Certificate Pending','Delivery Master']);
  assert.equal(await cnt(page),'3');assert.deepEqual((await col(page,'Dispatch No.')).length,3);assert.deepEqual(await heads(page),['Sl.','Dispatch No.','Project No.','Customer Name','Delivery Date','Delivered By','Mode','Dispatch Qty','Action']);assert.deepEqual((await col(page,'Customer Name')).sort(),['Sample Client A','Sample Client A','Sample Client B']);
  if(process.env.SHOT)await page.screenshot({path:process.env.SHOT+'/View.png'});
  // ---- the copy is compulsory; after it the challan leaves the list and the copy opens from Delivered Projects

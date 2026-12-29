@@ -667,6 +667,13 @@ require __DIR__ . '/design_jobs.php'; // jobs from approved designs, their rates
 require __DIR__ . '/proforma.php';
 require __DIR__ . '/receipts.php';
 require __DIR__ . '/credits.php';
+require __DIR__ . '/delivery_edit.php'; // edit of a saved delivery challan
+// Once only: the challans that are on a proforma already get its number (owner, 29/12/2026, Delivery Master).
+if ($user && !document('_migrations', 'delivery-pf-v1')) {
+    txBegin();
+    try { if (!document('_migrations', 'delivery-pf-v1')) { query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','delivery-pf-v1','{}')"); dcMarkOnce(); } txCommit(); }
+    catch (Throwable $e) { txRollback(); error_log('Umang delivery proformas: ' . get_class($e) . ' ' . $e->getMessage()); }
+}
 // Once only: one job is deleted with everything against it, on the owner's word (26/12/2026: "Delete only job 10"). See job_delete.php.
 if ($user && !document('_migrations', 'job-delete-10-v1')) {
     require_once __DIR__ . '/job_delete.php'; txBegin();
@@ -966,6 +973,7 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !$old) yearNumber($body, 'jobs', 'job', 'Job number');
     // The challan of a Demo project needs remarks (owner, 26/12/2026). One saved before the project became a Demo may stay without.
     if ($path === 'dispatches' && trim((string)($body['remarks'] ?? '')) === '' && (!$old || trim((string)($old['remarks'] ?? '')) !== '') && ((document('projects', (string)($body['project_id'] ?? '')) ?? [])['purpose'] ?? '') === 'Demo') businessError('Write the Delivery Remarks. They are required for a Demo project.');
+    if ($path === 'dispatches') dcGuard($id, $body, $old);
     if ($path === 'dispatches' && !$old) yearNumber($body, 'dispatches', 'dc', 'DC No.');
     if ($path === 'jobs' && !$old && empty($body['rework']) && !empty((document('projects', (string)($body['project_id'] ?? '')) ?? [])['order_canceled'])) businessError('This order is canceled, so no new job can be made.');
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
@@ -1327,7 +1335,8 @@ if ($action === 'delete') {
     query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', [$path, $id, json_encode($body, JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR)]);
     if ($path === 'projects') { linkQuotation($id, $body); if (!$old) leadQuotation($id, $body); }
     if ($path === 'job_assign') osAfter($body, $old);
-    if ($path === 'dispatches' && !$old) instAuto($id, $body);
+    if ($path === 'dispatches') { if (!$old) instAuto($id, $body); elseif (($body['items'] ?? null) != ($old['items'] ?? null) || !empty($body['installation']) !== !empty($old['installation'])) dcAfter($id, $body, $old); }
+    if (in_array($path, ['dispatches', 'proformas'], true)) dcMark((string)($body['project_id'] ?? ''));
     if ($path === 'proformas' && $old && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') djUnlink([(string)($body['project_id'] ?? '')]);
     if ($path === 'counters') query('UPDATE umang_leases SET expires_at=0 WHERE lease_key=?', [$path . '/' . $id]);
 }

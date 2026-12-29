@@ -1467,6 +1467,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["delivered", "Delivered Projects", "Every dispatch made, one row per dispatch number.", 1],
       ["delivery-items", "Delivery Items", "Every item dispatched, with its job and dispatch number.", 1],
       ["delivery-certificate-pending", "Delivery Certificate Pending", "Challans delivered, waiting for the receiving copy signed by the client. Upload it here.", 1],
+      ["delivery-master", "Delivery Master", "Every delivery with its proforma. It can be edited until the proforma is made, after that only by an Admin.", 1],
       ["sales-returns", "Goods Returned", "Goods that came back after delivery: repaired free, or credited to the client.", 1],
       ["group:installation", "Installation"],
       ["assign-installation", "Assign Installation", "Delivered items waiting to be given to a person or a vendor for installation.", 1],
@@ -1617,7 +1618,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (P.keepForm && window.UmangHere && window.UmangHere !== k && window.UmangCan(st.v && st.v._id ? "edit" : "write", window.UmangHere)) { st.ok = 1; return true; }
     return false;
   };
-  function allow(slug, key) { if (slug === "leads" && key === "pending-tasks") return TASKS.some(function (t) { return allow(slug, t[0]); }); if (slug === "leads" && FU_HALF[key]) key = "pending-follow-ups"; if (slug === "quotations" && key === "create-project") key = "pending-create"; if (slug === "design" && key === "add-job") key = "pending-jobs"; if (slug === "projects") key = { "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress" }[key] || key; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; if (slug === "design" && key === "pending-assign" && window.UmangOsAuto && window.UmangOsAuto()) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
+  function allow(slug, key) { if (slug === "leads" && key === "pending-tasks") return TASKS.some(function (t) { return allow(slug, t[0]); }); if (slug === "leads" && FU_HALF[key]) key = "pending-follow-ups"; if (slug === "quotations" && key === "create-project") key = "pending-create"; if (slug === "design" && key === "add-job") key = "pending-jobs"; if (slug === "projects") key = { "template-add": "item-templates", "return-add": "sales-returns", "delivery-edit": "delivery-master", "cancel-order": "in-progress" }[key] || key; if (!AUTH.ready || AUTH.denied) return false; if (AUTH.full || !AUTH.allowed) return true; if (slug === "outsource" && (OS_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("outsource." + k) !== -1; })) return true; if (slug === "invoices" && (IN_ALIAS[key] || []).some(function (k) { return AUTH.allowed.indexOf("invoices." + k) !== -1; })) return true; if (slug === "design" && key === "pending-assign" && window.UmangOsAuto && window.UmangOsAuto()) return true; return AUTH.allowed.indexOf(pkey(slug, key)) !== -1; }
   AUTH.allow = function (slug, key) { return allow(slug, key); }; AUTH.pkey = pkey;
   function realItems(slug) { return MENUS[slug].items.filter(function (it) { return it[0].indexOf("label:") !== 0 && it[0].indexOf("group:") !== 0; }); }
   function modAllowed(slug) { var m = MENUS[slug]; if (m.add && allow(slug, m.add[0])) return true; return realItems(slug).some(function (it) { return allow(slug, it[0]); }); }
@@ -1752,7 +1753,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     }
     if (denied) denied.hidden = true;
     var key = slug + "." + (page || m.start);
-    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#' + slug + '.opening-balances"]')) || ({ "template-add": 1, "return-add": 1, "cancel-order": 1, "credit-note-add": 1, "draft-rates": 1, "add-job": slug === "design" }[page] && side.querySelector('.nav-item[href="#' + slug + "." + { "add-job": "pending-jobs", "draft-rates": "draft-proforma", "template-add": "item-templates", "return-add": "sales-returns", "cancel-order": "in-progress", "credit-note-add": "credit-notes" }[page] + '"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]') || side.querySelector(".nav-item");
+    var item = side.querySelector('.nav-item[href="#' + key + '"]') || (page === "opening-add" && side.querySelector('.nav-item[href="#' + slug + '.opening-balances"]')) || ({ "template-add": 1, "return-add": 1, "delivery-edit": 1, "cancel-order": 1, "credit-note-add": 1, "draft-rates": 1, "add-job": slug === "design" }[page] && side.querySelector('.nav-item[href="#' + slug + "." + { "add-job": "pending-jobs", "draft-rates": "draft-proforma", "template-add": "item-templates", "return-add": "sales-returns", "delivery-edit": "delivery-master", "cancel-order": "in-progress", "credit-note-add": "credit-notes" }[page] + '"]')) || side.querySelector('.nav-item[href="#' + slug + "." + m.start + '"]') || side.querySelector(".nav-item");
     side.querySelectorAll(".nav-item").forEach(function (a) { a.removeAttribute("aria-current"); });
     (isTask(slug, page) && side.querySelector('.nav-item[href="#leads.pending-tasks"]') || item).setAttribute("aria-current", "page");
     nav.querySelectorAll("[data-group-toggle]").forEach(function (b) { var g = b.getAttribute("data-group-toggle"); setGroup(g, groupOpen[g] !== false); });
@@ -3618,7 +3619,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   };
   /* User Role "Employee": the server sends only their part and marks what is not their own with _p (see api/part.php).
      A screen counts and lists their own; _p 1 (under their own lead or project) shows there but not in that record's own section; _p 2 only on the screens open to all with the view right; _p 3 is only a name. */
-  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|delivery-certificate-pending|sales-returns)|design\.pending-assign|installation\..*|invoices\..*|outsource\..*|requisition\..*)$/;
+  var CTX = null, PARTS = new WeakMap(), OPEN = /^(projects\.(quality-check-due|pending-delivery|add-delivery|delivered|delivery-items|delivery-certificate-pending|delivery-master|sales-returns)|design\.pending-assign|installation\..*|invoices\..*|outsource\..*|requisition\..*)$/;
   var HOME = { recce: /^recce/, design: /^design/, quotations: /^quot/, projects: /^projects$/, complaints: /^complaint/ };
   U.screen = function () { return CTX || ""; };
   U.onScreen = function (key, fn) { var was = CTX; CTX = key; try { return fn(); } finally { CTX = was; } };
@@ -7383,13 +7384,51 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       U.paint(); return hit ? "\u201c" + hit.name + "\u201d already exists, so it was selected." : "Vehicle added.";
     } });
   });
+  function dRemHtml(v) { return '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks' + (isDemo(proj(v.project_id)) ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }
+  function dReadAll(fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }
+  function dCheck(v) { var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; if (isDemo(proj(v.project_id)) && !String(v.remarks || "").trim()) return "Write the Delivery Remarks. They are required for a Demo project."; return null; }
+  function dBody(v) { var p = proj(v.project_id), kind = modeKind(v.mode); return Object.assign(U.pick(v, D_FIELDS(v)), { mode: U.nm("delivery-modes", v.mode) ? v.mode : "", mode_type: kind, customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: kind === "Outsource" ? v.party_vendor : kind === "In House" ? v.party_user : "", items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return Object.assign({ job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }, v.installation && d.install === false ? { install: false } : {}); }) }); }
+  /* Edit of a saved delivery (owner, 29/12/2026): until its proforma is made, after that only by an Admin. The server (api/delivery_edit.php) has the same rules and the limits of returns, installation and billing. */
+  function dPf(d) { return isFoc(proj(d.project_id)) ? '<span class="dim">Not Required</span>' : (d.pf || []).length ? '<b>' + d.pf.map(esc).join(", ") + "</b>" : U.pill("Not made", "warn"); }
+  function dMayEdit(d) { return !U.ro() && window.UmangCan("edit", "projects.delivery-master") && (!!(U.isAdmin && U.isAdmin()) || !(d.pf || []).length && proj(d.project_id).status === "In Progress" && !proj(d.project_id).order_canceled); }
+  var DE = "projects.delivery-edit";
+  function dOpen(d) { var p = proj(d.project_id); return p.status === "In Progress" && !p.order_canceled; }
+  U.act("d-edit", function (id) {
+    var d = U.get("dispatches", id); if (!d || !dMayEdit(d)) return; var own = {}, open = dOpen(d);
+    (d.items || []).forEach(function (x) { own[x.job_id + "|" + x.lid] = x; });
+    var dl = (d.items || []).map(function (x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { lid: x.lid, steps: [], parts: [] }, q = n(x.qty), more = j.id && j.status !== "Canceled" ? Math.max(0, deliverable(j, it)) : 0;
+      return { job_id: x.job_id, jno: j.id ? jno(j, it) : "", lid: x.lid, item: itemName(it), desc: it.description || "", loc: it.location || "", fab: j.id ? fabAssignee(j.id, it) : "", jq: n(it.qty), already: q3(dispatched(x.job_id, x.lid) - q), uom: it.uom || "", max: q3(q + more), qty: String(q), name: itemName(it), install: x.install !== false }; })
+      .concat(open ? dlines(d.project_id).filter(function (x) { return !own[x.job_id + "|" + x.lid]; }) : []);
+    var mode = d.mode || (dModes().find(function (m) { return modeKind(m.id) === d.mode_type; }) || {}).id || "";
+    P.forms[DE] = { v: { _id: id, _mode: mode, project_id: d.project_id, _dp: d.project_id, date: d.date, delivered_by: d.delivered_by || "", mode: mode, party_user: d.party_user || (d.mode_type === "In House" ? d.party : "") || "", party_vendor: d.party_vendor || (d.mode_type === "Outsource" ? d.party : "") || "", transporter: d.transporter || "", vehicle: d.vehicle || "", installation: !!d.installation, remarks: d.remarks || "", dl: dl }, err: "", saving: false };
+    P.keepForm = true; U.go(DE);
+  });
+  U.page(DE, function () {
+    if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles"), U.m("designation"), U.m("vendors")])) return U.loading;
+    var st0 = P.forms[DE], d = st0 && U.get("dispatches", st0.v._id); if (!d) return '<p class="mv-note">Choose a delivery in <a href="#projects.delivery-master">Delivery Master</a>.</p>';
+    var p = proj(d.project_id), open = dOpen(d), KEEP = { delivered_by: "users", mode: "delivery-modes", party_user: "users", party_vendor: "vendors", transporter: "transporters", vehicle: "vehicles" };
+    return U.formPage(DE, { init: function () { return {}; }, title: function () { return "Edit Delivery " + d.no; }, submit: "Save Changes",
+      intro: function () { return ((d.pf || []).length ? '<p class="mf-hint">Proforma ' + d.pf.map(esc).join(", ") + " is made for this delivery. A quantity that is billed can’t be made less.</p>" : "") + (d.receiving_copy ? '<p class="mf-hint">The signed receiving copy is uploaded. If you change a quantity, the copy will not match.</p>' : "") + (open ? '<p class="mf-hint">To take an item off, clear its Dispatch Qty.</p>' : '<p class="mf-hint">This project is closed, so items and quantities can’t be changed.</p>'); },
+      fields: function (v) { return D_FIELDS(v).filter(function (f) { return open || f.k !== "installation"; }).map(function (f) {
+        if (f.k === "project_id") return { k: "pv", label: "Project", type: "static", value: function () { return "<b>" + esc(p.no) + "</b> · " + esc(cust(d)); } };
+        var c = KEEP[f.k], o = f.opts, cur = d[f.k] || (f.k === "mode" ? v._mode : "") || (/^party_/.test(f.k) ? d.party : ""); f = Object.assign({}, f); delete f.plus; // who or what stands on this delivery is offered also when Inactive now
+        if (c) f.opts = function () { var l = o(v), nm = U.nm(c, cur); return cur && nm && !l.some(function (x) { return x.id === cur; }) ? [{ id: cur, name: nm }].concat(l) : l; }; return f; }); },
+      extra: function (v) { var h = dHtml(v); if (!open) h = h.replace(/ name="dl_(qty|ins)_/g, ' disabled name="dl_$1_'); return h + dRemHtml(v); }, readExtra: dReadAll, validate: dCheck,
+      save: async function (v) { var b = dBody(v); ["project_id", "pv", "customer_id"].forEach(function (k) { delete b[k]; }); if (!open) { b.items = d.items || []; b.installation = !!d.installation; } if (!d.mode && v.mode === v._mode) { b.mode = ""; b.mode_type = d.mode_type || b.mode_type; }
+        await U.upd("dispatches", d.id, b); return { go: "projects.delivery-master", msg: "Delivery " + d.no + " saved." }; } });
+  });
+  U.title(DE, function () { return "Edit Delivery"; });
+  U.act("d-history", function (id) {
+    var d = U.get("dispatches", id); if (!d) return;
+    U.info("Changes of Delivery " + d.no, "Project " + esc(proj(d.project_id).no) + " · " + esc(cust(d)), pTable("Changes", ["When", "By", "What was changed"], (d.edits || []).slice().reverse().map(function (e) { return ['<span class="nowrap">' + U.dmyt(e.at) + "</span>", esc(U.user(e.by) || "Administrator"), (e.what || []).map(esc).join("<br>")]; })), "projects");
+  });
   U.page("projects.add-delivery", function () {
     if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles"), U.m("designation")])) return U.loading;
     return U.formPage("projects.add-delivery", {
-      init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks' + (isDemo(proj(v.project_id)) ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }, readExtra: function (fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }, submit: "Save Delivery",
-      validate: function (v) { var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; if (isDemo(proj(v.project_id)) && !String(v.remarks || "").trim()) return "Write the Delivery Remarks. They are required for a Demo project."; return null; },
+      init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + dRemHtml(v); }, readExtra: dReadAll, submit: "Save Delivery",
+      validate: dCheck,
       save: async function (v) {
-        var p = proj(v.project_id), kind = modeKind(v.mode), body = Object.assign(U.pick(v, D_FIELDS(v)), { mode: U.nm("delivery-modes", v.mode) ? v.mode : "", mode_type: kind, customer_id: p.customer_id, installation: !!v.installation, remarks: v.remarks || "", party: kind === "Outsource" ? v.party_vendor : kind === "In House" ? v.party_user : "", items: v.dl.filter(function (d) { return n(d.qty) > 0; }).map(function (d) { return Object.assign({ job_id: d.job_id, lid: d.lid, qty: q3(d.qty) }, v.installation && d.install === false ? { install: false } : {}); }) });
+        var p = proj(v.project_id), body = dBody(v);
         // the DC number is given by the server in the same save, like the job number
         if (!window.UmangServer) { var fyD = U.fy(v.date), sD = await U.seq("dc-" + fyD, U.maxSeq("dispatches", "seq", function (r) { return r.fy === fyD; })); Object.assign(body, { fy: fyD, seq: sD, no: U.fy2(v.date) + " - " + sD }); } // no server (offline preview)
         var ref = await U.add("dispatches", body);
@@ -7492,6 +7531,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     amt: ["Amount", function (d) { var a = dAmt(d); return a ? U.money(a) : ""; }, "numcell"]
   };
   U.page("projects.delivered", function () { return dlist(["sl", "no", "pno", "qno", "cust", "date", "rcopy", "idoc", "idate", "by", "mode", "qty", "amt"].map(function (k) { return DC[k]; }), function () { return true; }, function (d) { return U.downloads ? '<button type="button" class="mv-btn ghost sm" data-dpdf="' + esc(d.id) + '" title="Download Dispatch PDF">PDF</button>' : ""; }); });
+  U.page("projects.delivery-master", function () {
+    if (!base([U.m("designation")])) return U.loading;
+    return dlist(["sl", "no", "pno", "qno", "cust", "date"].map(function (k) { return DC[k]; }).concat([["Proforma", dPf]], ["rcopy", "idoc", "idate", "by", "mode", "qty", "amt"].map(function (k) { return DC[k]; })), function () { return true; }, function (d) {
+      return '<span class="row-acts">' + (dMayEdit(d) ? U.btn("d-edit", d.id, "Edit", true) : "") + (U.downloads ? '<button type="button" class="mv-btn ghost sm" data-dpdf="' + esc(d.id) + '" title="Download Dispatch PDF">PDF</button>' : "") + ((d.edits || []).length ? '<button type="button" class="mv-btn ghost sm" data-a="d-history" data-id="' + esc(d.id) + '">History</button>' : "") + "</span>"; });
+  });
   U.page("projects.installation-pending", function () { return dlist(["sl", "no", "ono", "cust", "date", "by"].map(function (k) { return DC[k]; }), function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d) && U.INS.sees(d)); }, function (d) { return U.btn("d-cert", d.id, "Upload certificate", true); }, "No installation certificates pending. A challan comes here after everything on it is installed."); });
   U.page("projects.delivery-certificate-pending", function () { return dlist(["sl", "no", "pno", "cust", "date", "by", "mode", "qty"].map(function (k) { return DC[k]; }), function (d) { return !d.receiving_copy; }, function (d) { return U.btn("d-receiving", d.id, "Upload receiving copy", true); }, "No receiving copies pending."); });
   U.page("projects.delivery-items", function () {
@@ -7960,6 +8004,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       "completed-jobs": function () { return cnt("jobs", function (j) { return j.status === "Completed"; }); }, "canceled-jobs": function () { return cnt("jobs", function (j) { return j.status === "Canceled"; }); },
       "installation-pending": function () { return cnt("dispatches", function (d) { return d.installation && !d.install_cert && (!U.INS || U.INS.done(d)); }); }, "assign-installation": function () { return U.INS ? U.INS.toAssign().length : 0; }, "pending-installation": function () { return cnt("installations", function (a) { return !a.closed; }); }, "installation-master": function () { return cnt("installations"); }, "sales-returns": function () { return U.SR ? U.SR.waiting().length : 0; }, delivered: function () { return cnt("dispatches"); },
       "delivery-items": function () { var s = 0; U.rows("dispatches").forEach(function (d) { s += (d.items || []).length; }); return s; },
+      "delivery-master": function () { return cnt("dispatches"); },
       "delivery-certificate-pending": function () { return cnt("dispatches", function (d) { return !d.receiving_copy; }); },
       "wastage-master": function () { return cnt("wastage"); }, "item-templates": function () { return cnt("job_templates"); }, master: function () { return cnt("projects"); }, canceled: function () { return cnt("projects", function (p) { return p.status === "Canceled"; }); }
     },

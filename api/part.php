@@ -80,7 +80,7 @@ function partScope(): array {
     // Quotations are not among them: with Own only also Pending Prepare Quotation, Checking and Sending hold only their own (owner, 26/12/2026). The Checker gets the ones given to them, while they wait for checking.
     if (partRight(['quotations.checking','leads.checking'])) foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') === 'Pending Checking' && ($b['checker'] ?? '') === $me) $set('quotations', (string)$id, 2);
     $goods = ['projects','jobs','job_assign','qc','dispatches','installations','sales_returns'];
-    if (partRight(['projects.quality-check-due','projects.pending-delivery','projects.add-delivery','projects.delivered','projects.delivery-items','projects.delivery-certificate-pending','projects.sales-returns'])) $all($goods);
+    if (partRight(['projects.quality-check-due','projects.pending-delivery','projects.add-delivery','projects.delivered','projects.delivery-items','projects.delivery-certificate-pending','projects.delivery-master','projects.sales-returns'])) $all($goods);
     if (partRight(['invoices.'])) $all(array_merge($goods, ['quotations','wastage'], PART_MONEY, PART_VENDOR));
     if (partRight(INS_VIEWS) && !insOwnOnly()) $all($goods); // the section Installation with Data: All
     if (partRight(['outsource.'])) $all(array_merge($goods, PART_VENDOR));
