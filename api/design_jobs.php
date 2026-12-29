@@ -104,6 +104,7 @@ function djWork(string $path, string $id, string $action, array $d): bool {
     if ($path !== 'jobs' || $action !== 'update' || array_diff(array_keys($d), ['date', 'designer', 'items', 'lid_seq', 'change', 'drop_steps', 'status', 'updatedAt']) || (isset($d['status']) && !in_array($d['status'], ['Pending', 'In Progress', 'Completed'], true))) return false;
     $j = document('jobs', $id); return $j && ($j['status'] ?? '') !== 'Canceled' && (!isset($d['date']) || $d['date'] === ($j['date'] ?? '')) && djDesigner($j);
 }
+const DJ_SENT = 'it is on a delivery challan';
 /* What holds a name: [part or item => "5 completed in Printing"]. An item in Quality Check or on a challan is named by its own number. The assignments are locked, so nothing is entered for them meanwhile. Old Assembly entries hold nothing. */
 function djDone(string $id): array {
     $o = []; foreach (query("SELECT id FROM umang_documents WHERE collection_path='job_assign' AND body LIKE ? ORDER BY id", ['%"' . $id . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $aid) {
@@ -111,7 +112,7 @@ function djDone(string $id): array {
     }
     foreach ($q ?? [] as $l => $s) $o[(string)$l] = round(reset($s), 3) . ' completed in ' . array_key_first($s);
     foreach (rcLike2('qc', $id) as $r) if (($r['job_id'] ?? '') === $id && (float)($r['passed'] ?? 0) + (float)($r['hold'] ?? 0) + (float)($r['rejected'] ?? 0) > 1e-6) $o['#' . ($r['lid'] ?? '')] = 'Quality Check has started';
-    foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === $id) $o['#' . ($x['lid'] ?? '')] = 'it is on a delivery challan';
+    foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === $id) $o['#' . ($x['lid'] ?? '')] = DJ_SENT;
     return $o;
 }
 /* The parts of an item as [number, "name|pieces in 1 item"]. An item without parts is one part of its own name. */
@@ -155,8 +156,9 @@ function djCheckJob(string $id, array &$b, ?array $old, array &$chg = []): bool 
             if (!($may ??= djMay($old))) $no('only the Designer of this job or an Admin can change Item Name and Part.');
             if ($item && $chg['items'][$src] !== $iid) $no('its Item Name was changed a moment ago. Open the job again.');
             if (!$item && !in_array($src, $chg['parts'], true)) $no('open the job again. A change of Part needs its Reason for Change.');
-            $done ??= djDone($id); $what = $item ? 'its Item Name' : 'this Part'; if ($x = $done['#' . ($w['lid'] ?? '')] ?? '') $no($x . ', so ' . $what . ' can\'t be changed.');
-            $new = array_column($P1, 1, 0); foreach ($P0 as [$l0, $k0]) if (($x = $done[$l0] ?? '') !== '' && ($item || ($new[$l0] ?? '') !== $k0)) $no($x . ', so ' . $what . ' can\'t be changed.');
+            $done ??= djDone($id); $what = $item ? 'its Item Name' : 'this Part'; $x = $done['#' . ($w['lid'] ?? '')] ?? ''; $open = canManageUsers() && $x !== DJ_SENT; // an Admin changes it also after its work, until a challan has it (djEditGuard)
+            if ($x !== '' && !$open) $no($x . ', so ' . $what . ' can\'t be changed.');
+            $new = array_column($P1, 1, 0); if (!$open) foreach ($P0 as [$l0, $k0]) if (($x = $done[$l0] ?? '') !== '' && ($item || ($new[$l0] ?? '') !== $k0)) $no($x . ', so ' . $what . ' can\'t be changed.');
             if ($item) {
                 $n = document('masters/part-names/rows', $to); if (!$n || ($n['status'] ?? '') === 'Inactive' || ($n['category'] ?? '') === 'Charge') $no('choose the new Item Name from the list.');
                 if ((($paid ??= pfBilled('"' . ($old['project_id'] ?? '') . '"'))[$src] ?? 0) > PF_TOL) $no('it is on a proforma invoice, so its Item Name can\'t be changed. Cancel that proforma first.'); $it['item_id'] = $to;
@@ -253,51 +255,79 @@ function djUnlinkOnce(string $dir): array {
 /* Who may change what in a job on which work has started (owner, 26/12/2026: "Admin can change anything of that job according to next step"). The form shows the same; here it is made sure.
    Started: the quantity not below what is given or done, what has work stays. An Admin may also change the item, the size after delivery, and add steps. After Quality Check parts and steps stay. Old Assembly entries hold nothing (owner, 28/12/2026).
    An Admin may also take off a step that is assigned while nothing of it is done (owner, 26/12/2026): $drop holds the steps the form asked about, "<part>|<step>". Their assignments go; returns what to write in the record of changes.
-   In a job made from designs its Designer may do the same as an Admin with the steps and parts (owner, 29/12/2026), and both may take out a part and change its pieces while nothing of it is done: djCheckJob has looked at that already. */
+   In a job made from designs its Designer may do the same as an Admin with the steps and parts (owner, 29/12/2026), and both may take out a part and change its pieces while nothing of it is done: djCheckJob has looked at that already.
+   As long as no delivery challan has the item ($open), an Admin may change all of it, also after its steps are completed and Quality Check is done (owner, 29/12/2026: "need edit option of Job if Delivery challan not create"). What is taken off goes with its completed quantity, a step that $drop names and that is still there is made again, and when less is ready than Quality Check has seen, the item is checked again. Work on a Work Order stays, and so does what is on a proforma. */
 function djEditGuard(string $id, array &$b, array $old, array $drop = []): array {
     if (($old['status'] ?? '') === 'Canceled') { if (($b['status'] ?? '') === 'Canceled' && ($b['items'] ?? null) != ($old['items'] ?? null)) businessError('A canceled job can\'t be changed.'); return []; }
-    if (($b['status'] ?? '') === 'Canceled' || ($b['items'] ?? null) == ($old['items'] ?? null)) return [];
+    if (($b['status'] ?? '') === 'Canceled' || (!$drop && ($b['items'] ?? null) == ($old['items'] ?? null))) return []; // $drop: a step may be made again with nothing else changed
     $adm = canManageUsers(); if (!$adm && ($old['status'] ?? '') === 'Completed') businessError('Only an Admin can change a completed job.'); $own = djMay($old); $full = $adm || $own;
-    $use = $qc = $hold = $sent = []; $f = fn($x) => (float)($x ?? 0);
-    foreach (rcLike2('job_assign', $id) as $a) if (($a['job_id'] ?? '') === $id) $use[$a['lid'] ?? ''][$a['stage'] ?? ''] = ($use[$a['lid'] ?? ''][$a['stage'] ?? ''] ?? 0) + (!empty($a['closed']) ? $f($a['completed'] ?? 0) : $f($a['qty'] ?? 0));
+    $use = $done = $live = $qc = $hold = $sent = []; $f = fn($x) => (float)($x ?? 0);
+    foreach (rcLike2('job_assign', $id) as $a) if (($a['job_id'] ?? '') === $id) { $k = $a['lid'] ?? ''; $s = $a['stage'] ?? ''; $use[$k][$s] = ($use[$k][$s] ?? 0) + (!empty($a['closed']) ? $f($a['completed'] ?? 0) : $f($a['qty'] ?? 0)); $done[$k][$s] = ($done[$k][$s] ?? 0) + $f($a['completed'] ?? 0); if (empty($a['closed'])) $live[$k][$s] = true; }
     foreach (rcLike2('qc', $id) as $r) if (($r['job_id'] ?? '') === $id) { $l = $r['lid'] ?? ''; $qc[$l] = ($qc[$l] ?? 0) + $f($r['passed'] ?? 0); $at = (string)($r['createdAt'] ?? ''); if ($at >= ($hold[$l][0] ?? '')) $hold[$l] = [$at, $f($r['hold'] ?? 0)]; }
     foreach (rcLike2('dispatches', $id) as $d) foreach ((array)($d['items'] ?? []) as $x) if (($x['job_id'] ?? '') === $id) $sent[$x['lid'] ?? ''] = ($sent[$x['lid'] ?? ''] ?? 0) + $f($x['qty'] ?? 0);
     if (!$use && !$qc && !$sent) return []; $said = [];
     $new = []; foreach ((array)($b['items'] ?? []) as $x) $new[(string)($x['lid'] ?? '')] = $x;
     $parts = function (array $it): array { $o = []; if (!empty($it['parts'])) foreach ($it['parts'] as $p) $o[(string)$p['lid']] = $p; elseif (($it['type'] ?? '') === 'Production' || (!isset($it['type']) && !empty($it['steps']))) $o[(string)$it['lid']] = ['lid' => $it['lid'], 'per' => 1, 'qty' => $it['qty'] ?? 0, 'steps' => array_values(array_diff((array)($it['steps'] ?? []), ['Assembly']))]; return $o; };
     $steps = function (array $p): array { $s = array_values((array)($p['steps'] ?? [])); sort($s); return $s; }; $num = fn($q) => rtrim(rtrim(number_format($q, 3, '.', ''), '0'), '.');
+    $typeOf = fn($i) => $i['type'] ?? (!empty($i['steps']) ? 'Production' : 'Readymade');
+    // How many items are ready for Quality Check with these parts: the lowest completed quantity of their steps.
+    $ready = function (array $it) use ($parts, $typeOf, $f, &$done): float { $q = $f($it['qty'] ?? 0); $m = $typeOf($it) === 'Production' ? INF : $q; if ($m === INF) foreach ($parts($it) as $k => $p) foreach (array_diff((array)($p['steps'] ?? []), ['Assembly']) as $s) $m = min($m, ($done[$k][$s] ?? 0) / ($f($p['per'] ?? 1) ?: 1)); if ($m === INF) $m = $q; return floor($q) == $q ? floor($m + 1e-6) : $m; };
     foreach ((array)($old['items'] ?? []) as $w) {
         $l = (string)($w['lid'] ?? ''); $nm = (mName('items', $w['item_id'] ?? '') ?: 'An item') . ': '; $P = $parts($w); $made = max(($qc[$l] ?? 0) + ($hold[$l][1] ?? 0), $sent[$l] ?? 0);
-        if ($full && $made <= 1e-6 && isset($new[$l])) { $N0 = $parts($new[$l]); foreach ($P as $k => $p) if (isset($N0[$k]) || $own) foreach (array_diff((array)($p['steps'] ?? []), (array)($N0[$k]['steps'] ?? [])) as $s) { // a part that is taken out: all its steps
-            osSet($b, $k . '|' . $s, 0); if (($use[$k][$s] ?? 0) <= 1e-6) continue; $said[] = $nm . djStepOff($id, (string)$k, (string)$s, $nm, in_array($k . '|' . $s, $drop, true)); $use[$k][$s] = 0; } }
-        $work = $made; $pu = [];
-        foreach ($P as $k => $p) { $pu[$k] = 0; foreach ($use[$k] ?? [] as $s => $q) if ($s !== 'Assembly') $pu[$k] = max($pu[$k], $q); $u = $pu[$k] / ($f($p['per'] ?? 1) ?: 1); $work = max($work, floor($f($w['qty'])) == $f($w['qty']) ? ceil($u - 1e-6) : $u); }
-        $x = $new[$l] ?? null; if ($work <= 1e-6) continue; if (!$x) businessError($nm . 'work has started on it, so it can\'t be removed.');
+        $x = $new[$l] ?? null; $open = $adm && ($sent[$l] ?? 0) <= 1e-6; $had = $made > 1e-6; foreach ($P as $k => $p) if (array_sum($use[$k] ?? []) > 1e-6) $had = true;
+        $N0 = $x ? $parts($x) : []; $was = $ready($w);
+        foreach ($P as $k => $p) foreach (array_intersect((array)($p['steps'] ?? []), (array)($N0[$k]['steps'] ?? [])) as $s) if (in_array($k . '|' . $s, $drop, true) && ($use[$k][$s] ?? 0) > 1e-6) { // unticked and ticked again: made again
+            if (!$open) businessError($nm . 'a delivery challan is made for it, so ' . $s . ' stays as it is. Open the job again.'); $said[] = $nm . djStepOff($id, (string)$k, (string)$s, $nm, $drop, true, true); $use[$k][$s] = $done[$k][$s] = 0; }
+        if ($open || ($full && $made <= 1e-6 && $x)) { foreach ($P as $k => $p) if (isset($N0[$k]) || $own || $open) foreach (array_diff((array)($p['steps'] ?? []), (array)($N0[$k]['steps'] ?? [])) as $s) { // a part that is taken out: all its steps
+            osSet($b, $k . '|' . $s, 0); if (($use[$k][$s] ?? 0) <= 1e-6) continue; $said[] = $nm . djStepOff($id, (string)$k, (string)$s, $nm, $drop, $open); $use[$k][$s] = 0; } }
+        if ($open && $made > 1e-6 && (!$x || (($r = $ready($x)) < min($made, $f($x['qty'] ?? 0)) - 1e-6 && $r < $was - 1e-6))) $said[] = $nm . djQcOff($id, $l, $nm, $num($made), $drop);
+        if ($open && !$x) { unset($b['installer'][$l]); if (empty($b['installer'])) unset($b['installer']); continue; }
+        $work = $open ? 0 : $made; $pu = [];
+        foreach ($P as $k => $p) { $pu[$k] = 0; foreach ($use[$k] ?? [] as $s => $q) if ($s !== 'Assembly' && (!$open || !empty($live[$k][$s]))) $pu[$k] = max($pu[$k], $q); $u = $pu[$k] / ($f($p['per'] ?? 1) ?: 1); $work = max($work, floor($f($w['qty'])) == $f($w['qty']) ? ceil($u - 1e-6) : $u); }
+        if ($open ? !$had : $work <= 1e-6) continue; if (!$x) businessError($nm . 'work has started on it, so it can\'t be removed.');
         if ($f($x['qty'] ?? 0) < $work - 1e-6) businessError($nm . 'the quantity can\'t be less than the ' . $num($work) . ' already assigned or done.');
-        $typeOf = fn($i) => $i['type'] ?? (!empty($i['steps']) ? 'Production' : 'Readymade'); if ($typeOf($x) !== $typeOf($w)) businessError($nm . 'work has started on it, so its type can\'t be changed.');
+        if (!$open && $typeOf($x) !== $typeOf($w)) businessError($nm . 'work has started on it, so its type can\'t be changed.');
         $item = ($x['item_id'] ?? '') !== ($w['item_id'] ?? ''); $size = false; foreach (['width', 'height', 'uom'] as $k) if (trim((string)($x[$k] ?? '')) !== trim((string)($w[$k] ?? ''))) $size = true;
         if (($w['src'] ?? '') !== '' && !djOwn((string)$w['src']) && ($item || $size)) businessError($nm . 'it is billed from the quotation, so its item, size and unit stay. Cancel that proforma first.');
         if (!$full && $item) businessError($nm . 'work has started on it, so only an Admin can change the item.'); if (!$adm && $size && ($sent[$l] ?? 0) > 0) businessError($nm . 'it is delivered, so only an Admin can change its size.');
-        $N = $parts($x); if ($made > 1e-6 && array_keys($N) != array_keys($P)) businessError($nm . 'Quality Check has started, so parts can\'t be added or removed.');
+        $N = $parts($x); if (!$open && $made > 1e-6 && array_keys($N) != array_keys($P)) businessError($nm . 'Quality Check has started, so parts can\'t be added or removed.');
         foreach ($P as $k => $p) { $np = $N[$k] ?? null; if (!$np) { if ($pu[$k] > 1e-6) businessError($nm . 'a part with work can\'t be removed.'); continue; }
-            if ($made > 1e-6 && $steps($np) !== $steps($p)) businessError($nm . 'Quality Check has started, so the steps can\'t be changed.'); if ($pu[$k] <= 1e-6) continue;
+            if (!$open && $made > 1e-6 && $steps($np) !== $steps($p)) businessError($nm . 'Quality Check has started, so the steps can\'t be changed.'); if ($pu[$k] <= 1e-6) continue;
             if (!$full && $steps($np) !== $steps($p)) businessError($nm . 'work has started on this part, so only an Admin can change its steps.'); foreach ($use[$k] ?? [] as $s => $q) if ($q > 1e-6 && $s !== 'Assembly' && !in_array($s, (array)$np['steps'], true)) businessError($nm . 'work is given for ' . $s . ', so this step can\'t be taken off.');
-            if ((!$own && max(1, $f($np['pcs'] ?? 1)) != max(1, $f($p['pcs'] ?? 1))) || abs(($f($np['per'] ?? 1) ?: 1) - ($f($p['per'] ?? 1) ?: 1)) > 0.001) businessError($nm . 'work is given for a part, so its pieces in 1 item can\'t be changed.');
+            $pc = max(1, $f($np['pcs'] ?? 1)) != max(1, $f($p['pcs'] ?? 1)); $per = abs(($f($np['per'] ?? 1) ?: 1) - ($f($p['per'] ?? 1) ?: 1)) > 0.001; if (!$open && ((!$own && $pc) || $per)) businessError($nm . 'work is given for a part, so its pieces in 1 item can\'t be changed.');
+            // A Work Order counts pieces and is paid by them. In a job made from designs they are open while nothing of the part is completed (djCheckJob).
+            if ($open && ($pc || $per) && ($per || !$own || array_sum($done[$k] ?? []) > 1e-6) && ($no = djOrdered($id, (string)$k)) !== null) businessError($nm . 'a part is on Work Order ' . $no . ', so its pieces in 1 item can\'t be changed.');
             if ($f($np['qty'] ?? 0) < $pu[$k] - 1e-6) businessError($nm . 'the quantity of a part can\'t be less than the ' . $num($pu[$k]) . ' already assigned.'); }
     }
     return $said;
 }
-/* Takes off one step of a part with everything assigned for it; only while nothing is done and no Work Order holds it. */
-function djStepOff(string $jid, string $lid, string $stage, string $nm, bool $asked): string {
-    $who = []; foreach (query("SELECT id FROM umang_documents WHERE collection_path='job_assign' AND body LIKE ? ORDER BY id", ['%"' . $jid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $aid) {
+/* The number of the Work Order that has work of this part; null when none has. */
+function djOrdered(string $jid, string $lid): ?string {
+    $ids = []; foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='job_assign' AND body LIKE ?", ['%"' . $jid . '"%'])->fetchAll(PDO::FETCH_ASSOC) as $r) { $a = json_decode($r['body'], true); if (($a['job_id'] ?? '') === $jid && ($a['lid'] ?? '') === $lid) $ids[] = (string)$r['id']; }
+    foreach ($ids as $aid) foreach (rcLike2('work_orders', $aid) as $w) if (!in_array($w['status'] ?? '', ['Cancelled', 'Canceled'], true)) foreach ((array)($w['lines'] ?? []) as $l) if (($l['kind'] ?? '') === 'job_assign' && ($l['source_id'] ?? '') === $aid && (float)($l['quantity'] ?? 0) > 0) return (string)($w['no'] ?? '');
+    return null;
+}
+/* Takes off one step of a part with everything assigned for it; only while no Work Order holds it, and nothing is done or ($open) the form asked about just this completed quantity. */
+function djStepOff(string $jid, string $lid, string $stage, string $nm, array $drop, bool $open, bool $again = false): string {
+    $who = $ids = []; $all = 0.0; foreach (query("SELECT id FROM umang_documents WHERE collection_path='job_assign' AND body LIKE ? ORDER BY id", ['%"' . $jid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $aid) {
         $a = document('job_assign', (string)$aid, true); if (!$a || ($a['job_id'] ?? '') !== $jid || ($a['lid'] ?? '') !== $lid || ($a['stage'] ?? '') !== $stage) continue; // locked, so no work or Work Order is saved for it meanwhile
-        if ((float)($a['completed'] ?? 0) > 1e-6) businessError($nm . 'work is already done in ' . $stage . ', so this step can\'t be taken off.');
-        foreach (rcLike2('work_orders', (string)$aid) as $w) if (!in_array($w['status'] ?? '', ['Cancelled', 'Canceled'], true)) foreach ((array)($w['lines'] ?? []) as $l) if (($l['kind'] ?? '') === 'job_assign' && ($l['source_id'] ?? '') === (string)$aid && (float)($l['quantity'] ?? 0) > 0) businessError($nm . $stage . ' is on Work Order ' . ($w['no'] ?? '') . '. Cancel or revise that Work Order first.');
-        if (!$asked) businessError($nm . $stage . ' was assigned meanwhile. Open the job again.');
-        $n = !empty($a['machine_id']) ? mName('machines', $a['machine_id']) : (!empty($a['vendor_id']) ? mName('vendors', $a['vendor_id']) : mNameOf((string)($a['assignee'] ?? ''))); $who[] = ($n ?: 'someone') . ' (' . (float)($a['qty'] ?? 0) . ')';
-        query("DELETE FROM umang_documents WHERE collection_path='job_assign' AND id=?", [(string)$aid]);
+        $c = (float)($a['completed'] ?? 0); $all += $c; if ($c > 1e-6 && !$open) businessError($nm . 'work is already done in ' . $stage . ', so this step can\'t be taken off.');
+        foreach (rcLike2('work_orders', (string)$aid) as $w) if (!in_array($w['status'] ?? '', ['Cancelled', 'Canceled'], true)) foreach ((array)($w['lines'] ?? []) as $l) if (($l['kind'] ?? '') === 'job_assign' && ($l['source_id'] ?? '') === (string)$aid && (float)($l['quantity'] ?? 0) > 0) businessError($nm . $stage . ($c > 1e-6 ? ' is done on Work Order ' . ($w['no'] ?? '') . ', so this step can\'t be taken off.' : ' is on Work Order ' . ($w['no'] ?? '') . '. Cancel or revise that Work Order first.'));
+        if (!in_array($lid . '|' . $stage, $drop, true)) businessError($nm . $stage . ' was assigned meanwhile. Open the job again.');
+        $n = !empty($a['machine_id']) ? mName('machines', $a['machine_id']) : (!empty($a['vendor_id']) ? mName('vendors', $a['vendor_id']) : mNameOf((string)($a['assignee'] ?? ''))); $who[] = ($n ?: 'someone') . ' (' . (float)($a['qty'] ?? 0) . ($c > 1e-6 ? ', ' . round($c, 3) . ' completed' : '') . ')'; $ids[] = (string)$aid;
     }
-    return $stage . ' taken off, it was assigned to ' . implode(', ', $who);
+    if ($all > 1e-6 && !in_array($lid . '|' . $stage . '|' . round($all, 3), $drop, true)) businessError($nm . 'work was entered in ' . $stage . ' meanwhile. Open the job again.');
+    foreach ($ids as $aid) query("DELETE FROM umang_documents WHERE collection_path='job_assign' AND id=?", [$aid]);
+    return $stage . ($again ? ' to be made again' : ' taken off') . ', it was assigned to ' . implode(', ', $who);
+}
+/* Takes back the Quality Check of an item that has to be made or checked again. */
+function djQcOff(string $jid, string $lid, string $nm, string $n, array $drop): string {
+    if (!in_array($lid . '|#qc|' . $n, $drop, true)) businessError($nm . 'Quality Check was entered meanwhile. Open the job again.'); $o = [];
+    foreach (query("SELECT id FROM umang_documents WHERE collection_path='qc' AND body LIKE ? ORDER BY id", ['%"' . $jid . '"%'])->fetchAll(PDO::FETCH_COLUMN) as $qid) {
+        $r = document('qc', (string)$qid, true); if (!$r || ($r['job_id'] ?? '') !== $jid || ($r['lid'] ?? '') !== $lid) continue; $d = explode('-', (string)($r['date'] ?? '')); $h = (float)($r['hold'] ?? 0);
+        $o[(string)($r['createdAt'] ?? '') . $qid] = round((float)($r['passed'] ?? 0), 3) . ' passed' . ($h > 0 ? ', ' . round($h, 3) . ' on hold' : '') . (count($d) === 3 ? ' on ' . $d[2] . '/' . $d[1] . '/' . $d[0] : '') . (($m = mNameOf((string)($r['by'] ?? ''))) !== '' ? ' by ' . $m : ''); query("DELETE FROM umang_documents WHERE collection_path='qc' AND id=?", [(string)$qid]);
+    }
+    ksort($o); return 'Quality Check taken back (' . implode('; ', $o) . ')';
 }
 /* What was changed in a job, in words: shown in its View. Returns [] when nothing that people see has changed. */
 function djEditText(array $b, array $old): array {
