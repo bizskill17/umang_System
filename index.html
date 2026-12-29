@@ -7270,10 +7270,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var all = U.mrows("delivery-modes"), l = U.mact("delivery-modes").map(function (m) { return { id: m.id, name: m.name }; });
     return ["In House", "Outsource"].filter(function (k) { return !all.some(function (m) { return modeKind(m.id) === k; }); }).map(function (k) { return { id: k, name: k }; }).concat(l);
   }
+  // Delivered By offers the active users whose Designation has the word Delivery, such as "Delivery and Installation" (owner, 29/12/2026). If nobody has such a designation, all users are offered, so work never stops.
+  function deliverers() { var all = U.mact("users"), l = all.filter(function (u) { return /\bdelivery\b/i.test(U.nm("designation", u.designation_id)); }); return l.length ? l : all; }
   var D_FIELDS = function (v) { v = v || {}; return [
     { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function () { return U.rows("projects").filter(function (p) { return p.status === "In Progress"; }).filter(function (p) { return dlines(p.id).length; }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Select Project" },
     { k: "date", label: "Delivery Date", type: "date", req: 1 },
-    { k: "delivered_by", label: "Delivered By", type: "select", req: 1, opts: USERS, first: "Select User" },
+    { k: "delivered_by", label: "Delivered By", type: "select", req: 1, opts: deliverers, first: "Select User" },
     { k: "mode", label: "Delivery Mode", type: "select", req: 1, live: 1, opts: dModes, first: "Select Delivery Mode" },
     { k: "party_user", label: "User", type: "select", req: 1, opts: USERS, first: "Select User", show: function (v) { return modeKind(v.mode) === "In House"; } },
     { k: "party_vendor", label: "Vendor", type: "select", req: 1, opts: function () { return U.mact("vendors"); }, first: "Select Vendor", show: function (v) { return modeKind(v.mode) === "Outsource"; } },
@@ -7293,7 +7295,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     } });
   });
   U.page("projects.add-delivery", function () {
-    if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles")])) return U.loading;
+    if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles"), U.m("designation")])) return U.loading;
     return U.formPage("projects.add-delivery", {
       init: function () { return { date: U.today() }; }, title: function () { return "Add Delivery"; }, fields: D_FIELDS, extra: function (v) { return dHtml(v) + '<div class="field wide dl-rem"><label for="dl_remarks">Delivery Remarks' + (isDemo(proj(v.project_id)) ? ' <span class="req" aria-hidden="true">*</span>' : "") + '</label><textarea id="dl_remarks" name="dl_remarks" rows="3" placeholder="Enter delivery remarks">' + esc(v.remarks || "") + "</textarea></div>"; }, readExtra: function (fm, v) { dRead(fm, v); var r = fm.elements.dl_remarks; if (r) v.remarks = String(r.value); }, submit: "Save Delivery",
       validate: function (v) { var on = (v.dl || []).filter(function (d) { return d.qty !== ""; }), has = false; for (var i = 0; i < on.length; i++) { var q = Number(on[i].qty); if (!isFinite(q) || q < 0) return "Dispatch Qty cannot be negative."; if (q > on[i].max + 1e-6) return "Dispatch Qty cannot be greater than Pending Dispatch Qty (" + U.num(on[i].max) + ")."; if (q > 0) has = true; } if (!has) return "Please enter Dispatch Qty for at least one item."; if (v.installation && !on.some(function (d) { return n(d.qty) > 0 && d.install !== false; })) return "Tick at least one item that needs installation, or remove Installation Required."; if (isDemo(proj(v.project_id)) && !String(v.remarks || "").trim()) return "Write the Delivery Remarks. They are required for a Demo project."; return null; },
