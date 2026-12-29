@@ -7394,11 +7394,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   var DE = "projects.delivery-edit";
   function dOpen(d) { var p = proj(d.project_id); return p.status === "In Progress" && !p.order_canceled; }
   U.act("d-edit", function (id) {
-    var d = U.get("dispatches", id); if (!d || !dMayEdit(d)) return; var own = {}, open = dOpen(d);
-    (d.items || []).forEach(function (x) { own[x.job_id + "|" + x.lid] = x; });
+    var d = U.get("dispatches", id); if (!d || !dMayEdit(d)) return; 
     var dl = (d.items || []).map(function (x) { var j = U.get("jobs", x.job_id) || {}, it = (j.items || []).find(function (i) { return i.lid === x.lid; }) || { lid: x.lid, steps: [], parts: [] }, q = n(x.qty), more = j.id && j.status !== "Canceled" ? Math.max(0, deliverable(j, it)) : 0;
-      return { job_id: x.job_id, jno: j.id ? jno(j, it) : "", lid: x.lid, item: itemName(it), desc: it.description || "", loc: it.location || "", fab: j.id ? fabAssignee(j.id, it) : "", jq: n(it.qty), already: q3(dispatched(x.job_id, x.lid) - q), uom: it.uom || "", max: q3(q + more), qty: String(q), name: itemName(it), install: x.install !== false }; })
-      .concat(open ? dlines(d.project_id).filter(function (x) { return !own[x.job_id + "|" + x.lid]; }) : []);
+      return { job_id: x.job_id, jno: j.id ? jno(j, it) : "", lid: x.lid, item: itemName(it), desc: it.description || "", loc: it.location || "", fab: j.id ? fabAssignee(j.id, it) : "", jq: n(it.qty), already: q3(dispatched(x.job_id, x.lid) - q), uom: it.uom || "", max: q3(q + more), qty: String(q), name: itemName(it), install: x.install !== false }; }); // only what is on this delivery (owner, 29/12/2026); other items go with Add Delivery
     var mode = d.mode || (dModes().find(function (m) { return modeKind(m.id) === d.mode_type; }) || {}).id || "";
     P.forms[DE] = { v: { _id: id, _mode: mode, project_id: d.project_id, _dp: d.project_id, date: d.date, delivered_by: d.delivered_by || "", mode: mode, party_user: d.party_user || (d.mode_type === "In House" ? d.party : "") || "", party_vendor: d.party_vendor || (d.mode_type === "Outsource" ? d.party : "") || "", transporter: d.transporter || "", vehicle: d.vehicle || "", installation: !!d.installation, remarks: d.remarks || "", dl: dl }, err: "", saving: false };
     P.keepForm = true; U.go(DE);
