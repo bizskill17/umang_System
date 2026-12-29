@@ -44,9 +44,9 @@ async function fill(f){
  }catch(e){say(e&&e.old?'This browser can’t read Excel files. Save the sheet as CSV and upload it again.':'This sheet can’t be read. Save it again as .xlsx or CSV.',1);}}
 U.act('q-upload-template',function(){var i=document.getElementById('q-template-file');if(!i)return;i.value='';i.onchange=function(){if(i.files&&i.files[0])fill(i.files[0]);};i.click();});
 // descriptions without an item of ours, each once, the most used first
-function groups(items){var m={},o=[];(items||[]).forEach(function(r){var k=key(r.description);if(!k||r.item_id||U.isCharge(r))return;if(m[k])m[k].n++;else o.push(m[k]={k:k,name:txt(r.description),n:1});});return o.sort(function(a,b){return b.n-a.n;});}
+function groups(items){var m={},o=[];(items||[]).forEach(function(r){var k=key(r.description);if(!k||r.item_id||U.isCharge(r)||U.isNote(r))return;if(m[k])m[k].n++;else o.push(m[k]={k:k,name:txt(r.description),n:1});});return o.sort(function(a,b){return b.n-a.n;});}
 U.act('q-match',function(){U.render();var st=state(),g=st?groups(st.v.items):[];if(!g.length)return;
- U.DL.match({mod:'quotations',groups:g,head:'Description',count:'Rows',sub:'Choose your item once for each description. All rows with that description are filled.',plus:!U.ro(),done:function(pick){var s=state();if(s)s.v.items.forEach(function(r){var id=pick[key(r.description)];if(id&&!r.item_id&&!U.isCharge(r))r.item_id=id;});U.paint();}});});
+ U.DL.match({mod:'quotations',groups:g,head:'Description',count:'Rows',sub:'Choose your item once for each description. All rows with that description are filled.',plus:!U.ro(),done:function(pick){var s=state();if(s)s.v.items.forEach(function(r){var id=pick[key(r.description)];if(id&&!r.item_id&&!U.isCharge(r)&&!U.isNote(r))r.item_id=id;});U.paint();}});});
 U.QS={left:function(items){return groups(items).length;},
  button:function(items){var n=groups(items).length;return'<button type="button" class="mv-btn ghost sm dl-mi" id="q-match" data-a="q-match"'+(n?'':' hidden')+'>Match Items <i>'+n+'</i></button>';},
  note:function(v){return v._qs?'<p class="qs-msg'+(v._qs.bad?' bad':'')+'" role="status">'+U.esc(v._qs.m)+'</p>':'';},

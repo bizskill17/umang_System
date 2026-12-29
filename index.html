@@ -4947,6 +4947,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function isCharge(it) { return !!it && it.kind === "charge"; }
   function lump(it) { return isCharge(it) && it.basis !== "qty"; }
   U.isCharge = isCharge; U.isLump = lump;
+  /* A note for the client between the lines (owner, 29/12/2026: "a note button which will be a draggable description box"). It is only text: no number, no amount, not in a job, not in a bill.
+     In the form it is a line { kind: "note", description }. It is saved apart from the items, in notes: [{ at, text }], where at is the number of items above it, so everything that counts or bills items never meets a note. */
+  function isNote(it) { return !!it && it.kind === "note"; }
+  function withNotes(items, notes) {
+    var o = [], l = Array.isArray(notes) ? notes : [], put = function (n, end) { l.forEach(function (x) { if (end ? n < x.at : x.at === n) o.push({ kind: "note", description: x.text }); }); };
+    (items || []).forEach(function (it, i) { put(i); o.push(it); }); put((items || []).length); put((items || []).length, true); return o;
+  }
+  U.isNote = isNote;
   U.qtyText = function (it) { return lump(it) ? "Lumpsum" : [it.qty, perInch(it) ? "Nos" : it.uom].filter(function (x) { return x !== "" && x != null; }).join(" "); };
   window.UmangLazy = Object.assign(window.UmangLazy || {}, { goods: function (sel) { // in a job row the value starts with "I:"
     var cur = sel.value, pre = sel.getAttribute("data-pre") || "", keep = [].slice.call(sel.options).filter(function (o) { return !o.value || (pre && o.value.indexOf(pre) !== 0); }).map(function (o) { return o.outerHTML; }).join("");
@@ -5011,12 +5019,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   // The photo that comes with an item shows as soon as the item is chosen: it is saved and printed, so it must be seen, and can be removed.
   document.addEventListener("change", function (event) { var m = /^qi_item_id_(\d+)$/.exec(event.target.name || ""); if (m) drawPhoto(+m[1]); });
-  function delCell(i, len) {
-    return '<td class="qc-act"><button type="button" class="qi-del" data-a="q-del-row" data-id="' + i + '" title="Remove item" aria-label="Remove item ' + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-2 6h10l-1 11H8L7 9Zm3 2v7h2v-7h-2Zm4 0v7h2v-7h-2Z"/></svg></button></td>';
+  function delCell(i, len, note) {
+    var what = note ? "note" : "item"; return '<td class="qc-act"><button type="button" class="qi-del" data-a="q-del-row" data-id="' + i + '" title="Remove ' + what + '" aria-label="Remove ' + what + (note ? " in line " : " ") + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-2 6h10l-1 11H8L7 9Zm3 2v7h2v-7h-2Zm4 0v7h2v-7h-2Z"/></svg></button></td>';
   }
   // The handle on the left of a line: assets/table-drag.js moves the line, and the order on the screen is the order that is saved and printed.
-  function gripCell(i, len) {
-    return '<td class="qc-grip"><button type="button" class="qi-grip" title="Drag to move this line" aria-label="Move item ' + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="14" height="22" viewBox="0 0 14 22" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.9"/><circle cx="10" cy="4" r="1.9"/><circle cx="4" cy="11" r="1.9"/><circle cx="10" cy="11" r="1.9"/><circle cx="4" cy="18" r="1.9"/><circle cx="10" cy="18" r="1.9"/></svg></button></td>';
+  function gripCell(i, len, note) {
+    return '<td class="qc-grip"><button type="button" class="qi-grip" title="Drag to move this line" aria-label="Move ' + (note ? "note in line " : "item ") + (i + 1) + '"' + (len > 1 ? "" : " disabled") + '><svg width="14" height="22" viewBox="0 0 14 22" fill="currentColor" aria-hidden="true"><circle cx="4" cy="4" r="1.9"/><circle cx="10" cy="4" r="1.9"/><circle cx="4" cy="11" r="1.9"/><circle cx="10" cy="11" r="1.9"/><circle cx="4" cy="18" r="1.9"/><circle cx="10" cy="18" r="1.9"/></svg></button></td>';
   }
   U.act("q-basis", function () { U.render(); });
   /* Type of a line: an item, or a Charge that is only billed. Production or Readymade is chosen in the job, which has nothing to do with the quotation (owner, 26/12/2026). */
@@ -5036,9 +5044,12 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var items = v.items && v.items.length ? v.items : [{}];
     var opts = {}; ["uom", "gst_pct"].forEach(function (k) { opts[k] = selOpts(k); });
     var F = {}; IF.forEach(function (f) { F[f[0]] = f; });
-    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools">' + U.QS.button(items) + '<button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>' + U.QS.note(v);
+    var h = '<div class="qi-wrap" id="qi-wrap"><div class="qi-head"><span class="mf-legend">Quotation Items <span class="req" aria-hidden="true">*</span></span><span class="qi-tools">' + U.QS.button(items) + '<button type="button" class="mv-btn ghost sm" data-a="q-download-template">Download</button><button type="button" class="mv-btn ghost sm" data-a="q-upload-template">Upload</button><button type="button" class="mv-btn ghost sm" data-a="q-add-row">＋ Add Item</button><button type="button" class="mv-btn ghost sm" data-a="q-add-note">＋ Add Note</button><input type="file" id="q-template-file" accept=".csv,.tsv,.xls,.xlsx" hidden></span></div>' + U.QS.note(v);
     h += '<div class="mv-table-wrap qi-table-wrap"><table class="mv-table qi-table"><thead><tr><th class="qc-grip" aria-label="Move"></th><th>Type <span class="req">*</span></th><th>Particulars</th><th>Photo</th><th>Description</th><th>Width</th><th>Height</th><th>Quantity</th><th>Unit <span class="req">*</span></th><th>Area (Sq. Ft)</th><th>Rate</th><th>Before GST</th><th>GST %</th><th>GST</th><th>After GST</th><th>Actions</th></tr></thead><tbody>';
     items.forEach(function (it, i) {
+      if (isNote(it)) {
+        h += '<tr class="qi-tr qi-note" data-i="' + i + '">' + gripCell(i, items.length, 1) + '<td class="qc-note" colspan="14"><div class="qi-note-in"><label for="qi_description_' + i + '">Note</label><textarea class="grow" id="qi_description_' + i + '" name="qi_description_' + i + '" rows="1" placeholder="Write the note for the client">' + esc(it.description || "") + "</textarea></div></td>" + delCell(i, items.length, 1) + "</tr>"; return;
+      }
       var c = calc(it), cell = function (k) { return '<td class="qc-' + k + '">' + cellIn(F[k], i, it[k] == null ? "" : it[k], k === "item_id" ? selOpts(k, it) : opts[k] || [], U.QS.empty(it, k)) + "</td>"; };
       if (isCharge(it)) {
         var L = lump(it);
@@ -5062,7 +5073,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function readItems(fm, v) {
     if (v.mode === "upload" || !fm.querySelector("#qi-wrap")) return;
     var rows = fm.querySelectorAll(".qi-tr"), items = [];
-    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) { it.__photo = ph.files[0]; delete it.no_photo; } var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
+    rows.forEach(function (r) { var i = r.getAttribute("data-i"), old = (v.items || [])[+i] || {}, it = Object.assign({}, old); if (isNote(old)) { var nt = fm.elements["qi_description_" + i]; items.push({ kind: "note", description: nt ? String(nt.value).trim() : "" }); return; } IF.forEach(function (f) { var e = fm.elements["qi_" + f[0] + "_" + i]; it[f[0]] = e ? String(e.value).trim() : ""; }); if (isCharge(old)) { var bs = fm.elements["qi_basis_" + i], was = old.basis || "lump"; it.basis = bs ? bs.value : was; it.width = it.height = ""; if (it.basis === "lump") { it.qty = "1"; it.uom = ""; } else if (was === "lump") it.qty = ""; } var ph = fm.elements["qi_photo_" + i]; if (ph && ph.files && ph.files[0]) { it.__photo = ph.files[0]; delete it.no_photo; } var ty = fm.elements["qi_type_" + i]; if (ty) setLineType(it, ty.value); items.push(it); });
     v.items = items; var ro = fm.elements.qt_round_off; v.round_off = ro ? String(ro.value).trim() : "";
     var tm = fm.elements.qt_terms; if (tm) v.terms = String(tm.value);
   }
@@ -5104,6 +5115,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   });
   // Download, Upload and Match Items: assets/quote-sheet.js
   U.act("q-add-row", function () { var st = P.forms["quotations.add"]; U.render(); st = P.forms["quotations.add"]; st.v.items = (st.v.items || []).concat([{}]); U.paint(); var n = st.v.items.length - 1, e = document.getElementById("qi_item_id_" + n + "-ss"); if (e) e.focus(); });
+  U.act("q-add-note", function () { U.render(); var v = P.forms["quotations.add"].v, n; v.items = (v.items || []).concat([{ kind: "note", description: "" }]); U.paint(); n = document.getElementById("qi_description_" + (v.items.length - 1)); if (n) n.focus(); });
   U.act("q-del-row", function (i) { U.render(); var st = P.forms["quotations.add"]; if (st.v.items.length > 1) st.v.items.splice(+i, 1); U.paint(); });
 
   /* ---------- add / prepare / edit ---------- */
@@ -5160,11 +5172,11 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if (v.expiry < v.date) return "The expiry date can’t be before the quotation date.";
           return null;
         }
-        var items = (v.items || []).filter(function (it) { return it.item_id || it.description || it.qty || it.rate; });
+        var real = (v.items || []).filter(function (it) { return !isNote(it); }), items = real.filter(function (it) { return it.item_id || it.description || it.qty || it.rate; });
         if (!items.length) return "Add at least one item.";
         var cur = v._id && U.get("quotations", v._id), noSide = function (x) { return !isCharge(x) && U.runInch(x.uom) && !perInch(x); };
         for (var i = 0; i < items.length; i++) {
-          var it = items[i], n = "Item " + (v.items.indexOf(it) + 1);
+          var it = items[i], n = "Item " + (real.indexOf(it) + 1);
           if (!it.item_id && !it.description) return n + ": choose an item or enter a description.";
           if (!(parseFloat(it.qty) > 0)) return n + ": enter a qty above 0.";
           if (it._sig && !it.uom && !lump(it)) return n + ": choose a unit."; // from a sheet
@@ -5182,11 +5194,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         
         if (was && v._rev && was.firm_id && v.firm_id !== was.firm_id) throw U.fail("The firm can’t be changed on a quotation that was already sent. Make a new quotation instead.");
         if (v.mode === "upload") v.items = [];
-        for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } line.photo = linePhoto(line); }
-        var items = v.items.filter(function (it) { return it.item_id || it.description || it.qty || it.rate; }).map(function (it) { var o = Object.assign({}, it, calc(it)); delete o._sig; return o; });
+        for (var pi = 0; pi < v.items.length; pi++) { var line = v.items[pi]; if (isNote(line)) continue; if (line.__photo) { line.photo = await U.upload(line.__photo); delete line.__photo; } line.photo = linePhoto(line); }
+        var notes = [], items = []; v.items.forEach(function (it) {
+          if (isNote(it)) { if (it.description) notes.push({ at: items.length, text: it.description }); return; } // an empty note is left out
+          if (!(it.item_id || it.description || it.qty || it.rate)) return; var o = Object.assign({}, it, calc(it)); delete o._sig; items.push(o);
+        });
         var nk = Math.max((was && was.line_seq) || 0, (was && was.items || []).length); items.forEach(function (it) { if (/^\d+$/.test(String(it.lk == null ? "" : it.lk))) nk = Math.max(nk, Number(it.lk) + 1); });
         items.forEach(function (it) { if (it.lk == null || it.lk === "") it.lk = String(nk++); });
         var body = Object.assign(U.pick(v, qFields(v)), U.srcFields(v), totals(items, v.round_off), { items: items, terms: v.terms || "" });
+        if (notes.length || was && was.notes) body.notes = notes;
         body.mode = v.mode === "upload" ? "upload" : "app";
         if (body.mode === "upload") { var ub = U.round2(parseFloat(v.amt_before) || 0), ug = U.round2(parseFloat(v.amt_gst) || 0); Object.assign(body, { subtotal: ub, discount: 0, gst: ug, round_off: 0, total: U.round2(ub + ug), file: v.file || null }); }
         else body.file = null;
@@ -5219,7 +5235,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.title("quotations.add", function () { var st = P.forms["quotations.add"]; if (!st || !st.v._id) return "Add Quotation"; var q = U.get("quotations", st.v._id); return q && q.no ? (q.status === "Rejected" ? "Revise Quotation" : "Edit Quotation") : "Prepare Quotation"; });
   /* ---------- editing after it was sent, approved or rejected: the old version is kept and it goes back to Pending Checking ---------- */
   var REV = ["Approved", "Pending Approval", "Rejected"];
-  var VKEEP = ["remarks", "date", "expiry", "items", "terms", "mode", "file", "subtotal", "discount", "gst", "round_off", "total", "sales_person", "made_by", "sent", "checked", "approved_at", "approved_time", "approved_by", "status"];
+  var VKEEP = ["remarks", "date", "expiry", "items", "notes", "terms", "mode", "file", "subtotal", "discount", "gst", "round_off", "total", "sales_person", "made_by", "sent", "checked", "approved_at", "approved_time", "approved_by", "status"];
   function snapshot(q) { var o = { rev: q.revision || 0 }; VKEEP.forEach(function (k) { if (q[k] !== undefined) o[k] = q[k]; }); return JSON.parse(JSON.stringify(o)); }
   function revise(q, r) {
     var ver = Object.assign(snapshot(q), { replaced_at: new Date().toISOString(), replaced_by: r.by, reason: r.reason });
@@ -5240,22 +5256,23 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       intro: function () { return '<p class="mf-hint">The changes in R' + (q.revision || 0) + " are dropped (a copy is kept), and the version the client approved becomes active again.</p>"; },
       v: { by: U.meId() || "" }, fields: [BY, { k: "reason", label: "Reason", type: "textarea", req: 1 }],
       save: async function (v) {
-        var body = {}; VKEEP.forEach(function (k) { body[k] = a[k] === undefined ? (k === "items" ? [] : "") : a[k]; });
+        var body = {}; VKEEP.forEach(function (k) { if (k === "notes" && !a.notes && !q.notes) return; body[k] = a[k] === undefined ? (k === "items" || k === "notes" ? [] : "") : a[k]; });
         Object.assign(body, { status: "Approved", revision: a.rev, next_fu: "", rejected_at: "", rejected_time: "", rejected_by: "", versions: (q.versions || []).concat([Object.assign(snapshot(q), { replaced_at: new Date().toISOString(), replaced_by: v.by, reason: "Dropped: " + v.reason })]), history: qlog(q, "Approved", v.by) });
         await U.upd("quotations", id, body); return "Quotation " + q.no + " is back to the approved version.";
       } });
   });
+  function noteText(it) { return '<span class="q-note">' + esc(it.description).replace(/\n/g, "<br>") + "</span>"; }
   function versionsHtml(q) {
     var l = (q.versions || []).slice().reverse(); if (!l.length) return "";
     return '<section class="q-versions"><h3>Earlier versions</h3>' + l.map(function (x) {
       return "<details><summary><b>R" + esc(x.rev) + "</b> · " + money(x.total) + " · " + esc(x.status) + " · changed " + U.dmyt(x.replaced_at) + (x.replaced_by ? " by " + esc(U.user(x.replaced_by)) : "") + (x.reason ? ": " + esc(x.reason) : "") + "</summary>" +
-        (x.mode === "upload" ? '<p class="mf-hint">' + (x.file ? U.fileLink(x.file, "Open quotation file") : "No file attached.") + "</p>" : U.table([["Item", function (it) { return "<b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? " " + esc(it.description) : ""); }], ["Size", function (it) { return esc(U.sizeText(it)); }], ["Qty", function (it) { return esc(U.qtyText(it)); }, "numcell"], ["Rate", function (it) { return U.num(it.rate); }, "numcell"], ["Amount", function (it) { return money(it.amount); }, "numcell"]], x.items || [])) + "</details>";
+        (x.mode === "upload" ? '<p class="mf-hint">' + (x.file ? U.fileLink(x.file, "Open quotation file") : "No file attached.") + "</p>" : U.table([["Item", function (it) { return isNote(it) ? noteText(it) : "<b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? " " + esc(it.description) : ""); }], ["Size", function (it) { return isNote(it) ? "" : esc(U.sizeText(it)); }], ["Qty", function (it) { return isNote(it) ? "" : esc(U.qtyText(it)); }, "numcell"], ["Rate", function (it) { return isNote(it) ? "" : U.num(it.rate); }, "numcell"], ["Amount", function (it) { return isNote(it) ? "" : money(it.amount); }, "numcell"]], withNotes(x.items, x.notes))) + "</details>";
     }).join("") + "</section>";
   }
   function openForm(q, rev) {
     var l = U.get("leads", q.lead_id) || {}, t = U.today();
     var v = Object.assign({ date: t, expiry: addDays(t, 15), made_by: U.meId() || q.assigned_to || "", sales_person: l.owner_id || "", firm_id: l.firm_id || "", items: [{}] }, q, { src: U.srcOf(q), _id: q.id, _fixedSrc: 1, _rev: rev || null });
-    if (q.items && q.items.length) v.items = q.items.map(function (it, i) { return Object.assign({}, it, { lk: U.qKey(it, i) }); });
+    if (q.items && q.items.length) v.items = withNotes(q.items.map(function (it, i) { return Object.assign({}, it, { lk: U.qKey(it, i) }); }), q.notes);
     if (!q.no) { v.date = t; v.expiry = addDays(t, 15); }
     if (q.mode === "upload") { v.amt_before = q.subtotal; v.amt_gst = q.gst; }
     P.forms["quotations.add"] = { v: v, err: "", saving: false }; P.keepForm = true; location.hash = "quotations.add";
@@ -5273,8 +5290,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       return h;
     }
     h += '<div class="mv-table-wrap"><table class="mv-table"><thead><tr><th>#</th><th>Item</th><th>Location</th><th>Size</th><th class="numcell">Qty</th><th class="numcell">Area</th><th class="numcell">Rate</th><th class="numcell">Disc %</th><th class="numcell">GST %</th><th class="numcell">Amount</th></tr></thead><tbody>';
-    (q.items || []).forEach(function (it, i) {
-      h += "<tr><td>" + (i + 1) + "</td><td><b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? "<br>" + esc(it.description) : "") + (isCharge(it) ? '<br><span class="dim">Charge</span>' : "") + "</td><td>" + esc(it.location) + "</td><td class='nowrap'>" + esc(U.sizeText(it)) + "</td><td class='numcell'>" + esc(U.qtyText(it)) + (it.chk === "pending" ? '<br><span class="late">To be checked</span>' : "") + "</td><td class='numcell'>" + (it.area === "" || it.area == null ? "" : U.num(it.area)) + "</td><td class='numcell'>" + U.num(it.rate) + "</td><td class='numcell'>" + esc(it.disc_pct) + "</td><td class='numcell'>" + esc(it.gst_pct) + "</td><td class='numcell'>" + money(it.amount) + "</td></tr>";
+    var no = 0; withNotes(q.items, q.notes).forEach(function (it) {
+      if (isNote(it)) { h += '<tr class="q-note-tr"><td></td><td colspan="9">' + noteText(it) + "</td></tr>"; return; }
+      h += "<tr><td>" + (++no) + "</td><td><b>" + esc(U.nm("items", it.item_id)) + "</b>" + (it.description ? "<br>" + esc(it.description) : "") + (isCharge(it) ? '<br><span class="dim">Charge</span>' : "") + "</td><td>" + esc(it.location) + "</td><td class='nowrap'>" + esc(U.sizeText(it)) + "</td><td class='numcell'>" + esc(U.qtyText(it)) + (it.chk === "pending" ? '<br><span class="late">To be checked</span>' : "") + "</td><td class='numcell'>" + (it.area === "" || it.area == null ? "" : U.num(it.area)) + "</td><td class='numcell'>" + U.num(it.rate) + "</td><td class='numcell'>" + esc(it.disc_pct) + "</td><td class='numcell'>" + esc(it.gst_pct) + "</td><td class='numcell'>" + money(it.amount) + "</td></tr>";
     });
     h += "</tbody></table></div>";
     h += '<div class="qi-totals view"><div><span>Amount</span><b>' + money(q.subtotal) + "</b></div><div><span>Discount</span><b>" + money(q.discount) + "</b></div><div><span>GST</span><b>" + money(q.gst) + "</b></div><div><span>Round Off</span><b>" + money(q.round_off) + '</b></div><div class="grand"><span>Total after GST</span><b>' + money(q.total) + "</b></div></div>";
@@ -5363,9 +5381,17 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       cols[1][1] = TW - cols.reduce(function (t, k) { return t + k[1]; }, 0);
       function put(ln, x, k, o) { c.text(ln, k[2] ? x + k[1] - 5 : x + 5, Object.assign({ right: k[2] }, o)); }
       function thead() { var x = X, h = cols.map(function (k) { return c.wrap(k[0], c.B, 8.5, k[1] - 10); }), n = Math.max.apply(null, h.map(function (a) { return a.length; })); cols.forEach(function (k, i) { h[i].forEach(function (ln, z) { put(ln, x, k, { size: 8.5, bold: 1, color: NAVY, y: c.y - (n - h[i].length + z) * 11 }); }); x += k[1]; }); c.y -= (n - 1) * 11 + 8; c.hline(X, R, c.y, 1.6, NAVY); }
-      c.need(80); thead();
-      items.forEach(function (it, i) {
-        var k = calc[i], uom = has(it.uom), wide = cols[1][1] - 10, work = [];
+      c.need(80); thead(); var at = 0;
+      withNotes(items, q.notes).forEach(function (it) {
+        if (isNote(it)) { // over the full width, without a number and an amount; not alone at the foot of a page, and a long one runs on to the next
+          var text = c.wrap(has(it.description), c.B, 10, TW - 10), done = 0; if (c.need(Math.min(text.length, 8) * 13.5 + 52)) thead();
+          while (done < text.length) {
+            var few = text.slice(done, done + Math.max(3, Math.floor((c.y - M - 16) / 13.5))); few.forEach(function (ln, r) { c.text(ln, X + 5, { size: 10, bold: 1, color: NAVY, y: c.y - 16 - r * 13.5 }); });
+            c.y -= few.length * 13.5 + 11; c.hline(X, R, c.y, .7, HAIR); done += few.length; if (done < text.length) { c.need(H); thead(); }
+          }
+          return;
+        }
+        var i = at++, k = calc[i], uom = has(it.uom), wide = cols[1][1] - 10, work = [];
         function add(t, o) { if (has(t)) c.wrap(has(t), o.bold ? c.B : c.F, o.size, wide).forEach(function (ln) { work.push([ln, o]); }); }
         add(U.nm("items", it.item_id) || "Item", { size: 10, bold: 1 }); add(it.description, { size: 9 });
         var run = perInch(it), byH = run && Math.abs(U.qCalc(it).base - k.base) < .01; // Height or Width x Qty x Rate; a line saved before this rule prints as it was

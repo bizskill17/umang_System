@@ -932,7 +932,8 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'quotations' && $old) {
         if (!empty($old['no'])) { if (isset($old['made_for'])) $body['made_for'] = $old['made_for']; else unset($body['made_for']); } // made against a project or a lead: never changes after it has a number
         $changed = ($body['items'] ?? []) != ($old['items'] ?? []) || ($body['mode'] ?? '') !== ($old['mode'] ?? '');
-        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($changed ? !smallQuotationChange($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0)) && !projectRevision($body, $old))
+        $noted = array_values((array)($body['notes'] ?? [])) != array_values((array)($old['notes'] ?? [])); // the notes between the items are printed for the client too
+        if (($old['status'] ?? '') === 'Approved' && ($body['status'] ?? '') === 'Approved' && ($noted || ($changed ? !smallQuotationChange($body, $old) : (float)($body['total'] ?? 0) !== (float)($old['total'] ?? 0))) && !projectRevision($body, $old))
             businessError(($old['made_for'] ?? '') === 'project' ? 'This quotation has changed since you opened it. Open it again to edit.' : 'An approved quotation goes back to checking when it is changed.');
         if ($changed) { if (quotationInJobs($id, $body, $old) !== '') { djUnlink(jobProjects($id)); if (($no = quotationInJobs($id, $body, $old)) !== '') businessError($no); } pfQuotationGuard($id, $body, $old); }
     }

@@ -35,3 +35,10 @@
 #qi-wrap .row-held .qi-grip, #qi-wrap .row-held .qi-grip:hover { background: #e3ebfd; color: #2f64d8; cursor: grabbing; }
 #qi-wrap .row-slot { position: absolute; left: 0; box-sizing: border-box; border: 2px dashed var(--c); border-radius: 8px; background: #e3ebfd; pointer-events: none; }
 @media (prefers-reduced-motion: reduce) { #qi-wrap .row-moving tbody tr { transition: none; } }
+/* A note for the client between the items: one text box over the line. It stays in view when a wide table is scrolled to the side. */
+.qi-table-wrap:has(.qi-note) { container-type: inline-size; }
+#qi-wrap .qi-note > td { background: #fff8e6; }
+#qi-wrap .qi-note-in { position: sticky; left: 8px; display: flex; align-items: center; gap: 12px; width: min(100%, calc(100cqw - 70px)); padding: 4px 2px; }
+#qi-wrap .qi-note-in label { flex: none; margin: 0; font-size: 13px; font-weight: 700; color: #92600a; }
+#qi-wrap .qi-note-in textarea { flex: 1; width: 100%; min-width: 0; min-height: 42px; padding: 11px 12px; border: 1px solid #e3cf9a; background: #fff; font-size: 14px; }
+.q-note { font-weight: 600; color: #92600a; } .q-note-tr > td { background: #fff8e6; }
