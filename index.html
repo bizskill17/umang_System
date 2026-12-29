@@ -3860,7 +3860,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var o = '<option value="">' + U.esc(f.first || "Select " + f.label.toLowerCase()) + "</option>";
         var grp = ""; // options with a "group" stand under its name
         opts.forEach(function (x) { if ((x.group || "") !== grp) { o += (grp ? "</optgroup>" : "") + (x.group ? '<optgroup label="' + U.esc(x.group) + '">' : ""); grp = x.group || ""; } o += '<option value="' + U.esc(x.id) + '"' + (x.id === val ? " selected" : "") + (x.bold ? ' data-bold="' + U.esc(x.bold) + '"' : "") + ">" + U.esc(x.name) + "</option>"; }); if (grp) o += "</optgroup>";
-        h += '<div class="' + cls + '">' + lab + '<select id="' + id + '" name="' + f.k + '"' + (f.live ? ' data-live="1"' : "") + dis + ">" + o + "</select>" + hint + err + "</div>"; return;
+        var sl = '<select id="' + id + '" name="' + f.k + '"' + (f.live ? ' data-live="1"' : "") + dis + ">" + o + "</select>", pl = f.readonly || U.ro() ? null : f.plus; // plus: [what the + does, its name]
+        h += '<div class="' + cls + '">' + lab + (pl ? '<div class="sel-add">' + sl + '<button type="button" class="sel-plus" data-a="' + pl[0] + '" data-id="' + f.k + '" title="' + U.esc(pl[1]) + '" aria-label="' + U.esc(pl[1]) + '">+</button></div>' : sl) + hint + err + "</div>"; return;
       }
       if (f.type === "multi") {
         var cur2 = U.multiVal(val), mo = f.opts(v), mk = {}; mo.forEach(function (x) { mk[x.id] = 1; });
@@ -7277,8 +7278,20 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     { k: "party_user", label: "User", type: "select", req: 1, opts: USERS, first: "Select User", show: function (v) { return modeKind(v.mode) === "In House"; } },
     { k: "party_vendor", label: "Vendor", type: "select", req: 1, opts: function () { return U.mact("vendors"); }, first: "Select Vendor", show: function (v) { return modeKind(v.mode) === "Outsource"; } },
     { k: "transporter", label: "Transporter/Courier", type: "select", opts: function () { return U.mact("transporters"); }, first: "Select Transporter/Courier" },
-    { k: "vehicle", label: "Vehicle", type: "select", opts: function () { return U.mact("vehicles"); }, first: "Select Vehicle" },
+    { k: "vehicle", label: "Vehicle", type: "select", opts: function () { return U.mact("vehicles"); }, first: "Select Vehicle", plus: U.mayAdd("vehicles") && ["d-new-vehicle", "Add new vehicle"] },
     { k: "installation", label: "Installation Required", type: "check", live: 1 }]; };
+  // "+" beside Vehicle (owner, 29/12/2026): saved in Master Data > Vehicles and chosen in this delivery. MH12AB1234 and MH 12 AB 1234 are one number.
+  U.act("d-new-vehicle", function () {
+    U.render(); var key = function (t) { return String(t || "").toLowerCase().replace(/[\s.\-\/]+/g, ""); };
+    U.modal({ small: true, mod: "projects", title: "Add New Vehicle", fields: [{ k: "name", label: "Vehicle Name / Number", type: "text", req: 1 }], submit: "Add Vehicle", save: async function (m) {
+      var name = String(m.name || "").trim().replace(/\s+/g, " "), same = U.mrows("vehicles").filter(function (x) { return key(x.name) === key(name); }), hit = same.find(function (x) { return x.status !== "Inactive"; }), id = hit && hit.id;
+      if (!hit && same.length) throw U.fail("\u201c" + same[0].name + "\u201d is inactive in the Vehicles master. Make it active there.");
+      if (!hit) id = (await U.add(U.m("vehicles"), { name: name, status: "Active" })).id;
+      for (var w = 0; w < 40 && !U.mact("vehicles").some(function (x) { return x.id === id; }); w++) await new Promise(function (r) { setTimeout(r, 100); });
+      var st = P.forms["projects.add-delivery"]; if (st) st.v.vehicle = id;
+      U.paint(); return hit ? "\u201c" + hit.name + "\u201d already exists, so it was selected." : "Vehicle added.";
+    } });
+  });
   U.page("projects.add-delivery", function () {
     if (!base([U.m("delivery-modes"), U.m("transporters"), U.m("vehicles")])) return U.loading;
     return U.formPage("projects.add-delivery", {
