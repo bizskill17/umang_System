@@ -852,7 +852,8 @@ if (in_array($path, ['work_orders','work_order_versions','vendor_payments','vend
 if (in_array($path, ['receipts','receipt_allocations','client_openings','credit_notes','sales_returns','bill_waivers'], true)) reject('This is recorded only from its own page, such as Add Receipt or Credit Notes.', 403);
 if ($path === 'app_settings' && ($id === 'material' || (($input['data']['key'] ?? '') === 'material'))) reject('Change the material margin from Outsource, Material Settings.', 403);
 $designerItem = $path === 'masters/part-names/rows' && $action === 'set' && designerNewItem($id, (array)($input['data'] ?? []));
-$recceWork = recceWork($path, $id, $action, (array)($input['data'] ?? [])) || sideWrite($path, $id, $action, (array)($input['data'] ?? [])) || insWork($path, $id, $action, (array)($input['data'] ?? []));
+$jobWork = djWork($path, $id, $action, (array)($input['data'] ?? [])); // the Designer of a job in the form Edit Job
+$recceWork = $jobWork || recceWork($path, $id, $action, (array)($input['data'] ?? [])) || sideWrite($path, $id, $action, (array)($input['data'] ?? [])) || insWork($path, $id, $action, (array)($input['data'] ?? []));
 if (!empty($user['viewing']) && in_array($path, ['masters/users/rows', 'masters/user-roles/rows'], true)) reject('Users, passwords and rights can be changed only in your own view.', 403, 'view_only');
 if (!permittedWrite($path) && !$designerItem && !$recceWork) reject('You do not have permission to save here. Contact the administrator.', 403);
 if ($action !== 'acquire' && !$designerItem && !$recceWork && !permitsChange($path, document($path, $id))) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
@@ -865,7 +866,7 @@ if (partUser() && in_array($path, PART_PATHS, true) && $action !== 'acquire' && 
 if ($path === 'design_updates' && $action === 'set' && isset($input['data']['lines']) && partUser() && !partFind('designs', (string)($input['data']['design_id'] ?? ''))) reject('This design is not in your part. Contact the administrator.', 403);
 // A quotation that was sent without its prices is never saved by that person: the prices would be lost. The same for a project sent in its short form.
 if (partUser() && in_array($path, ['quotations','projects'], true) && $action !== 'acquire' && !empty((partFind($path, $id) ?? [])['_np'])) reject('This ' . ($path === 'projects' ? 'project' : 'quotation') . ' is not in your part. Contact the administrator.', 403);
-if ($path === 'jobs' && in_array($action, ['set','update','delete'], true) && designJobsOnly() && document($path, $id) !== null && ($action !== 'update' || array_diff(array_keys((array)($input['data'] ?? [])), ['design_lines','designer','updatedAt']))) reject('You can only link approved designs to this job.', 403);
+if ($path === 'jobs' && in_array($action, ['set','update','delete'], true) && !$jobWork && designJobsOnly() && document($path, $id) !== null && ($action !== 'update' || array_diff(array_keys((array)($input['data'] ?? [])), ['design_lines','designer','updatedAt']))) reject('You can only link approved designs to this job.', 403);
 if (is_array($input['data'] ?? null)) unset($input['data']['_p'], $input['data']['_np'], $input['data']['_nq']);
 if ($action === 'acquire') {
     if ($path !== 'counters') reject('Only counters support leases.');
@@ -958,11 +959,11 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
     if ($path === 'jobs' && !$old && empty($body['rework'])) { $jp = document('projects', (string)($body['project_id'] ?? '')) ?? []; if (!empty($jp['sheet_status']) && $jp['sheet_status'] !== 'Submitted') businessError('Submit the project sheet of this project first. Then jobs can be made.'); }
     if ($path === 'jobs' && !empty($body['rework']) && array_filter((array)($body['items'] ?? []), fn($i) => !empty($i['src']))) businessError('A free rework job is not made from approved designs.');
     // A job has nothing to do with the quotation (owner, 26/12/2026: "No link with quotation"). Only an older job keeps what it had.
-    if ($path === 'jobs') { $drop = array_map('strval', array_filter((array)($body['drop_steps'] ?? []), 'is_scalar')); unset($body['drop_steps']); foreach (['unlinked', 'edits'] as $k) if (isset($old[$k])) $body[$k] = $old[$k]; else unset($body[$k]); if (!$old) unset($body['quotation_id']); djCheckTyped($body, $old); }
-    $fromDesign = $path === 'jobs' && djCheckJob($id, $body, $old);
+    if ($path === 'jobs') { $drop = array_map('strval', array_filter((array)($body['drop_steps'] ?? []), 'is_scalar')); $chg = (array)($body['change'] ?? []); unset($body['drop_steps'], $body['change']); foreach (['unlinked', 'edits'] as $k) if (isset($old[$k])) $body[$k] = $old[$k]; else unset($body[$k]); if (!$old) unset($body['quotation_id']); djCheckTyped($body, $old); }
+    $fromDesign = $path === 'jobs' && djCheckJob($id, $body, $old, $chg);
     if ($path === 'jobs' && ($body['items'] ?? null) != ($old['items'] ?? null)) checkParts((array)($body['items'] ?? []));
     if ($path === 'jobs' && !$fromDesign) checkDesignLines($id, $body, $old);
-    if ($path === 'jobs' && $old) { $off = djEditGuard($id, $body, $old, $drop); if (($body['status'] ?? '') !== 'Canceled' && ($t = array_merge(djEditText($body, $old), $off))) $body['edits'] = array_slice(array_merge((array)($old['edits'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'what' => $t]]), -200); }
+    if ($path === 'jobs' && $old) { $off = djEditGuard($id, $body, $old, $drop); if (($body['status'] ?? '') !== 'Canceled' && ($t = array_merge(djEditText($body, $old), $off, djChanged($id, $body, $old, $chg)))) $body['edits'] = array_slice(array_merge((array)($old['edits'] ?? []), [['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => $user['id'] ?? '', 'what' => $t]]), -200); }
     if ($path === 'project_rates') djCheckRates($id, $body, $old);
     if ($path === 'job_templates') { if (($body['item_id'] ?? '') !== $id || !(document('masters/part-names/rows', $id) || ($old && document('masters/items/rows', $id)))) businessError('Choose an item.'); if (empty($body['parts']) || !is_array($body['parts']) || count($body['parts']) > 50) businessError('Add at least one part.'); foreach ($body['parts'] as $p) if (!((float)($p['per'] ?? 0) > 0) || empty($p['steps']) || !is_array($p['steps'])) businessError('Every part needs a quantity and at least one step.'); }
     if ($path === 'projects' && !empty($body['quotation_id']) && (!$old || ($old['quotation_id'] ?? '') !== $body['quotation_id'])) {
@@ -1055,7 +1056,7 @@ function designLines(array &$b, ?array $old, string $id = ''): void {
     foreach ($out as &$n) if ($n['k'] === '') $n['k'] = (string)(++$top); unset($n);
     if ($chg) { // the design is locked in this save, and a job locks it too, so a design that goes into a job at this moment is seen here
         $src = []; foreach ($chg as $ks) foreach ($ks as $k => $t) { $src['D:' . $id . ':' . $k] = $k; if (!empty($was[$k]['ok'])) $src[(string)$was[$k]['ok']] ??= $k; }
-        foreach (djJobsWith(array_keys($src)) as $j) foreach (array_merge(array_keys(djSrcs((array)($j['items'] ?? []))), (array)($j['design_lines'] ?? [])) as $x) if (isset($src[(string)$x])) businessError('Design ' . $src[(string)$x] . ' is in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be changed here. Its size and quantity can be changed in Edit Job until a delivery challan is made.');
+        foreach (djJobsWith(array_keys($src)) as $j) foreach (array_merge(array_keys(djSrcs((array)($j['items'] ?? []))), (array)($j['design_lines'] ?? [])) as $x) if (isset($src[(string)$x])) businessError('Design ' . $src[(string)$x] . ' is in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be changed here. Its size and quantity can be changed in Edit Job until a delivery challan is made, its Item Name as long as nothing is completed.');
         foreach ($chg as $st => $ks) { $what = []; foreach (array_slice($ks, 0, 60, true) as $k => $t) $what[] = array_merge([(string)$k], $t); if (count($ks) > 60) $what[] = ['', 'and ' . (count($ks) - 60) . ' more designs']; $b['edits'][] = ['at' => gmdate('Y-m-d\TH:i:s\Z'), 'by' => (string)($GLOBALS['user']['id'] ?? ''), 'st' => (string)$st, 'lines' => array_map('strval', array_keys($ks)), 'what' => $what]; }
         $b['edits'] = array_slice($b['edits'], -100);
     }

@@ -83,6 +83,9 @@ function partScope(): array {
     if (partRight(INS_VIEWS) && !insOwnOnly()) $all($goods); // the section Installation with Data: All
     if (partRight(['outsource.'])) $all(array_merge($goods, PART_VENDOR));
     if (partRight(['requisition.'])) $all(['projects','jobs','material_requisitions']);
+    // The Designer of a job made from designs may change its Item Name and Part (owner, 29/12/2026, djDesigner in design_jobs.php): they get that job, and with it what is given and completed.
+    if (partRight(['design.'])) { $myD = array_filter($D['designs'], fn($d) => ($d['designer'] ?? '') === $me);
+        foreach ($D['jobs'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled' && (($b['designer'] ?? '') === $me || ($myD && array_filter((array)($b['items'] ?? []), fn($x) => isset($myD[explode(':', (string)($x['src'] ?? ''), 3)[1] ?? '']))))) $set('jobs', (string)$id, 2); }
     foreach (['job_assign','qc','dispatches','installations'] as $p) foreach ($D[$p] as $id => $b) if ($at('jobs', $b['job_id'] ?? '', 2)) $set($p, (string)$id, 2);
     foreach ($D['dispatches'] as $id => $b) foreach ((array)($b['items'] ?? []) as $x) if (is_array($x) && $at('jobs', $x['job_id'] ?? '', 2)) { $set('dispatches', (string)$id, 2); break; }
     // Approved Designs Pending Job Creation: a designer makes the job of their own approved designs (owner's rule, 24/12/2026). For that they get the project and its jobs; of its quotation only the number (6., names only).
@@ -130,9 +133,9 @@ function partScope(): array {
 function partBare(array $b): array { return array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','rec_at','createdAt','updatedAt']))) + ['_p' => 2]; }
 function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
 /* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list.
-   r3 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
+   r4 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
 function partBatch(array $paths, array $tokens, int $cur): array {
-    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r3'; $lists = $vers = [];
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r4'; $lists = $vers = [];
     foreach ($paths as $p) {
         $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
         $rows = partRows($p === 'project_rates' ? djRatesOwn() : partNow()[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);

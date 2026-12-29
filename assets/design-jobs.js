@@ -79,7 +79,8 @@ function named(x,run){var n=key(U.nm('items',x.item_id));return n&&(run?'\u0001'
 function sized(x){return J.sized(x);}
 function pcs(x){return sized(x)||U.perInch(x);} // counted in pieces: its unit belongs to the size
 function first(x){return sized(x)?'area':U.perInch(x)?'inch':'piece';}
-function fit(r,x){return r&&(r.per==='area'?sized(x):r.per==='inch'?U.perInch(x):true)?r:null;}
+// A saved rate with "item" was typed before the Item Name was changed in the job (djChanged in api/design_jobs.php): it counts only for that item.
+function fit(r,x){return r&&(!r.item||r.item===x.item_id)&&(r.per==='area'?sized(x):r.per==='inch'?U.perInch(x):true)?r:null;}
 function amount(x,r){if(!r||!(num(r.rate)>0))return 0;var q=num(x.qty);if(r.per==='area')q*=num(x.width)*num(x.height)*(AREA[String(x.uom||'').trim().toLowerCase()]||0);if(r.per==='inch')q*=U.inches(x);return r2(q*num(r.rate)*(1-Math.min(100,Math.max(0,num(r.disc)))/100));}
 /* Quantity on saved delivery challans. Installation does not hold a bill (owner, 25/12/2026). */
 function ready(pid){var o={};U.by('dispatches','project_id',pid).forEach(function(d){if(d.project_id!==pid)return;
@@ -97,7 +98,7 @@ function quoteLine(p,src,it,billed){if(U.isCharge(it))return 1;var c=p.order_can
 // All designs of the project that are not canceled, also those not in a job yet: their rates can be filled early. One that was only linked to a job (Add to Job) is billed as the item of that job. Then the typed items of the jobs.
 function rows(pid){var p=J.proj(pid),R=saved(pid),A=auto(pid),go=ready(pid),s=srcs(pid),seen={},o=[],W={'':'Pending Design',completed:'Pending Client Approval',approved:'Client Approved'};
  var ds=U.by('designs','project_id',pid).filter(function(d){return d.project_id===pid;}).concat(p.lead_id?U.by('designs','lead_id',p.lead_id).filter(function(d){return d.lead_id===p.lead_id&&!d.project_id;}):[]);
- ds.forEach(function(d){if(!d.lines||d.status==='Canceled')return;d.lines.forEach(function(l){if(l.st==='canceled')return;var k='D:'+d.id+':'+l.k;if(seen[k])return;seen[k]=1;if(!s[k]&&J.lineJob(k))return;var x=(s[k]||{}).x||l,a=fit(A(l,k),x),was=fit(R[k],x),r=was||a,g=q3(go[k]||0),jb=(s[k]||{}).j;
+ ds.forEach(function(d){if(!d.lines||d.status==='Canceled')return;d.lines.forEach(function(l){if(l.st==='canceled')return;var k='D:'+d.id+':'+l.k;if(seen[k])return;seen[k]=1;if(!s[k]&&J.lineJob(k))return;var x=(s[k]||{}).x||l,a=fit(A(x,k),x),was=fit(R[k],x),r=was||a,g=q3(go[k]||0),jb=(s[k]||{}).j;
   o.push({src:k,d:d,l:x,rate:r?String(r.rate):'',per:r?r.per:first(x),disc:r&&num(r.disc)?String(r.disc):'',gst:r?String(r.gst):'18',from:!was&&a?1:0,ready:g,st:g>=num(x.qty)-1e-6?'Ready to bill':g>0?U.num(g)+' ready to bill':jb?'In Job '+jb.no:W[l.st||'']||''});});});
  Object.keys(s).filter(J.isJ).map(function(k){return{k:k,j:s[k].j,x:s[k].x};}).sort(function(a,b){return(a.j.fy||'').localeCompare(b.j.fy||'')||num(a.j.seq)-num(b.j.seq);}).forEach(function(y){var k=y.k,x=y.x,a=fit(A(x,k),x),was=fit(R[k],x),r=was||a,g=q3(go[k]||0);
   o.push({src:k,l:x,rate:r?String(r.rate):'',per:r?r.per:first(x),disc:r&&num(r.disc)?String(r.disc):'',gst:r?String(r.gst):'18',from:!was&&a?1:0,ready:g,st:g>=num(x.qty)-1e-6?'Ready to bill':g>0?U.num(g)+' ready to bill':'In Job '+y.j.no});});
@@ -143,7 +144,7 @@ U.act('dr-fill',function(){var o={};['rate','per','disc','gst'].forEach(function
 U.page(FK,function(){if(!U.base(NEED))return U.loading;var f=P.forms[FK];if(!f||!f.v.project_id)return'<p class="mv-note">Open a project from <a href="#invoices.draft-proforma">Draft Proforma</a>.</p>';
  return U.formPage(FK,{init:function(){return{};},title:function(v){var p=J.proj(v.project_id);return'Draft Proforma · '+(p.no||'')+' · '+J.cust(p);},submit:'Save Rates',fields:function(){return[];},extra:form,readExtra:read,
   validate:function(v){for(var i=0;i<v.rows.length;i++){var r=v.rows[i],w='Item '+(i+1)+' ('+(U.nm('items',r.l.item_id)||'Item')+'): ',bad=['rate','disc','gst'].filter(function(c){return r[c]!==''&&!(/^\d*\.?\d+$/.test(r[c])||/^\d+\.$/.test(r[c]));})[0];if(bad)return w+'enter only a number for the '+{rate:'rate',disc:'discount',gst:'GST %'}[bad]+'.';if(num(r.disc)>100||num(r.gst)>100)return w+'a percent can’t be above 100.';}return null;},
-  save:async function(v){var R=saved(v.project_id),up={},n=0;v.rows.forEach(function(r){var was=R[r.src],now=num(r.rate)>0?{rate:num(r.rate),per:r.per,disc:num(r.disc),gst:String(num(r.gst))}:null;if(!now&&!was)return;if(now&&was&&num(was.rate)===now.rate&&was.per===now.per&&num(was.disc)===now.disc&&num(was.gst)===num(now.gst))return;up[r.src]=now;n++;});
+  save:async function(v){var R=saved(v.project_id),up={},n=0;v.rows.forEach(function(r){var was=R[r.src],old=was&&was.item&&was.item!==r.l.item_id,now=num(r.rate)>0?{rate:num(r.rate),per:r.per,disc:num(r.disc),gst:String(num(r.gst))}:null;if(!now&&(!was||old))return;if(now&&was&&!old&&num(was.rate)===now.rate&&was.per===now.per&&num(was.disc)===now.disc&&num(was.gst)===num(now.gst))return;up[r.src]=now;n++;});
    if(n){var all=window.UmangServer?up:Object.assign({},R,up);if(!window.UmangServer)Object.keys(all).forEach(function(k){if(!all[k])delete all[k];});await U.db.collection('project_rates').doc(v.project_id).set({project_id:v.project_id,rates:all});if(window.UmangServer&&window.UmangServer.pollNow)await window.UmangServer.pollNow();}
    return{go:'invoices.draft-proforma',msg:n?'Rates of '+J.many(n,'item')+' saved.':'Nothing was changed.'};}});});
 U.title(FK,function(){return'Draft Proforma';});
