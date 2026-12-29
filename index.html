@@ -7064,6 +7064,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     });
     tiles.unshift(["Jobs in progress", U.rows("jobs").filter(function (j) { return j.status === "Pending" || j.status === "In Progress"; }).length, "jobs-in-progress"]);
     tiles.push(["Quality check due", items.filter(function (r) { return qcDue(r.j, r.it) > 0 || onHold(r.j.id, r.it.lid) > 0; }).length, "quality-check-due"]);
+    // The same items as in Pending Delivery: passed in Quality Check and not on a challan yet (owner, 29/12/2026).
+    tiles.push(["Pending delivery", jobItemsFlat(function (r) { return r.p.status !== "Canceled" && r.j.status !== "Canceled" && deliverable(r.j, r.it) > 0; }).length, "pending-delivery"]);
     tiles.push(["Completed jobs", U.rows("jobs").filter(function (j) { return j.status === "Completed"; }).length, "completed-jobs"]);
     return U.kpis("projects", tiles);
   });
