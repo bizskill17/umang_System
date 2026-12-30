@@ -7684,7 +7684,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     return [
       { k: "date", label: "Invoice Date", type: "date", req: 1 },
       { k: "no", label: "Invoice No.", type: "text", req: 1 },
-      { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function () { return U.rows("projects").filter(function (p) { return p.status !== "Canceled" && !isFoc(p); }).sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Choose a project" },
+      { k: "project_id", label: "Project", type: "select", req: 1, live: 1, opts: function () { var own = v._id && (U.get("invoices", v._id) || {}).project_id; return U.rows("projects").filter(function (p) { return p.id === own || p.status !== "Canceled" && !U.isFoc(p); }).sort(function (a, b) { return (b.seq || 0) - (a.seq || 0); }).map(function (p) { return { id: p.id, name: p.no + " · " + cust(p) }; }); }, first: "Choose a project" },
       { k: "cust", label: "Customer", type: "static", value: function (v) { return esc(cust(proj(v.project_id))) || '<span class="dim">Shown after you choose a project</span>'; } },
       { k: "bill_type", label: "Bill Type", type: "select", req: 1, opts: function () { return [{ id: "Part", name: "Part" }, { id: "Full", name: "Full" }]; }, first: "Choose", hint: "A Full invoice takes the project out of Pending Billing." },
       { k: "before", label: "Amount Before GST", type: "number", req: 1, min: 0, step: "any", oninput: "i-calc" },
