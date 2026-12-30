@@ -7,7 +7,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  await page.addInitScript({content:fs.readFileSync('tests/mockdb3.js','utf8')});await page.goto('file://'+path.resolve('index.html'));await page.waitForTimeout(500);if(await page.locator('.owner-continue').isVisible())await page.locator('.owner-continue').click();
  // the entries of date_time_test.cjs and the second set of filter_choices_test.cjs
  const src=fs.readFileSync('tests/date_time_test.cjs','utf8'),a=src.indexOf("const D='2026-12-20'"),b=src.indexOf(" const DT='20/12/2026 10:20'"),two=fs.readFileSync('tests/filter_choices_test.cjs','utf8'),c=two.indexOf(' const SETS='),d=two.indexOf(' const go=async');assert(a>0&&b>a&&c>0&&d>c);
- const run=code=>new (Object.getPrototypeOf(async function(){}).constructor)('page',code)(page);await run(src.slice(a,b));await run(two.slice(c,d));
+ const run=code=>new (Object.getPrototypeOf(async function(){}).constructor)('page','require',code)(page,require);await run(src.slice(a,b));await run(two.slice(c,d));
  // entries for the lists that would be empty otherwise
  await page.evaluate(async()=>{const T='2026-12-20T04:50:00.000Z',D='2026-12-20',N='2026-12-30',a=(p,id,o)=>U.db.collection(p).doc(id).set(Object.assign({createdAt:T,rec_at:T,updatedAt:T},o)),m=(k,i,o)=>a(U.m(k),i,Object.assign({status:'Active'},o));
   await a('leads','l20',{lead_no:'L-20',seq:20,fy:'26-27',date:D,firm_id:'f3',customer_id:'c1',owner_id:'u1',assigned_to:'',priority:'Low',status:'Active',lead_category_id:'lc3'});await m('part-names','ch',{name:'Fixing Charge',category:'Charge'});await m('part-names','i9',{name:'Roll-up Standee'});

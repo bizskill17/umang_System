@@ -7,7 +7,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  await page.addInitScript({content:fs.readFileSync('tests/mockdb3.js','utf8')});await page.goto('file://'+path.resolve('index.html'));await page.waitForTimeout(500);if(await page.locator('.owner-continue').isVisible())await page.locator('.owner-continue').click();
  // the entries of date_time_test.cjs (one of every kind), and a second set for another person, firm, vendor and client
  const src=fs.readFileSync('tests/date_time_test.cjs','utf8'),a=src.indexOf("const D='2026-12-20'"),b=src.indexOf(" const DT='20/12/2026 10:20'");assert(a>0&&b>a);
- await new (Object.getPrototypeOf(async function(){}).constructor)('page',src.slice(a,b))(page);
+ await new (Object.getPrototypeOf(async function(){}).constructor)('page','require',src.slice(a,b))(page,require);
  const SETS=['leads','quotations','quote_followups','recce','recce_updates','designs','design_updates','projects','jobs','job_assign','wastage','complaints','credit_notes','receipts','receipt_allocations','client_openings','invoices','work_orders','vendor_payments','vendor_refunds','vendor_openings','vendor_materials','material_requisitions'];
  await page.evaluate(l=>l.forEach(c=>U.watch(c)),SETS);await page.waitForTimeout(500);
  await page.evaluate(async SETS=>{const m=(k,i,n,o)=>U.db.collection(U.m(k)).doc(i).set(Object.assign({name:n,status:'Active'},o));
