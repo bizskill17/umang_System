@@ -1063,6 +1063,8 @@ html:has(body.in-module), html:has(body.on-home) { background: linear-gradient(1
 .ico-pquote { background: #15803d; } .ico-pgive { background: #1e40af; } .ico-precce { background: #b45309; } .ico-pdesign { background: #6b21a8; } .ico-pjob { background: #15803d; } .ico-ptruck { background: #0369a1; } .ico-pdone { background: #059669; } .ico-pedit { background: #1e40af; } .ico-pcancel { background: #b91c1c; }
 .pd-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .p-row { cursor: pointer; }
+tr.pr-off > td, tr.pr-off > td.act { background: var(--row-red); } tr.pr-done > td, tr.pr-done > td.act { background: var(--row-green); }
+tr.pr-off:hover > td, tr.pr-off:hover > td.act { background: color-mix(in srgb, #dc2626 10%, var(--row-red)); } tr.pr-done:hover > td, tr.pr-done:hover > td.act { background: color-mix(in srgb, #15803d 10%, var(--row-green)); }
 /* Projects In Progress: a project row opens its tasks below it, in the same columns. */
 .wk-tog { all: unset; box-sizing: border-box; cursor: pointer; display: inline-grid; place-items: center; width: 24px; height: 24px; margin-right: 8px; border-radius: 7px; vertical-align: middle; color: var(--c); background: color-mix(in srgb, var(--c) 13%, #fff); } .wk-tog svg { transition: transform .15s; } .wk-tog:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .wk-row.on .wk-tog { color: #fff; background: var(--c); } .wk-row.on .wk-tog svg { transform: rotate(90deg); } .wk-row.on > td, .wk-row.on > td.act { background: color-mix(in srgb, var(--c) 10%, #fff); }
@@ -5798,6 +5800,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function isDemo(p) { return purposeOf(p) === "Demo"; }
   function freeView(view) { return view === "foc" || view === "demo"; }
   U.isFoc = isFoc; U.isDemo = isDemo;
+  // A quotation is made for a Demo project too, although nothing of it is billed (owner, 30/12/2026). Sample, Warranty and Charity need none. The same in partScope, api/part.php.
+  function noQuoteNeeded(p) { return isFoc(p) && !isDemo(p); }
+  // Lists of projects: a canceled one stands in red, a completed one in green (owner, 30/12/2026). An order that is canceled and still being settled is red too.
+  function pTone(p) { return p.status === "Canceled" || p.order_canceled ? " pr-off" : p.status === "Completed" ? " pr-done" : ""; }
   function focPeople(v) { return U.rows(U.m("users")).filter(function (u) { return (u.status !== "Inactive" && FOC_BY.indexOf(String(u.name || "").trim().replace(/\s+/g, " ").toLowerCase()) !== -1) || (v && v.approved_by === u.id); }).sort(U.byName); }
   function approvedFree() { return U.rows("quotations").filter(function (q) { return q.status === "Approved" && !q.project_id && !U.by("projects", "quotation_id", q.id).some(function (p) { return p.quotation_id === q.id; }); }); }
   var YN = function () { return [{ id: "Yes", name: "Yes" }, { id: "No", name: "No" }]; };
@@ -6040,9 +6046,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function hasLiveJob(p) { return U.by("jobs", "project_id", p.id).some(function (j) { return j.project_id === p.id && j.status !== "Canceled"; }); }
   function onlyCharges(p) { var qs = projQuotes(p.id); return qs.length > 0 && !revQuotes(p.id).length && qs.every(function (q) { return q.mode !== "upload" && (q.items || []).length > 0 && q.items.every(U.isCharge); }); }
   // Without an approved quotation a project stands in Projects Pending Quotation, also while the quotation is revised after approval. It holds up no job; the bill waits for it.
-  function needQuote(p) { return p.status === "In Progress" && !p.order_canceled && !isFoc(p) && !projQuotes(p.id).length; }
+  function needQuote(p) { return p.status === "In Progress" && !p.order_canceled && !noQuoteNeeded(p) && !projQuotes(p.id).length; }
   // No quotation was made for it at all (a canceled one does not count). A person with Own only is not sent every quotation, so for them the server says it: _nq, see api/part.php.
-  function noQuote(p) { if (window.UmangServer && window.UmangServer.part) return !!p._nq; return p.status === "In Progress" && !p.order_canceled && !isFoc(p) && !quotesOf(p.id).some(function (q) { return q.status !== "Canceled"; }) && !leadWay(p).length; }
+  function noQuote(p) { if (window.UmangServer && window.UmangServer.part) return !!p._nq; return p.status === "In Progress" && !p.order_canceled && !noQuoteNeeded(p) && !quotesOf(p.id).some(function (q) { return q.status !== "Canceled"; }) && !leadWay(p).length; }
   // It has no job at all yet, and needs one. A project whose quotation has only charges needs none.
   function pendJob(p) { return p.status === "In Progress" && !p.order_canceled && !sheetFirst(p) && !hasLiveJob(p) && !onlyCharges(p); }
   /* ---- Approved designs and their jobs. Every approval of the client is one line (a design_updates entry of kind "approval"). A job names the lines it is made for in design_lines.
@@ -6122,8 +6128,10 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (U.BILL && U.by("dispatches", "project_id", p.id).length && (U.BILL.toBill(p.id) > 0 || U.BILL.waitRate(p.id))) add("Pending Billing"); // only delivered goods are billed, so nothing is worked out before the first delivery
     // Nothing else is open. Without any job the project still needs a design, or a job of typed items. Else the bill is not finished (charges, or not yet posted in Tally), or only Complete Project is left.
     // A project whose quotation has only charges can be closed without a job, also when it has approved designs.
-    if (!s.length && pendJob(p)) add("Assign Designer");
-    else if (!s.length || (onlyCharges(p) && s.join() === "Pending Job Creation")) add((U.BILL && (U.BILL.unposted(p.id) > 0 || U.BILL.unrated(p.id))) || (U.SR && U.SR.notesOpen(p.id)) ? "Pending Billing" : "Pending Completion");
+    // The quotation of a Demo project holds nothing up, also not its completion.
+    var left = isDemo(p) ? s.filter(function (x) { return x !== "Pending Quotation"; }) : s;
+    if (!left.length && pendJob(p)) add("Assign Designer");
+    else if (!left.length || (onlyCharges(p) && s.join() === "Pending Job Creation")) add((U.BILL && (U.BILL.unposted(p.id) > 0 || U.BILL.unrated(p.id))) || (U.SR && U.SR.notesOpen(p.id)) ? "Pending Billing" : "Pending Completion");
     if (noOrders()[p.id]) add("Pending Work Order"); // runs beside the other work and holds nothing up
     return s;
   }
@@ -6207,9 +6215,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function kids(p, w) { return tasksOf(p, w).map(function (t) { return '<tr class="wk-kid' + (t.open ? "" : " done") + '">' + WCOLS.map(function (c) { var v = c[1]({ p: p, t: t }); return "<td" + (c[2] ? ' class="' + c[2] + '"' : "") + ">" + (v === "" || v == null ? '<span class="dim">—</span>' : v) + "</td>"; }).join("") + "</tr>"; }).join(""); }
   function taskList(rows, w) {
     var T = tileOf(w), all = []; WCOLS = taskCols(w); rows.forEach(function (p) { tasksOf(p, w).forEach(function (t) { all.push({ p: p, t: t, x: 1 }); }); });
-    var h = U.table(WCOLS, rows.map(function (p) { return { p: p }; }), function (r) { return "click-row wk-row wid-" + esc(r.p.id) + (WOPEN[w + "|" + r.p.id] ? " on" : ""); }, "No projects match.", all);
+    var h = U.table(WCOLS, rows.map(function (p) { return { p: p }; }), function (r) { return "click-row wk-row" + pTone(r.p) + " wid-" + esc(r.p.id) + (WOPEN[w + "|" + r.p.id] ? " on" : ""); }, "No projects match.", all);
     U._onlyN = null;
-    return h.replace(/<tr class="click-row wk-row wid-([^" ]+) on">[\s\S]*?<\/tr>/g, function (m, id) { var p = U.get("projects", id); return p ? m + kids(p, w) : m; }) + '<p class="mv-count">' + many(all.length, T.one) + " in " + many(rows.length, "project") + "</p>";
+    return h.replace(/<tr class="click-row wk-row(?: pr-[a-z]+)? wid-([^" ]+) on">[\s\S]*?<\/tr>/g, function (m, id) { var p = U.get("projects", id); return p ? m + kids(p, w) : m; }) + '<p class="mv-count">' + many(all.length, T.one) + " in " + many(rows.length, "project") + "</p>";
   }
   // A click opens or closes the tasks of one project in place; nothing else is drawn again.
   U.act("wk-open", function (id) {
@@ -6306,7 +6314,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     bar = tiles + bar; if (view === "ip" && tileOf(st.work)) return bar + taskList(rows, st.work);
     if (view === "ip" && st.work === "Pending Job Creation") { var jr = pendRows(rows).filter(function (r) { return U.match({ q: st.q }, [rowText(r), (pQuote(r.p) || {}).no].join(" "), "", r); }), jh = pendTable(jr); U._onlyN = null; return bar + jh + '<p class="mv-count">' + many(jr.length, "row") + " in " + many(rows.length, "project") + "</p>"; }
     return bar +
-      U.table(pCols(view, view === "ip" ? st.work : ""), rows, function () { return "click-row p-row"; }, U.rows("projects").some(filter) ? "No projects match." : ({ ip: "No projects in progress.", canceled: "No canceled projects.", foc: "No FOC projects yet.", demo: "No Demo projects yet." })[view] || "No projects yet.").replace(/<tr class="click-row p-row">/g, function () { return '<tr class="click-row p-row">'; }) + U.count(rows.length, "project");
+      U.table(pCols(view, view === "ip" ? st.work : ""), rows, function (p) { return "click-row p-row" + pTone(p); }, U.rows("projects").some(filter) ? "No projects match." : ({ ip: "No projects in progress.", canceled: "No canceled projects.", foc: "No FOC projects yet.", demo: "No Demo projects yet." })[view] || "No projects yet.") + U.count(rows.length, "project");
   }
   U.page("projects.in-progress", function () { return plist2(working, "ip"); });
   U.page("projects.pending-quotation", function () {
@@ -6317,6 +6325,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     var cols = [["Serial No", function (p, i) { return i + 1; }],
       ["Project No", function (p) { return '<button type="button" class="link-no" data-a="p-view" data-id="' + esc(p.id) + '">' + esc(p.no) + "</button>"; }],
       ["Customer Name", function (p) { return esc(cust(p)); }, "strong"],
+      ["Purpose", function (p) { return esc(purposeOf(p)) + (isFoc(p) ? '<br><span class="dim">Billing not required</span>' : ""); }],
       ["Start Date", function (p) { return U.dtc(p); }],
       ["Target Date", function (p) { return '<span class="nowrap' + (p.due < U.today() ? " late" : "") + '">' + U.dmy(p.due) + "</span>"; }],
       ["Quotation", quoteState],

@@ -104,7 +104,7 @@ function partScope(): array {
     $noQuote = []; $allQ = in_array('quotations', partOpen(), true);
     if (partRight(['quotations.prepare'])) {
         $has = []; foreach ($D['quotations'] as $id => $b) if (($b['status'] ?? '') !== 'Canceled') { $has['q:' . $id] = 1; if (is_string($b['project_id'] ?? null)) $has['p:' . $b['project_id']] = 1; if (empty($b['project_id']) && ($b['status'] ?? '') !== 'Approved' && is_string($b['lead_id'] ?? null) && $b['lead_id'] !== '') $has['l:' . $b['lead_id']] = 1; }
-        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && !isFoc($b) && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')]) && !(empty($b['quotation_id']) && isset($has['l:' . ($b['lead_id'] ?? '')]))) $noQuote[$id] = 1; // made from a lead: the quotation of the lead is on its way
+        foreach ($D['projects'] as $id => $b) if (($allQ || isset($projMine[$id])) && ($b['status'] ?? '') === 'In Progress' && empty($b['order_canceled']) && (!isFoc($b) || $b['purpose'] === 'Demo') && !isset($has['p:' . $id]) && !isset($has['q:' . (is_string($b['quotation_id'] ?? null) ? $b['quotation_id'] : '')]) && !(empty($b['quotation_id']) && isset($has['l:' . ($b['lead_id'] ?? '')]))) $noQuote[$id] = 1; // made from a lead: the quotation of the lead is on its way
     }
     // The tick "Assign Outsource": every task marked Required Outsource, of whichever designer, is shown to this person (owner, 25/12/2026).
     if (osTick()) foreach ($D['jobs'] as $id => $b) if (!empty($b['need_outsource']) && !in_array($b['status'] ?? '', ['Canceled','Completed'], true)) { $set('jobs', (string)$id, 2); foreach ($D['job_assign'] as $aid => $a) if (($a['job_id'] ?? '') === (string)$id) $set('job_assign', (string)$aid, 2); }
@@ -140,9 +140,9 @@ function partScope(): array {
 function partBare(array $b): array { return array_intersect_key($b, array_flip(array_merge(PART_STUB, ['date','due','sheet_status','rec_at','createdAt','updatedAt']))) + ['_p' => 2]; }
 function partRows(array $rows): array { $o = []; foreach ($rows as $id => $b) $o[] = ['id' => (string)$id, 'data' => $b]; return $o; }
 /* The lists of an Employee. A list is sent again only when something in it changed: its token holds the place in the change log and a mark of the list.
-   r5 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
+   r6 is the number of the rules above: raise it when they change, or a browser keeps what it got before until some record changes. */
 function partBatch(array $paths, array $tokens, int $cur): array {
-    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r5'; $lists = $vers = [];
+    $tail = (int)query('SELECT COUNT(*) FROM umang_changes WHERE seq>?', [$cur - 200])->fetchColumn(); $now = 'e' . $cur . 'c' . $tail . 'r6'; $lists = $vers = [];
     foreach ($paths as $p) {
         $had = (string)($tokens[$p] ?? ''); if (str_starts_with($had, $now . '-')) { $vers[$p] = $had; continue; }
         $rows = partRows($p === 'project_rates' ? djRatesOwn() : partNow()[$p]); $mark = substr(md5(json_encode($rows, JSON_UNESCAPED_UNICODE)), 0, 16);

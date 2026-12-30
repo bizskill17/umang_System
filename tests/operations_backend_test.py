@@ -291,6 +291,9 @@ def main():
                 got,raw=noq(qp);assert sorted(got)==['n1','n3','n7'],sorted(got)
                 assert 'HIDDEN' not in raw and '9000000009' not in raw and got['n1']['_p']==2 and got['n1']['_np']==1 and (got['n1']['no'],got['n1']['customer_id'],got['n1']['owner'],got['n1']['date'],got['n1']['firm_id'])==('N/n1','c1','zz','2026-12-25','f1') and got['n1']['rec_at'],got['n1']
                 assert got['n7']['remarks']=='HIDDEN' and '_p' not in got['n7'] and '_np' not in got['n7'],'their own project in full'
+                # A Demo project waits for a quotation too, the others that are free of cost do not (owner, 30/12/2026).
+                put('masters/users/rows','naj',dict(user,name='Amit Jain',email='naj@example.invalid'));NP('nd',purpose='Demo',approved_by='naj');NP('ns',purpose='Sample',approved_by='naj');NP('nw',purpose='Warranty',approved_by='naj');NP('nc',purpose='Charity',approved_by='naj');g1,_=noq(qp);assert sorted(g1)==['n1','n3','n7','nd'] and g1['nd']['_np']==1,sorted(g1)
+                for i in ['nd','ns','nw','nc']:update('projects',i,{'status':'Completed'})
                 # Without the view right nothing more is sent; a person who sees all projects but only their own quotations is told the truth too.
                 g2,raw2=noq(mk('qn','Not Allowed',allowed_views=['quotations.master'],data_own=everything));assert g2=={} and raw2=='[]',raw2
                 g3,_=noq(mk('qa','All Projects',allowed_views=qv,data_own=['quotations']));assert g3=={},sorted(g3)
@@ -318,7 +321,7 @@ def main():
                 o1=mk('own1','Own One',allowed_views=QS,perm_add=[],perm_edit=QS,data_own=['quotations']);o1.call('update',{'path':'quotations','id':'ow3','data':{'remarks':'x'}},expected=403);o1.call('update',{'path':'quotations','id':'ow6','data':{'remarks':'x'}},expected=403)
                 o1.call('update',{'path':'quotations','id':'ow4','data':{'status':'Pending Sending'}});assert 'w4' not in qs(o1)
                 # A browser that still holds the lists of the older rule gets them again, although no record has changed.
-                t=o1.call('batch&paths=quotations&vers=')['vers']['quotations'];assert 'r5-' in t and not o1.call('batch&paths=quotations&vers='+t)['lists'];old=t.split('r5-')[0]+'-'+'0'*16;assert o1.call('batch&paths=quotations&vers='+old)['lists'].get('quotations')
+                t=o1.call('batch&paths=quotations&vers=')['vers']['quotations'];assert 'r6-' in t and not o1.call('batch&paths=quotations&vers='+t)['lists'];old=t.split('r6-')[0]+'-'+'0'*16;assert o1.call('batch&paths=quotations&vers='+old)['lists'].get('quotations')
                 # Installation became a section of its own (owner, 26/12/2026). The rights given while its screens stood in Recce go with them, and so does the Data choice of Recce; nobody gets more or less.
                 IT=['assign-installation','pending-installation','installation-pending','installation-master'];RO=['recce.'+x for x in IT];IN=['installation.'+x for x in IT]
                 shapes={'i1':dict(allowed_views=RO+['recce.in-progress'],perm_add=RO[:2],perm_edit=[RO[1],'recce.in-progress'],data_own=['recce','design','projects']),'i2':dict(allowed_views=RO,perm_add=[],perm_edit=[RO[1]],data_own=[]),'i3':dict(allowed_views=None,data_own=['recce']),'i4':dict(allowed_views=['recce.in-progress'],data_own=['recce','projects']),'i5':dict(allowed_views=[RO[1]],role_id='emp'),'i6':dict(allowed_views=['design.master'],data_own=['design','projects'])}
