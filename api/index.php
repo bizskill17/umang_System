@@ -674,13 +674,13 @@ if ($user && !document('_migrations', 'delivery-pf-v1')) {
     try { if (!document('_migrations', 'delivery-pf-v1')) { query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','delivery-pf-v1','{}')"); dcMarkOnce(); } txCommit(); }
     catch (Throwable $e) { txRollback(); error_log('Umang delivery proformas: ' . get_class($e) . ' ' . $e->getMessage()); }
 }
-// Once only: one job is deleted with everything against it, on the owner's word (26/12/2026: "Delete only job 10"). See job_delete.php.
-if ($user && !document('_migrations', 'job-delete-10-v1')) {
+// Once only for each number: a job is deleted with everything against it, on the owner's word (26/12/2026: "Delete only job 10"; 30/12/2026: "job number 9 delete", its two items were made again as Jobs 20 and 21). See job_delete.php.
+foreach (['job-delete-10-v1' => '26/27 - 10', 'job-delete-9-v1' => '26/27 - 9'] as $once => $jobNo) if ($user && !document('_migrations', $once)) {
     require_once __DIR__ . '/job_delete.php'; txBegin();
     try {
-        if (!document('_migrations', 'job-delete-10-v1')) {
-            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations','job-delete-10-v1','{}')"); $done = jobDeleteOnce('26/27 - 10', dirname(__DIR__, 2) . '/config');
-            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', 'job-delete-10-v1']);
+        if (!document('_migrations', $once)) {
+            query("INSERT INTO umang_documents(collection_path,id,body) VALUES('_migrations',?,'{}')", [$once]); $done = jobDeleteOnce($jobNo, dirname(__DIR__, 2) . '/config');
+            query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($done, JSON_UNESCAPED_UNICODE), '_migrations', $once]);
         }
         txCommit();
     } catch (Throwable $e) { txRollback(); error_log('Umang job delete: ' . get_class($e) . ' ' . $e->getMessage()); }

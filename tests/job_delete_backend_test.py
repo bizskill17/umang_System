@@ -49,7 +49,7 @@ def main():
                 credit=lambda **k:c.call('credit',dict({'date':D,'by':'u7','reason':'r'},**{a:b for a,b in k.items() if a!='status'}),expected=k.get('status',200))
 
                 def sql(q,*a):db=sqlite3.connect(root/'config/umang-data.sqlite',timeout=10);r=db.execute(q,a).fetchall();db.commit();db.close();return r
-                def run():sql("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id='job-delete-10-v1'");put('masters/uom/rows',new('u'),{'name':new('U'),'status':'Active'});return json.loads(sql("SELECT body FROM umang_documents WHERE collection_path='_migrations' AND id='job-delete-10-v1'")[0][0])
+                def run(once='job-delete-10-v1'):sql("DELETE FROM umang_documents WHERE collection_path='_migrations' AND id=?",once);put('masters/uom/rows',new('u'),{'name':new('U'),'status':'Active'});return json.loads(sql("SELECT body FROM umang_documents WHERE collection_path='_migrations' AND id=?",once)[0][0])
                 everything=lambda:{(p,i):json.loads(b) for p,i,b in sql("SELECT collection_path,id,body FROM umang_documents WHERE collection_path NOT IN ('_migrations','masters/uom/rows')")}
                 N=[100]
                 def ten(p,*items,**k):   # Job 26/27 - 10; the one before it gives the number away
@@ -77,6 +77,17 @@ def main():
                 p,q=project(ql('0',10,100,1000));j,(s,)=ten(p,dict(qty=10));send(p,j,10);b=due(p,s,1000);held('Proforma ');update('proformas',b,{'status':'Canceled'});assert run()['result']=='deleted'
                 p,q=project(fee);j,S=ten(p,dict(qty=10));A=new('a');put('job_assign',A,{'job_id':j,'lid':'L1','stage':'Printing','qty':4,'completed':0,'date':D,'vendor_id':'v1'});older('work_orders','w2',{'no':'WO-2','status':'Issued','lines':[{'kind':'job_assign','source_id':A,'quantity':4}]});held('Work Order WO-2');older('work_orders','w2',{'no':'WO-2','status':'Cancelled','lines':[{'kind':'job_assign','source_id':A,'quantity':4}]});assert run()['result']=='deleted'
                 p,q=project(fee);j,S=ten(p,dict(qty=10));older('jobs','dup',dict(get('jobs',j)));was=everything();assert run()['result']=='2 jobs have this number' and everything()==was
+                # Job 26/27 - 9 (owner, 30/12/2026: "job number 9 delete"): made from the quotation, its two items made again in two other jobs, all four on one challan, nothing billed
+                p,q=project(ql('0',1,1300,1300),ql('1',1,1300,1300));T=lambda **k:dict({'date':D,'project_id':p,'customer_id':'c1','status':'Completed'},**k)
+                older('jobs','nine',T(no='26/27 - 9',seq=9,fy='26-27',quotation_id=q,lid_seq=2,items=[ty(1,src=q+':0',qty=1,steps=['Printing']),ty(2,src=q+':1',qty=1,steps=['Printing'])]))
+                (a1,(s1,)),(a2,(s2,))=typed(p,dict(qty=1)),typed(p,dict(qty=1));put('project_rates',p,{'rates':{x:{'rate':'1300','per':'piece','gst':'18'} for x in (s1,s2)}})
+                for x,l in (('nine','L1'),('nine','L2'),(a1,'L1'),(a2,'L1')):older('job_assign',new('a'),{'job_id':x,'lid':l,'stage':'Printing','qty':1,'completed':1,'closed':True,'date':D});older('qc',new('q'),{'job_id':x,'lid':l,'completed':1,'date':D})
+                older('dispatches','dc4',{'no':'26/27 - 4','project_id':p,'customer_id':'c1','date':D,'items':[{'job_id':'nine','lid':'L1','qty':1},{'job_id':'nine','lid':'L2','qty':1},{'job_id':a1,'lid':'L1','qty':1},{'job_id':a2,'lid':'L1','qty':1}]})
+                was=everything();done=run('job-delete-9-v1');now=everything();gone=set(was)-set(now);assert done['result']=='deleted' and done['deleted']=={'jobs':1,'job_assign':2,'qc':2} and done['changed']==1,done
+                assert all(k==('jobs','nine') or was[k]['job_id']=='nine' for k in gone) and len(gone)==5;assert {k for k in now if was.get(k)!=now[k]}=={('dispatches','dc4')} and now[('dispatches','dc4')]==dict(was[('dispatches','dc4')],items=was[('dispatches','dc4')]['items'][2:])
+                back={(b['path'],b['id']):b['body'] for b in map(json.loads,(root/'config'/done['backup']).read_text().splitlines())};assert back=={k:was[k] for k in gone|{('dispatches','dc4')}}
+                bill(p,q+':0',1,400);bill(p,q+':1',1,400);due(p,s1,1300);due(p,s2,1300);assert sum(b['subtotal'] for (c_,_),b in everything().items() if c_=='proformas' and b['project_id']==p)==2600   # each item is billed once
+                was=everything();put('masters/uom/rows',new('u'),{'name':new('U'),'status':'Active'});assert everything()==was   # once only
                 print('Job delete passed: only that job and what is against it, shared challans keep the others, backup, billed and ordered ones stay.')
             finally:
                 proc.terminate();proc.wait(timeout=10)
