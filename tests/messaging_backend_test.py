@@ -153,6 +153,11 @@ def main():
                 assert SENT[-1]['body']['message'][0].endswith('*Items:*\n1. Glow sign at the gate (P) - Qty 2'), SENT[-1]
                 SENT.clear(); put('dispatches', 'd9', {'project_id': 'p1', 'customer_id': 'c1', 'date': '2026-11-13', 'delivered_by': 'u1', 'mode_type': 'In House', 'party': 'u1', 'items': [{'job_id': 'j9', 'lid': 'L1', 'qty': 1}]}); time.sleep(.3)
                 assert '\n1. Glow sign at the gate × 1' in SENT[0]['body']['message'][0], SENT
+                # Assign Quotation of a project: the message names the project (one given from a lead has its lead number)
+                ev['quotation_assigned'] = {'on': True, 'groups': [], 'person': True}; upd('app_settings', 'ms', {'events': ev}); put('projects', 'pq', {'no': '26-27/77', 'customer_id': 'c1', 'owner': 'u1', 'status': 'In Progress'}); SENT.clear()
+                put('quotations', 'qp', {'status': 'Pending Prepare Quotation', 'project_id': 'pq', 'customer_id': 'c1', 'sales_person': 'u1', 'assigned_to': 'u1', 'assigned_date': '2026-11-12'}); time.sleep(.3)
+                assert len(SENT) == 1 and SENT[0]['body']['receiverMobileNo'] == ['9123456780'] or SENT[0]['body']['receiverMobileNo'] == '9123456780', SENT
+                assert SENT[0]['body']['message'][0].startswith('*Quotation Assigned*\n\n*Project No:* 26-27/77\n*Customer:* Acme Retail\n'), SENT[0]
                 print('Messaging backend passed: account kept private, instant group and personal messages, switched-off events, retries and failure log, resend, daily summary once per day, test sends, write protection.')
             finally:
                 proc.terminate(); proc.wait(5); fake.shutdown()

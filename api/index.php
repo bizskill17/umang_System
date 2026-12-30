@@ -943,6 +943,11 @@ function validateOperations(string $path, string $id, array &$body, ?array $old)
             if ($path === 'quotations') { $body['firm_id'] = $lead['firm_id'] ?? ''; if (!empty($lead['owner_id'])) $body['sales_person'] = $lead['owner_id']; }
         }
     }
+    // Assign Quotation of a project (owner, 30/12/2026): one only, also when two people press it.
+    if ($path === 'quotations' && !$old && ($body['status'] ?? '') === 'Pending Prepare Quotation' && !empty($body['project_id'])) {
+        $pr = document('projects', (string)$body['project_id'], true); if (!$pr || ($pr['status'] ?? '') !== 'In Progress' || !empty($pr['order_canceled'])) businessError('This project is not in progress.');
+        $pq = !empty($pr['quotation_id']) ? document('quotations', (string)$pr['quotation_id']) : null; if (projectQuotes((string)$body['project_id']) || $pq && ($pq['status'] ?? '') !== 'Canceled') businessError('Project ' . ($pr['no'] ?? '') . ' has a quotation already. Refresh the page.');
+    }
     if ($path === 'quotations') quoteNumber($body, $old);
     if ($path === 'designs') { if (isset($old['edits'])) $body['edits'] = $old['edits']; else unset($body['edits']); designLines($body, $old, $id); }
     if ($path === 'designs' && $old && !empty($body['lines']) && ($body['status'] ?? '') === 'Canceled' && ($old['status'] ?? '') !== 'Canceled') foreach (djJobsWith(array_map(fn($l) => 'D:' . $id . ':' . $l['k'], $body['lines'])) as $j) businessError('Designs of this are in Job ' . ($j['no'] ?? '') . ' already, so it can\'t be canceled.');
