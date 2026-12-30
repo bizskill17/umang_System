@@ -323,7 +323,7 @@ main.wrap { padding-block: 28px 48px; }
 .lead-table .pill { margin: 1px 0; white-space: nowrap; }
 .pill.warn { background: var(--row-amber); color: var(--text); }
 .numcell { text-align: right; font-variant-numeric: tabular-nums; }
-.row-acts { display: inline-flex; gap: 6px; } .row-acts.stack { flex-direction: column; }
+.row-acts { display: inline-flex; gap: 6px; }
 .row-sel, .row-inp { font: inherit; font-size: 14px; color: var(--text); background: var(--surface); border: 1px solid var(--border); border-radius: 8px; min-height: 38px; padding: 0 10px; min-width: 170px; }
 .row-sel.chosen { border-color: var(--c); box-shadow: 0 0 0 2px var(--t); }
 .row-sel:focus-visible, .row-inp:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
@@ -1060,7 +1060,7 @@ body.in-module .side[class*="m-"] .nav-link[aria-current="page"] .nav-count { ba
 .dash-recv { font-size: 12.5px; } .dash-recv th.c, .dash-recv td.c { text-align: center; white-space: nowrap; } .dash-recv .dash-first { text-align: left; white-space: nowrap; position: sticky; left: 0; background: #fff; z-index: 1; }
 .dash-recv tfoot th, .dash-recv tfoot td { background: var(--t); }
 html:has(body.in-module), html:has(body.on-home) { background: linear-gradient(135deg, #0fb5ae 0%, #3a7bd5 50%, #6a3fd6 100%) fixed; }
-.ico-precce { background: #b45309; } .ico-pdesign { background: #6b21a8; } .ico-pjob { background: #15803d; } .ico-ptruck { background: #0369a1; } .ico-pdone { background: #059669; } .ico-pedit { background: #1e40af; } .ico-pcancel { background: #b91c1c; }
+.ico-pquote { background: #15803d; } .ico-pgive { background: #1e40af; } .ico-precce { background: #b45309; } .ico-pdesign { background: #6b21a8; } .ico-pjob { background: #15803d; } .ico-ptruck { background: #0369a1; } .ico-pdone { background: #059669; } .ico-pedit { background: #1e40af; } .ico-pcancel { background: #b91c1c; }
 .pd-acts { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .p-row { cursor: pointer; }
 /* Projects In Progress: a project row opens its tasks below it, in the same columns. */
@@ -6253,7 +6253,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function pPipe(coll, p, total, doneFn) { var list = U.rows(coll).filter(function (x) { return (x.project_id === p.id || (p.lead_id && x.lead_id === p.lead_id)) && x.status !== "Canceled"; }); if (!list.length) return ""; var t = 0, d = 0; list.forEach(function (x) { t += n(x[total]); d += doneFn(x); }); return d + "/" + t; }
   function pRecce(p) { return pPipe("recce", p, "units", function (x) { var k = x.done || {}; return n(k.completed) + n(k.denied) + n(k.cancel); }); }
   function pDesign(p) { return pPipe("designs", p, "count", function (x) { var k = x.done || {}; return n(k.completed) + n(k.cancel); }); }
-  var PIC = { recce: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', design: '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/>',
+  var PIC = { quote: '<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6M12 12v6M9 15h6"/>', give: '<circle cx="9" cy="8" r="4"/><path d="M2 21v-1a7 7 0 0 1 12-5"/><path d="M15 18h7M19 15l3 3-3 3"/>', recce: '<path d="M12 21s-7-6.2-7-11a7 7 0 0 1 14 0c0 4.8-7 11-7 11z"/><circle cx="12" cy="10" r="2.5"/>', design: '<path d="M12 19l7-7 3 3-7 7-3-3z"/><path d="M18 13l-1.5-7.5L2 2l3.5 14.5L13 18l5-5z"/><circle cx="11" cy="11" r="2"/>',
     truck: '<path d="M1 4h13v12H1z"/><path d="M14 8h4l3 4v4h-7z"/><circle cx="5.5" cy="18" r="2"/><circle cx="17.5" cy="18" r="2"/>', done: '<path d="M5 12l5 5 9-10"/>', edit: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
     job: '<rect x="3" y="7" width="18" height="13" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2M12 11v5M9.5 13.5h5"/>', cancel: '<circle cx="12" cy="12" r="9"/><path d="M8 8l8 8M16 8l-8 8"/>' };
   function pIco(kind, act, id, title) { return '<button type="button" class="ico-act ico-p' + kind + '" data-a="' + act + '" data-id="' + esc(id) + '" title="' + esc(title) + '" aria-label="' + esc(title) + '"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + PIC[kind] + "</svg></button>"; }
@@ -6321,7 +6321,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["Target Date", function (p) { return '<span class="nowrap' + (p.due < U.today() ? " late" : "") + '">' + U.dmy(p.due) + "</span>"; }],
       ["Quotation", quoteState],
       ["Project Owner", function (p) { return esc(U.user(p.owner)); }],
-      ["Action", function (p) { var h = open(p).length ? "" : (canQuote() ? U.btn("p-quote", p.id, "Add Quotation", true) : "") + U.btn("p-quote-give", p.id, "Assign Quotation"); return h && '<span class="row-acts stack">' + h + "</span>"; }, "act"]];
+      ["Action", function (p) { var h = open(p).length || U.ro() ? "" : (canQuote() ? pIco("quote", "p-quote", p.id, "Add Quotation") : "") + pIco("give", "p-quote-give", p.id, "Assign Quotation"); return h && '<span class="ico-acts">' + h + "</span>"; }, "act"]];
     return U.bar(st, [{ k: "who", label: "Owner or controller", first: "All people", opts: whos }], true) + U.table(cols, rows, null, "Every project has an approved quotation.") + U.count(rows.length, "project");
   });
   /* Pending Job Creation, the view and its tile in Projects In Progress (owner, 26/12/2026: "only those design which are approved but still not create job"): one row for each approved design without a job, nothing else. */
