@@ -48,13 +48,14 @@ function imsLists(array $want): array {
     foreach ($bad as $k) $out[$k] = imsList('/api/masters/' . array_search($k, $want, true), $k); // one more try, with the reason if it fails
     return $out;
 }
-/* Kept for 10 minutes; only the fields the form needs are kept (no contact or bank details). With $old an older copy (up to 30 days) is given at once, marked "stale":
+/* Kept for 1 hour (owner, 30/12/2026; before, 10 minutes); only the fields the form needs are kept (no contact or bank details). With $old an older copy (up to 30 days) is given at once, marked "stale":
    the form opens without waiting and asks for the new lists by itself (owner, 30/12/2026: "take too much time"). */
+const IMS_KEEP = 3600;
 const IMS_MASTERS = ['firms' => ['firms', 'id', 'name'], 'stores' => ['stores', 'id', 'name', 'firmId', 'location'], 'departments' => ['departments', 'id', 'name'], 'customers' => ['customers', 'id', 'name'], 'projects' => ['projects', 'id', 'name', 'clientName', 'firmId', 'status'], 'users' => ['users', 'id', 'name'],
     'suppliers' => ['suppliers', 'id', 'name', 'isVendor'], 'item-names' => ['itemNames', 'id', 'name', 'unitName', 'specificationIds'], 'specifications' => ['specifications', 'id', 'name'], 'items' => ['items', 'id', 'itemNameId', 'specificationsJson']];
 function imsMasters(bool $fresh, bool $old = false): array {
     $cacheFile = dirname(__DIR__, 2) . '/config/umang-ims-masters.json';
-    if (!$fresh && is_file($cacheFile)) { $age = time() - (int)filemtime($cacheFile); if ($age < 600 || $old && $age < 30 * 86400) { $c = json_decode((string)file_get_contents($cacheFile), true); if (is_array($c)) return $age < 600 ? $c : $c + ['stale' => true]; } }
+    if (!$fresh && is_file($cacheFile)) { $age = time() - (int)filemtime($cacheFile); if ($age < IMS_KEEP || $old && $age < 30 * 86400) { $c = json_decode((string)file_get_contents($cacheFile), true); if (is_array($c)) return $age < IMS_KEEP ? $c : $c + ['stale' => true]; } }
     $got = imsLists(array_map(fn($m) => $m[0], IMS_MASTERS)); $out = [];
     $got['users'] = array_values(array_filter($got['users'], fn($u) => !isset($u['isActive']) || $u['isActive']));
     foreach (IMS_MASTERS as $m) $out[$m[0]] = pickFields($got[$m[0]], array_slice($m, 1));
@@ -73,7 +74,7 @@ function imsMoves(): array {
     @file_put_contents($f, json_encode($o, JSON_UNESCAPED_UNICODE), LOCK_EX); return $o;
 }
 if (in_array($cmd, ['masters', 'project', 'status'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close(); // these only read: other requests of the same person need not wait for the Inventory system
-if ($cmd === 'masters') reply(imsMasters(!empty($input['fresh']), true));
+if ($cmd === 'masters') { $m = imsMasters(!empty($input['fresh']), true); if (($input['have'] ?? '') !== '' && $input['have'] === ($m['at'] ?? '')) $m = ['same' => true, 'at' => $m['at']] + (isset($m['stale']) ? ['stale' => true] : []); reply($m); } // the browser has these lists already
 if ($cmd === 'project') {
     $id = (string)($input['id'] ?? ''); $p = preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id) ? (partUser() ? partFind('projects', $id) : document('projects', $id)) : null; $no = trim((string)($p['no'] ?? ''));
     if (!$p || $no === '') reject('Project not found.', 404);

@@ -9,7 +9,16 @@ function ims(cmd,extra){if(!window.UmangServer||!window.UmangServer.ims)return P
 
 // ---------- IMS masters (loaded once per visit, refreshable) ----------
 var M=null,MLOAD=null,MERR='';
-function loadMasters(fresh){if(MLOAD)return MLOAD;MERR='';MLOAD=ims('masters',fresh?{fresh:1}:{}).then(function(d){M=d;M.byItemName={};(d.items||[]).forEach(function(it){var s={};try{s=JSON.parse(it.specificationsJson||'{}')||{};}catch(e){}it.specs=s;(M.byItemName[it.itemNameId]=M.byItemName[it.itemNameId]||[]).push(it);});MLOAD=null;U.render();if(d.stale)loadMasters(true);}).catch(function(e){if(M){MLOAD=null;return;}MERR=(e&&(e.msg||e.message))||'Could not load data from the Inventory system.';MLOAD=null;U.render();});return MLOAD;}
+function useMasters(d){M=d;M.byItemName={};(d.items||[]).forEach(function(it){var s={};try{s=JSON.parse(it.specificationsJson||'{}')||{};}catch(e){}it.specs=s;(M.byItemName[it.itemNameId]=M.byItemName[it.itemNameId]||[]).push(it);});U.render();}
+/* First the lists kept on this device, then those of our server (sent only if they are newer), and once an hour new ones from the IMS. The form waits for none but the first there is. */
+function loadMasters(fresh){if(MLOAD)return MLOAD;MERR='';var kept=window.UmangServer&&window.UmangServer.imsKept;
+ MLOAD=(async function(){try{
+  if(!M&&!fresh&&kept){var k=await kept.get();if(k&&k.at&&k.items)useMasters(k);}
+  for(var turn=0;turn<2;turn++){var ask={};if(fresh)ask.fresh=1;if(M&&M.at)ask.have=M.at;var d=await ims('masters',ask);
+   if(!d.same){if(kept&&d.at){var c=Object.assign({},d);delete c.stale;kept.put(JSON.parse(JSON.stringify(c)));}useMasters(d);}
+   if(!d.stale)break;fresh=true;}
+ }catch(e){if(!M)MERR=(e&&(e.msg||e.message))||'Could not load data from the Inventory system.';}
+ MLOAD=null;if(MERR)U.render();})();return MLOAD;}
 U.act('mr-reload',function(){M=null;loadMasters(true);U.render();});
 function by(list,id){return(list||[]).find(function(x){return String(x.id)===String(id);})||null;}
 function nm(list,id){var r=by(list,id);return r?r.name:'';}

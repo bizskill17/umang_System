@@ -132,6 +132,7 @@
   server.jobPdf = function(id, bytes) { if (!bytes) return request('jobpdf', { id: id }); var f = new FormData(); f.append('id', id); f.append('file', new Blob([bytes], { type: 'application/pdf' }), 'job.pdf'); return request('jobpdf', f); };
   server.msg = function(payload) { return request('msg', payload); };
   server.migrate = async function(payload) { var r = await request('migrate', payload); if (payload && payload.cmd === 'import') schedule(0); return r; };
+  server.imsKept = { get: function () { return store.get('ims-masters'); }, put: function (d) { return store.put('ims-masters', d); } }; // the lists of Raise Requisition, on this device; cleared on sign-out like the others
   server.ims = async function(payload) { var r = await request('ims', payload); if (payload && payload.cmd !== 'masters') schedule(0); return r; };
   server.vendorFinance = async function(payload) { var result = await request('workorder',payload); schedule(0); return result; };
   server.proforma = async function(payload) { var result = await request('proforma',payload); await pollNow(); return result; };
