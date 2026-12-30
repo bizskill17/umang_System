@@ -9,7 +9,7 @@ function ims(cmd,extra){if(!window.UmangServer||!window.UmangServer.ims)return P
 
 // ---------- IMS masters (loaded once per visit, refreshable) ----------
 var M=null,MLOAD=null,MERR='';
-function loadMasters(fresh){if(MLOAD)return MLOAD;MERR='';MLOAD=ims('masters',fresh?{fresh:1}:{}).then(function(d){M=d;M.byItemName={};(d.items||[]).forEach(function(it){var s={};try{s=JSON.parse(it.specificationsJson||'{}')||{};}catch(e){}it.specs=s;(M.byItemName[it.itemNameId]=M.byItemName[it.itemNameId]||[]).push(it);});MLOAD=null;U.render();}).catch(function(e){MERR=(e&&(e.msg||e.message))||'Could not load data from the Inventory system.';MLOAD=null;U.render();});return MLOAD;}
+function loadMasters(fresh){if(MLOAD)return MLOAD;MERR='';MLOAD=ims('masters',fresh?{fresh:1}:{}).then(function(d){M=d;M.byItemName={};(d.items||[]).forEach(function(it){var s={};try{s=JSON.parse(it.specificationsJson||'{}')||{};}catch(e){}it.specs=s;(M.byItemName[it.itemNameId]=M.byItemName[it.itemNameId]||[]).push(it);});MLOAD=null;U.render();if(d.stale)loadMasters(true);}).catch(function(e){if(M){MLOAD=null;return;}MERR=(e&&(e.msg||e.message))||'Could not load data from the Inventory system.';MLOAD=null;U.render();});return MLOAD;}
 U.act('mr-reload',function(){M=null;loadMasters(true);U.render();});
 function by(list,id){return(list||[]).find(function(x){return String(x.id)===String(id);})||null;}
 function nm(list,id){var r=by(list,id);return r?r.name:'';}

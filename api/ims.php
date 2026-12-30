@@ -35,24 +35,31 @@ function imsList(string $path, string $key): array { $d = imsCall('GET', $path);
 function pickFields(array $rows, array $keys): array { return array_map(fn($r) => array_intersect_key($r, array_flip($keys)), $rows); }
 
 $cmd = (string)($input['cmd'] ?? '');
-/* Cached briefly so the form opens fast; only the fields the form needs are kept (no contact or bank details). */
-function imsMasters(bool $fresh): array {
+/* Several lists at once: the wait is that of the slowest one, not of all together. */
+function imsLists(array $want): array {
+    global $imsBase; $out = [];
+    if (!function_exists('curl_multi_init')) { foreach ($want as $p => $k) $out[$k] = imsList('/api/masters/' . $p, $k); return $out; }
+    $mh = curl_multi_init(); $hs = [];
+    foreach ($want as $p => $k) { $h = curl_init($imsBase . '/api/masters/' . $p); curl_setopt_array($h, [CURLOPT_RETURNTRANSFER => true, CURLOPT_TIMEOUT => 40, CURLOPT_CONNECTTIMEOUT => 10, CURLOPT_ENCODING => '', CURLOPT_HTTPHEADER => ['Accept: application/json']]); curl_multi_add_handle($mh, $h); $hs[$k] = $h; }
+    do { $st = curl_multi_exec($mh, $run); if ($run && curl_multi_select($mh, 1.0) === -1) usleep(5000); } while ($run && $st === CURLM_OK);
+    $bad = [];
+    foreach ($hs as $k => $h) { $d = json_decode((string)curl_multi_getcontent($h), true); if ((int)curl_getinfo($h, CURLINFO_RESPONSE_CODE) !== 200 || !is_array($d) || isset($d['error'])) $bad[] = $k; else $out[$k] = is_array($d[$k] ?? null) ? $d[$k] : []; curl_multi_remove_handle($mh, $h); }
+    curl_multi_close($mh);
+    foreach ($bad as $k) $out[$k] = imsList('/api/masters/' . array_search($k, $want, true), $k); // one more try, with the reason if it fails
+    return $out;
+}
+/* Kept for 10 minutes; only the fields the form needs are kept (no contact or bank details). With $old an older copy (up to 30 days) is given at once, marked "stale":
+   the form opens without waiting and asks for the new lists by itself (owner, 30/12/2026: "take too much time"). */
+const IMS_MASTERS = ['firms' => ['firms', 'id', 'name'], 'stores' => ['stores', 'id', 'name', 'firmId', 'location'], 'departments' => ['departments', 'id', 'name'], 'customers' => ['customers', 'id', 'name'], 'projects' => ['projects', 'id', 'name', 'clientName', 'firmId', 'status'], 'users' => ['users', 'id', 'name'],
+    'suppliers' => ['suppliers', 'id', 'name', 'isVendor'], 'item-names' => ['itemNames', 'id', 'name', 'unitName', 'specificationIds'], 'specifications' => ['specifications', 'id', 'name'], 'items' => ['items', 'id', 'itemNameId', 'specificationsJson']];
+function imsMasters(bool $fresh, bool $old = false): array {
     $cacheFile = dirname(__DIR__, 2) . '/config/umang-ims-masters.json';
-    if (!$fresh && is_file($cacheFile) && filemtime($cacheFile) > time() - 600) { $c = json_decode((string)file_get_contents($cacheFile), true); if (is_array($c)) return $c; }
-    $out = [
-        'firms' => pickFields(imsList('/api/masters/firms', 'firms'), ['id', 'name']),
-        'stores' => pickFields(imsList('/api/masters/stores', 'stores'), ['id', 'name', 'firmId', 'location']),
-        'departments' => pickFields(imsList('/api/masters/departments', 'departments'), ['id', 'name']),
-        'customers' => pickFields(imsList('/api/masters/customers', 'customers'), ['id', 'name']),
-        'projects' => pickFields(imsList('/api/masters/projects', 'projects'), ['id', 'name', 'clientName', 'firmId', 'status']),
-        'users' => pickFields(array_values(array_filter(imsList('/api/masters/users', 'users'), fn($u) => !isset($u['isActive']) || $u['isActive'])), ['id', 'name']),
-        'suppliers' => pickFields(imsList('/api/masters/suppliers', 'suppliers'), ['id', 'name', 'isVendor']),
-        'itemNames' => pickFields(imsList('/api/masters/item-names', 'itemNames'), ['id', 'name', 'unitName', 'specificationIds']),
-        'specifications' => pickFields(imsList('/api/masters/specifications', 'specifications'), ['id', 'name']),
-        'items' => pickFields(imsList('/api/masters/items', 'items'), ['id', 'itemNameId', 'specificationsJson']),
-        'at' => gmdate('c'),
-    ];
-    @file_put_contents($cacheFile, json_encode($out, JSON_UNESCAPED_UNICODE), LOCK_EX);
+    if (!$fresh && is_file($cacheFile)) { $age = time() - (int)filemtime($cacheFile); if ($age < 600 || $old && $age < 30 * 86400) { $c = json_decode((string)file_get_contents($cacheFile), true); if (is_array($c)) return $age < 600 ? $c : $c + ['stale' => true]; } }
+    $got = imsLists(array_map(fn($m) => $m[0], IMS_MASTERS)); $out = [];
+    $got['users'] = array_values(array_filter($got['users'], fn($u) => !isset($u['isActive']) || $u['isActive']));
+    foreach (IMS_MASTERS as $m) $out[$m[0]] = pickFields($got[$m[0]], array_slice($m, 1));
+    $out['at'] = gmdate('c'); $tmp = $cacheFile . '.' . bin2hex(random_bytes(4));
+    if (@file_put_contents($tmp, json_encode($out, JSON_UNESCAPED_UNICODE)) !== false && !@rename($tmp, $cacheFile)) @unlink($tmp);
     return $out;
 }
 /* Project Summary (owner, 28/12/2026): what the store issued for a project and what came back. The Inventory system sends all its transactions at once, so they are kept for 3 minutes. */
@@ -65,7 +72,8 @@ function imsMoves(): array {
             'items' => array_map(fn($i) => [$s($i['itemId'] ?? ''), (float)($i['quantity'] ?? 0), $s($i['specification'] ?? ''), $s($i['item'] ?? '')], (array)($t['items'] ?? []))]; }
     @file_put_contents($f, json_encode($o, JSON_UNESCAPED_UNICODE), LOCK_EX); return $o;
 }
-if ($cmd === 'masters') reply(imsMasters(!empty($input['fresh'])));
+if (in_array($cmd, ['masters', 'project', 'status'], true) && session_status() === PHP_SESSION_ACTIVE) session_write_close(); // these only read: other requests of the same person need not wait for the Inventory system
+if ($cmd === 'masters') reply(imsMasters(!empty($input['fresh']), true));
 if ($cmd === 'project') {
     $id = (string)($input['id'] ?? ''); $p = preg_match('/^[a-zA-Z0-9_-]{1,96}$/', $id) ? (partUser() ? partFind('projects', $id) : document('projects', $id)) : null; $no = trim((string)($p['no'] ?? ''));
     if (!$p || $no === '') reject('Project not found.', 404);

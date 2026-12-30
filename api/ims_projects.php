@@ -46,7 +46,7 @@ function imsProjectsSync(int $limit = 60): int {
         if (!$same) { $r = $row ? imsCall('PUT', '/api/masters/projects/' . rawurlencode((string)$row['id']), $body) : imsCall('POST', '/api/masters/projects', $body); $done++; $row = ($r['project'] ?? []) + ($row ?? []); $rows[] = $row; }
         if (empty($row['id'])) continue; imsProjectPut($id, ['ims_id' => (string)$row['id'], 'name' => $name, 'sig' => $w['sig'], 'at' => gmdate('c')]);
     }
-    if ($done) @unlink(dirname(__DIR__, 2) . '/config/umang-ims-masters.json'); // the forms and Project Summary read the new list
+    if ($done) { $f = dirname(__DIR__, 2) . '/config/umang-ims-masters.json'; if (is_file($f)) @touch($f, min((int)filemtime($f), time() - 601)); } // the forms and Project Summary read the new list
     return $done;
 }
 /* After the reply; one run at a time. An error (the IMS is down) changes nothing here: the next run sends it. */
