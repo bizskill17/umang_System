@@ -5322,15 +5322,15 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.loadPdfLib = loadLib;
   function ascii(s) { return String(s == null ? "" : s).replace(/₹/g, "Rs.").replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/[–—]/g, "-").replace(/×/g, "x").replace(/[^\x09\x0a\x0d\x20-\x7e\xa0-\xff]/g, "?"); }
   function rs(n) { return (Number(n) || 0).toLocaleString("en-IN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
-  U.makePdf = async function (draw) {
+  U.makePdf = async function (draw, fonts) { // fonts: more of the built-in ones, { name in ctx.X: name in PDFLib.StandardFonts }
     var L = await loadLib(), doc = await L.PDFDocument.create(), F = await doc.embedFont(L.StandardFonts.Helvetica), B = await doc.embedFont(L.StandardFonts.HelveticaBold);
-    var W = 595.28, H = 841.89, M = 40, page = doc.addPage([W, H]), y = H - M, gray = L.rgb(0.4, 0.4, 0.4), line = L.rgb(0.8, 0.8, 0.8);
+    var W = 595.28, H = 841.89, M = 40, page = doc.addPage([W, H]), y = H - M, gray = L.rgb(0.4, 0.4, 0.4), line = L.rgb(0.8, 0.8, 0.8), X = {}; for (var fk in fonts || {}) X[fk] = await doc.embedFont(L.StandardFonts[fonts[fk]]);
     var ctx = {
-      W: W, M: M, F: F, B: B, L: L,
+      W: W, M: M, F: F, B: B, L: L, X: X, page: function () { return page; },
       get y() { return y; }, set y(v) { y = v; },
       need: function (h) { if (y - h < M) { page = doc.addPage([W, H]); y = H - M; return true; } return false; },
       wrap: function (t, font, size, width) { var out = []; String(ascii(t)).split(/\n/).forEach(function (para) { var words = para.split(/\s+/), cur = ""; words.forEach(function (w) { var tryS = cur ? cur + " " + w : w; if (font.widthOfTextAtSize(tryS, size) > width && cur) { out.push(cur); cur = w; } else cur = tryS; }); out.push(cur); }); return out; },
-      text: function (t, x, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9; var str = ascii(t); if (opts.right) x = x - f.widthOfTextAtSize(str, s); page.drawText(str, { x: x, y: opts.y != null ? opts.y : y, size: s, font: f, color: opts.color ? L.rgb.apply(null, opts.color) : opts.gray ? gray : L.rgb(0.1, 0.1, 0.1) }); },
+      text: function (t, x, opts) { opts = opts || {}; var f = opts.font || (opts.bold ? B : F), s = opts.size || 9; var str = ascii(t); if (opts.right) x = x - f.widthOfTextAtSize(str, s); page.drawText(str, { x: x, y: opts.y != null ? opts.y : y, size: s, font: f, color: opts.color ? L.rgb.apply(null, opts.color) : opts.gray ? gray : L.rgb(0.1, 0.1, 0.1) }); },
       para: function (t, x, width, opts) { opts = opts || {}; var f = opts.bold ? B : F, s = opts.size || 9, lh = s * 1.35, self = this; this.wrap(t, f, s, width).forEach(function (ln) { self.need(lh); self.text(ln, x, opts); y -= lh; }); },
       rule: function () { page.drawLine({ start: { x: M, y: y }, end: { x: W - M, y: y }, thickness: 0.6, color: line }); },
       // Bordered box (x, bottom y, width, height) and a plain line, for printed forms such as the Project Sheet.
@@ -8382,7 +8382,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/work-orders.js?v=20261230a"></script>
 <script src="assets/requisition.js?v=20261226s"></script>
 <script src="assets/design-jobs.js?v=20261229a"></script>
-<script src="assets/proforma.js?v=20261226s"></script>
+<script src="assets/proforma.js?v=20261230a"></script>
 <script src="assets/receipts.js?v=20261226s"></script>
 <script src="assets/installation.js?v=20261226t"></script>
 <script src="assets/returns.js?v=20261226s"></script>
