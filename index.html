@@ -7524,7 +7524,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   function dAmt(d) { return U.round2((d.items || []).reduce(function (s, x) { return s + n(x.qty) * dLine(x).rate; }, 0)); }
   function dQno(d) { return ((U.get("quotations", ((d.items || []).map(function (x) { return dLine(x).j.quotation_id; }).filter(Boolean))[0]) || projQuotes(d.project_id)[0] || pQuote(proj(d.project_id)) || {}).no) || ""; }
   /* Dispatch PDF (owner, 29/12/2026: "No need to show job item no , project no - make 5 mockup image with logo", then "used 5"): Client Copy and Office Copy on one A4 page, each with the logo of the firm and two places to sign.
-     A long challan does not fit in half a page: then each copy has pages of its own. */
+     A long challan does not fit in half a page: then each copy has pages of its own.
+     Delivery Remarks stand only on the Office Copy (owner, 31/12/2026: "delivery remarks should not show in clients copy"). */
   async function dispatchPdf(d, p, firm) {
     var NAVY = [0, .227, .376], SOFT = [.29, .36, .41], HAIR = [.79, .83, .85], PALE = [.933, .957, .973], logos = [], hasLogo = !!(firm.logo && firm.logo.id);
     var one = function (t) { return String(t == null ? "" : t).trim().replace(/\s*\n\s*/g, ", ").replace(/,\s*,/g, ","); };
@@ -7542,7 +7543,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       function next() { c.y = 0; c.need(1); page++; }
       function thead() { var x = X; c.box(X, c.y - 19, TW, 19, .1, PALE, PALE); cols.forEach(function (k) { c.text(k[0], k[2] ? x + k[1] - 5 : x + 5, { size: 9, bold: 1, color: NAVY, right: k[2], y: c.y - 13 }); x += k[1]; }); c.y -= 19; c.hline(X, R, c.y, 1.1, NAVY); }
       function copy(name, top, low) { // from top down to low, both on the present page
-        c.y = top; var t = c.y;
+        c.y = top; var t = c.y, note = name === "Office Copy" ? rem : [], noteH = note.length ? remH : 0;
         if (hasLogo) logos.push({ page: page, x: X, y: t - 46, w: 92, h: 46 }); else nameL.forEach(function (ln, i) { c.text(ln, X, { size: 13, bold: 1, color: NAVY, y: t - 12 - i * 16 }); });
         var ay = hasLogo ? t - 23 + (adr.length * 12) / 2 - 9 : t - nameL.length * 16 - 12; adr.forEach(function (ln, i) { c.text(ln, hasLogo ? X + 106 : X, { size: 8.6, y: ay - i * 12 }); });
         c.text("Dispatch", R, { size: 17, bold: 1, color: NAVY, right: 1, y: t - 21 }); c.text(name, R, { size: 9, bold: 1, color: SOFT, right: 1, y: t - 35 });
@@ -7553,8 +7554,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           if (c.y - r.h < low) { next(); c.y = H - 36; c.text("Dispatch " + (d.no || "") + " \u00b7 " + name + ", continued", X, { size: 9, bold: 1, color: SOFT, y: c.y - 8 }); c.y -= 18; thead(); }
           var x = X; cols.forEach(function (k, i) { r.l[i].forEach(function (ln, z) { c.text(ln, k[2] ? x + k[1] - 5 : x + 5, { size: S, bold: i === 1 || i === 3, right: k[2], y: c.y - 13 - z * LB }); }); x += k[1]; }); c.y -= r.h; c.hline(X, R, c.y, .6, HAIR);
         });
-        if (c.y - remH - SIGN < low) { next(); c.y = H - 36; c.text("Dispatch " + (d.no || "") + " \u00b7 " + name + ", continued", X, { size: 9, bold: 1, color: SOFT, y: c.y - 8 }); c.y -= 18; }
-        if (rem.length) { c.y -= 15; c.text(REM, X, { size: S, bold: 1 }); rem.forEach(function (ln, i) { c.text(ln, X + rw + 2, { size: S, y: c.y - i * LB }); }); }
+        if (c.y - noteH - SIGN < low) { next(); c.y = H - 36; c.text("Dispatch " + (d.no || "") + " \u00b7 " + name + ", continued", X, { size: 9, bold: 1, color: SOFT, y: c.y - 8 }); c.y -= 18; }
+        if (note.length) { c.y -= 15; c.text(REM, X, { size: S, bold: 1 }); note.forEach(function (ln, i) { c.text(ln, X + rw + 2, { size: S, y: c.y - i * LB }); }); }
         [["Received by", "Name, signature and date", X], ["For " + (firm.name || ""), "Authorised signatory", R - 203]].forEach(function (g) { c.hline(g[2], g[2] + 203, low + 27, .8, [.2, .2, .2]); c.text(c.wrap(g[0], c.B, 9, 210)[0], g[2], { size: 9, bold: 1, y: low + 15 }); c.text(g[1], g[2], { size: 9, color: SOFT, y: low + 3 }); });
       }
       if (half) { copy("Client Copy", H - 24, MID + 18); for (var x = 0; x < c.W; x += 8) c.hline(x, x + 4.5, MID, 1, [.49, .56, .61]); copy("Office Copy", MID - 24, 18); }
