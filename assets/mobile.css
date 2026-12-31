@@ -1,17 +1,11 @@
 /* Phone layouts share the same records, permissions and workflows as desktop. */
 .m-outsource { --c: #0f766e; --t: #d5f5ee; }
-#home-view .m-outsource { --a: #26bba7; --b: #177c89; }
 .side.m-outsource { --a: #26bba7; --b: #177c89; }
 .mobile-table-hint { display: none; }
 @media (max-width: 719px) {
   html { -webkit-text-size-adjust: 100%; }
   body { min-width: 0; }
   .wrap, body.in-module .wrap { padding-left: max(12px, env(safe-area-inset-left, 0px)); padding-right: max(12px, env(safe-area-inset-right, 0px)); }
-  #home-view { min-height: 100dvh; padding-top: 20px; padding-bottom: max(20px, env(safe-area-inset-bottom, 0px)); }
-  #home-view .grid { grid-template-columns: minmax(0, 1fr); gap: 10px; }
-  #home-view .tile, #home-view .tile[class] { min-height: 68px; padding: 12px 14px; }
-  #home-view .tile .name { font-size: 16px; }
-  #home-view .home-user { position: static; margin: 20px 0 0; width: 100%; max-width: none; }
   .shell, .content, .master-view, .mv-form, .fu-form, .ld-card, .ops-table, .field, .mv-grid > * { min-width: 0; max-width: 100%; }
   .content h1 { font-size: 24px; overflow-wrap: anywhere; }
   .crumb { min-width: 0; flex-wrap: wrap; }
@@ -53,9 +47,6 @@
 }
 
 .m-requisition { --c: #5d7a10; --t: #eef6cf; }
-#home-view .m-requisition { --a: #c6dc5c; --b: #7f9a22; }
-#home-view .m-requisition .name { white-space: normal; line-height: 1.15; display: block; }
-#home-view .m-requisition .text { overflow: visible; }
 .side.m-requisition { --a: #c6dc5c; --b: #6f8a1a; }
 .fu-card.m-requisition { --c: #5d7a10; --t: #eef6cf; }
 .mr-late { color: #b42318; font-weight: 600; }
