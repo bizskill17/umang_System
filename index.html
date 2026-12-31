@@ -6570,7 +6570,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
           pField("Material Details (If Any Special or Specific Client Requirement)", p.material) + pField("Additional Remarks", p.notes) ;
         sheet += pField("Sheet Status", sheetStatus(p));
         if (p.sheet_updated_at) sheet += pField("Sheet Updated By", p.sheet_updated_by) + pField("Sheet Updated At (IST)", new Date(p.sheet_updated_at).toLocaleString("en-GB", {timeZone:"Asia/Kolkata", hour12:false}));
-        if ((p.sheet_documents || []).length) sheet += '<div class="ld-field"><span>Documents (' + p.sheet_documents.length + ')</span><b>' + U.fileLinks(p.sheet_documents) + '</b></div>';
+        if ((p.sheet_documents || []).length) sheet += '<div class="ld-field"><span>Documents (' + p.sheet_documents.length + ')</span><b>' + U.fileLinks(p.sheet_documents, "Link") + '</b></div>';
         if (sheet) h += '<section class="ld-card"><div class="ld-card-title"><span>Project Sheet</span></div><div class="ld-grid">' + sheet + "</div></section>";
         var allQ = pQuotes(p), qTag = function (q) { return (q.revision ? " R" + q.revision : "") + (q.status !== "Approved" ? " (" + q.status + ")" : ""); };
         if (allQ.length > 1) h += pTable("Quotations", ["Quotation No.", "Date", "Status", "Total"], allQ.map(function (x) { return ["<b>" + esc(x.no || "Not prepared") + "</b>" + (x.revision ? " R" + x.revision : ""), U.qDate(x), esc(x.status), x.total != null ? U.money(x.total) : ""]; }).concat([["<b>Approved total</b>", "", "", "<b>" + U.money(U.projValue(p)) + "</b>"]]));
@@ -8338,7 +8338,7 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/operations.css?v=20261230a">
 <link rel="stylesheet" href="assets/lead-dashboard.css?v=20261113b1">
-<script src="assets/operations.js?v=20261230a"></script>
+<script src="assets/operations.js?v=20261231a"></script>
 <script src="assets/lead-dashboard.js?v=20261230a"></script>
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261230a"></script>
@@ -8393,7 +8393,7 @@ document.addEventListener("keydown", function (e) {
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">
 
-<link rel="stylesheet" href="assets/export-controls.css?v=20261028-position">
+<link rel="stylesheet" href="assets/export-controls.css?v=20261231a-position">
 
 <link rel="stylesheet" href="assets/quotation-photo.css?v=20261226b">
 

@@ -11,4 +11,4 @@
 .export-title-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-width: 0; }
 .export-title-row h1 { flex: 1; min-width: 0; margin: 0; }
 .export-title-row > .app-excel, .mv-bar > .app-excel { margin: 0; }
-.app-excel[hidden] { display: none !important; }
+.app-excel[hidden], .detail-view [data-ops="excel"] { display: none !important; } /* no Excel in a details view (owner, 31/12/2026) */
