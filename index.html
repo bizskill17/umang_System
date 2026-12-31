@@ -714,6 +714,18 @@ body.on-home { background: radial-gradient(900px 520px at 12% -10%, #24345e 0%, 
 #home-view .hm-brand { display: flex; align-items: center; gap: 14px; margin-bottom: 28px; }
 /* The logo of the company on white (owner, 31/12/2026: "remove U and show Logo") */
 #home-view .hm-logo { flex: none; padding: 6px 10px; border-radius: 12px; background: #fff; } #home-view .hm-logo img { display: block; }
+/* A light over the logo every 4 seconds, and the opening: the logo big in the middle, then to its place, then the tiles (owner, 31/12/2026: "Build animation 2 and 5") */
+@keyframes hm-shine { 0%, 8% { transform: translateX(-130%) skewX(-18deg); } 38%, 100% { transform: translateX(330%) skewX(-18deg); } }
+@keyframes hm-glow { 0%, 8%, 55%, 100% { box-shadow: 0 0 0 0 rgba(255,255,255,0); } 26% { box-shadow: 0 0 26px 5px rgba(255,255,255,.6); } }
+@keyframes hm-open { 0% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.5); } 22%, 52% { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(var(--big)); } 100% { transform: none; } }
+@keyframes hm-appear { from { opacity: 0; transform: translateY(18px); pointer-events: none; } to { opacity: 1; transform: none; pointer-events: auto; } }
+#home-view .hm-logo { position: relative; overflow: hidden; animation: hm-glow 4s ease-in-out infinite; }
+#home-view .hm-logo::before, #home-view .hm-logo::after { content: ""; position: absolute; top: 0; bottom: 0; left: 0; width: 42%; background: linear-gradient(90deg, rgba(125,211,252,0), rgba(125,211,252,.5), rgba(125,211,252,0)); transform: translateX(-130%); animation: hm-shine 4s ease-in-out infinite; }
+#home-view .hm-logo::after { background: linear-gradient(90deg, rgba(14,165,233,0), rgba(14,165,233,.75), rgba(14,165,233,0)); mix-blend-mode: screen; }
+#home-view.hm-intro .hm-logo { z-index: 5; animation: hm-open 1.5s cubic-bezier(.5,0,.2,1) backwards, hm-glow 4s ease-in-out infinite; }
+#home-view.hm-intro .hm-brand > span + span, #home-view.hm-intro .head { animation: hm-appear .4s ease-out 1.3s backwards; }
+#home-view.hm-intro .grid > li { animation: hm-appear .45s ease-out calc(1.35s + var(--i, 0) * .04s) backwards; }
+@media (prefers-reduced-motion: reduce) { #home-view .hm-logo, #home-view .hm-logo::before, #home-view .hm-logo::after, #home-view.hm-intro .hm-logo, #home-view.hm-intro .hm-brand > span + span, #home-view.hm-intro .head, #home-view.hm-intro .grid > li { animation: none; } }
 #home-view .hm-brand b { display: block; font-size: 20px; font-weight: 700; color: #f2f5ff; }
 #va-bar { position: sticky; top: 0; z-index: 400; display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; justify-content: center; padding: 8px 16px; background: #ffd24a; color: #2a1d00; font-size: 14px; }
 #va-bar .mv-btn { background: #2a1d00; color: #fff; border: 0; }
@@ -1888,11 +1900,21 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     login.hidden = true; document.body.classList.remove("on-login");
     if (slug === "design" || slug === "designs") slug = "design";
     if (slug === "recce" && /^(assign|pending)-installation$|^installation-(pending|master)$/.test(parts[1] || "")) { location.replace("#installation." + parts[1]); return; } // they stood in Recce for one day; a saved address still opens
-    if (MENUS[slug]) { document.body.classList.remove("on-home"); showModule(slug, parts[1]); window.scrollTo(0, 0); return; }
+    if (MENUS[slug]) { opened = 1; introEnd(); document.body.classList.remove("on-home"); showModule(slug, parts[1]); window.scrollTo(0, 0); return; }
     view.hidden = true; home.hidden = false; setMenu(false);
     document.body.classList.remove("in-module"); document.body.classList.add("on-home");
     var hr = new Date().getHours(), nmEl = document.querySelector(".home-user .side-user-name"), nm = nmEl ? nmEl.textContent.trim() : "";
     document.getElementById("hm-greet").textContent = (hr < 12 ? "Good morning" : hr < 17 ? "Good afternoon" : "Good evening") + (nm && nm.charAt(0) !== "[" ? ", " + nm.split(" ")[0] : "");
+    if (!opened) { opened = 1; intro(); }
+  }
+  /* The logo comes first when the system is opened, not each time somebody comes back to the home page. A click or a key ends it at once. */
+  var opened = 0;
+  function introEnd() { home.classList.remove("hm-intro"); document.removeEventListener("pointerdown", introEnd, true); document.removeEventListener("keydown", introEnd, true); }
+  function intro() {
+    var l = home.querySelector(".hm-logo"), r = l.getBoundingClientRect(), n = 0; if (!r.width) return;
+    l.style.setProperty("--big", Math.min(3, innerWidth * .7 / r.width)); l.style.setProperty("--dx", innerWidth / 2 - r.left - r.width / 2 + "px"); l.style.setProperty("--dy", innerHeight / 2 - r.top - r.height / 2 + "px");
+    home.querySelectorAll(".grid > li").forEach(function (li) { if (!li.hidden) li.style.setProperty("--i", n++); });
+    home.classList.add("hm-intro"); document.addEventListener("pointerdown", introEnd, true); document.addEventListener("keydown", introEnd, true); setTimeout(introEnd, 2600);
   }
   window.addEventListener("hashchange", show);
   function setNames() {
