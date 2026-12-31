@@ -661,6 +661,12 @@ body .qa-ov .qa-card .mv-btn:focus-visible { outline: 3px solid color-mix(in srg
 .mv-bar .mv-search input { padding-left: 38px; }
 .mv-ficon { all: unset; box-sizing: border-box; cursor: pointer; position: relative; flex: none; width: 42px; height: 42px; display: grid; place-items: center; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); }
 .mv-ficon:hover { background: var(--page); }
+.st-btns { display: flex; flex-wrap: wrap; gap: 8px; flex: none; max-width: 100%; }
+.st-btn { all: unset; box-sizing: border-box; cursor: pointer; height: 42px; padding: 0 16px; display: inline-flex; align-items: center; border: 1.5px solid currentColor; border-radius: 10px; background: #fff; color: #1d4ed8; font-size: 13.5px; font-weight: 600; white-space: nowrap; }
+.st-btn.ok { color: #047857; } .st-btn.no { color: #b91c1c; }
+.st-btn[aria-pressed="true"] { background: #1d4ed8; border-color: #1d4ed8; color: #fff; }
+.st-btn.ok[aria-pressed="true"] { background: #047857; border-color: #047857; } .st-btn.no[aria-pressed="true"] { background: #b91c1c; border-color: #b91c1c; }
+.st-btn:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
 .mv-ficon[aria-expanded="true"], .mv-ficon.on { border-color: var(--c); color: var(--c); }
 .mv-ficon[aria-expanded="true"] { background: var(--t); }
 .mv-ficon:focus-visible { outline: 3px solid var(--focus); outline-offset: 2px; }
@@ -4146,9 +4152,9 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     sel.value = cur;
   } });
   /* simple search + filters bar; state object keeps values */
-  U.bar = function (st, selects, dates) {
+  U.bar = function (st, selects, dates, side) { // side: buttons that stay beside Search
     var h = st.only ? '<div class="kpi-only"><span>Showing: <b>' + U.esc(st.onlyLabel || "Selected records") + '</b></span><button type="button" class="mv-btn ghost sm" data-a="u-only-clear">Show all</button></div>' : "";
-    h += '<div class="mv-bar"><label class="mv-search"><span class="sr-only">Search</span><input type="search" data-uf="q" id="uf-q" placeholder="Search" value="' + U.esc(st.q || "") + '"></label>';
+    h += '<div class="mv-bar"><label class="mv-search"><span class="sr-only">Search</span><input type="search" data-uf="q" id="uf-q" placeholder="Search" value="' + U.esc(st.q || "") + '"></label>' + (side || "");
     (selects || []).forEach(function (s) {
       h += '<label class="mv-filter' + (s.gby ? " mv-gby" : "") + '"><span class="sr-only">' + U.esc(s.label) + '</span><select data-uf="' + s.k + '" id="uf-' + s.k + '"><option value="">' + U.esc(s.first) + "</option>";
       var grp = ""; // options with a group (Inhouse, Outsource) stand under its name
@@ -6308,11 +6314,14 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   }
   // What the forms behind the buttons need; fetched beside the list, which does not wait for it.
   var WNEED = { "Pending Quotation": ["quote_followups", "app_settings", U.m("gst"), U.m("send-mode")], "In Recce": ["recce_updates"], "Pending Work Order": ["app_settings"] };
+  /* Project Master: In Progress, Completed and Canceled beside Search (owner, 31/12/2026). A click shows only these, a second click all again. */
+  function statusBtns(cur) { return '<div class="st-btns" role="group" aria-label="Status">' + [["In Progress", "ip"], ["Completed", "ok"], ["Canceled", "no"]].map(function (s) { return '<button type="button" class="st-btn ' + s[1] + '" data-a="pm-status" data-id="' + s[0] + '" aria-pressed="' + (cur === s[0]) + '">' + s[0] + "</button>"; }).join("") + '<input type="hidden" data-f="status" value="' + esc(cur || "") + '"></div>'; } // the pager goes back to page 1 when this changes
+  U.act("pm-status", function (s) { var st = U.st(); st.status = st.status === s ? "" : s; U.render(); });
   function plist2(filter, view) {
     if (!base(["recce", "designs", "design_updates"].concat(view === "ip" ? ["sales_returns", "credit_notes", "bill_waivers", "work_orders", "installations"] : []))) return U.loading;
     var st = U.st(), all = U.rows("projects").filter(filter), whos = U.fopts(st, "who", all, heads, "users"), tiles = "", free = freeView(view), // Purpose always offers all of them, his wish; in Demo Projects there is only one
-      bar = U.bar(st, (view === "demo" ? [] : [{ k: "purpose", label: "Purpose", first: "All", opts: optList(free ? PURPOSES.slice(1, -1) : PURPOSES) }]).concat(free ? [{ k: "appr", label: "Approved By", first: "All people", opts: U.fopts(st, "appr", all, function (p) { return p.approved_by; }, "users") }] : [], [{ k: "who", label: "Owner or controller", first: "All people", opts: whos }]), true);
-    var rows = all.filter(function (p) { if (st.who && p.owner !== st.who && p.controller !== st.who) return false; if (st.purpose && purposeOf(p) !== st.purpose) return false; if (st.appr && p.approved_by !== st.appr) return false; return U.match(st, [p.no, cust(p), (pQuote(p) || {}).no, U.leadNo(p.lead_id)].join(" "), p.date, shown(p)); })
+      bar = U.bar(st, (view === "demo" ? [] : [{ k: "purpose", label: "Purpose", first: "All", opts: optList(free ? PURPOSES.slice(1, -1) : PURPOSES) }]).concat(free ? [{ k: "appr", label: "Approved By", first: "All people", opts: U.fopts(st, "appr", all, function (p) { return p.approved_by; }, "users") }] : [], [{ k: "who", label: "Owner or controller", first: "All people", opts: whos }]), true, view === "master" ? statusBtns(st.status) : "");
+    var rows = all.filter(function (p) { if (view === "master" && st.status && p.status !== st.status) return false; if (st.who && p.owner !== st.who && p.controller !== st.who) return false; if (st.purpose && purposeOf(p) !== st.purpose) return false; if (st.appr && p.approved_by !== st.appr) return false; return U.match(st, [p.no, cust(p), (pQuote(p) || {}).no, U.leadNo(p.lead_id)].join(" "), p.date, shown(p)); })
       .sort(function (a, b) { return (b.fy || "").localeCompare(a.fy || "") || (b.seq || 0) - (a.seq || 0); });
     // The counts follow the search and the other filters; the chosen tile then filters the list.
     function shown(p) { var w = view === "ip" && st.work; return !w || !String(st.q || "").trim() ? p : tileOf(w) ? [{ p: p }].concat(tasksOf(p, w).map(function (t) { return { p: p, t: t, x: 1 }; })) : w === "Pending Job Creation" ? pendRows([p]) : p; }
@@ -7940,7 +7949,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     btn.type = "button"; btn.className = "mv-ficon" + (n ? " on" : ""); btn.setAttribute("aria-controls", id); btn.setAttribute("aria-expanded", String(isOpen)); btn.setAttribute("aria-haspopup", "dialog");
     btn.setAttribute("aria-label", "Filters" + (n ? ", " + n + " applied" : "")); btn.title = "Filters";
     btn.innerHTML = ICON + (n ? '<span class="mv-fbadge" aria-hidden="true">' + n + "</span>" : "");
-    var search = bar.querySelector(".mv-search");
+    var search = bar.querySelector(".st-btns") || bar.querySelector(".mv-search");
     if (search) search.insertAdjacentElement("afterend", btn); else bar.insertBefore(btn, bar.firstChild);
     // What is switched on shows as small tags under the search; × on a tag switches that one off.
     var chips = document.createElement("div"); chips.className = "mv-fchips";
