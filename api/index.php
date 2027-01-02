@@ -549,7 +549,8 @@ function mayUpload(string $view): void {
 }
 /* Office files, CSV, text, video and ZIP are accepted by their name only when their content is of that kind; web pages and programs never. */
 function uploadType(string $name, string $found): string {
-    if (in_array($found, ['application/pdf','image/jpeg','image/png','image/webp'], true)) return $found;
+    if (in_array($found, ['application/pdf','image/jpeg','image/png','image/webp','image/gif','image/bmp','image/tiff','image/avif'], true)) return $found;
+    if ($found === 'image/x-ms-bmp') return 'image/bmp';
     $ole = ['application/CDFV2','application/x-ole-storage','application/octet-stream'];
     $ooxml = ['application/zip','application/octet-stream'];
     $types = [
@@ -560,6 +561,7 @@ function uploadType(string $name, string $found): string {
         'csv' => ['text/csv', ['text/plain','text/csv','application/csv']], 'txt' => ['text/plain', ['text/plain']],
         'zip' => ['application/zip', ['application/zip','application/x-zip-compressed']], 'mp4' => ['video/mp4', ['video/mp4']],
         'heic' => ['image/heic', ['image/heic','image/heif','application/octet-stream']], 'heif' => ['image/heif', ['image/heic','image/heif','application/octet-stream']],
+        'avif' => ['image/avif', ['image/heif','application/octet-stream']],
     ];
     $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION)); if (!isset($types[$ext])) return '';
     [$type, $ok] = $types[$ext];
@@ -572,7 +574,7 @@ if ($action === 'blob') {
     $file = query('SELECT * FROM umang_files WHERE id=?', [$id])->fetch(PDO::FETCH_ASSOC);
     if (!$file || !is_file($privateStorage . '/' . $id)) reject('File not found.', 404);
     header('Content-Type: ' . $file['mime']); header('Content-Length: ' . $file['size']);
-    header('Content-Disposition: ' . (preg_match('#^(application/pdf|image/(jpeg|png|webp)|video/mp4)$#', (string)$file['mime']) ? 'inline' : 'attachment') . '; filename="' . addcslashes($file['name'], '"\\') . '"');
+    header('Content-Disposition: ' . (preg_match('#^(application/pdf|image/(jpeg|png|webp|gif|bmp|avif)|video/mp4)$#', (string)$file['mime']) ? 'inline' : 'attachment') . '; filename="' . addcslashes($file['name'], '"\\') . '"');
     header("Content-Security-Policy: sandbox"); header("X-Content-Type-Options: nosniff"); session_write_close(); @set_time_limit(0); readfile($privateStorage . '/' . $id); exit;
 }
 $masters = ['firm','customers','vendors','customer-category','customer-subcategory','state','city','lead-category','lead-subcategory','lead-sources','lost-reasons','complaint-types','send-mode','users','user-roles','designation','user-document-types','items','uom','gst','machines','job-steps','part-names','materials','stores','delivery-modes','transporters','vehicles'];

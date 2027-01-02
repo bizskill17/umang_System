@@ -32,7 +32,7 @@
       } catch(error) { /* Encrypted or specialised PDFs retain their original bytes. */ }
       return file;
     }
-    if (!/\.(jpe?g|png|webp)$/i.test(file.name)) return file;
+    if (!/\.(jpe?g|jfif|png|webp|bmp)$/i.test(file.name)) return file;
     var url = URL.createObjectURL(file), im = new Image();
     try {
       await new Promise(function (resolve, reject) { im.onload = resolve; im.onerror = reject; im.src = url; });

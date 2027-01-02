@@ -3727,7 +3727,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       var me = BV, blob = it.blob; if (!blob) { var r = await fetch(window.UmangBlobURL(it.id)); if (!r.ok) throw new Error(r.status); blob = await r.blob(); }
       if (BV !== me) return;
       var ct = (blob.type || it.type || "").toLowerCase(), url = URL.createObjectURL(blob); BV.urls[k] = url; BV.blobs[k] = blob;
-      if (ct.indexOf("image/") === 0) { slot.innerHTML = '<img src="' + url + '" alt="' + U.esc(it.name || "Photo") + '">'; if (tb) tb.innerHTML = '<img src="' + url + '" alt="">'; }
+      if (ct.indexOf("image/") === 0) { slot.innerHTML = '<img src="' + url + '" alt="' + U.esc(it.name || "Photo") + '">'; if (tb) tb.innerHTML = '<img src="' + url + '" alt="">';
+        slot.firstChild.onerror = function () { slot.innerHTML = '<p class="bv-msg">This photo can’t be shown in this browser. Use Download.</p>'; if (tb) tb.textContent = k + 1; }; } // HEIC and TIFF, for example, in Chrome
       else if (ct.indexOf("pdf") !== -1) { if (!(await bvPdf(me, slot, blob)) && BV === me) slot.innerHTML = '<iframe src="' + url + '" title="' + U.esc(it.name || "Document") + '"></iframe>'; if (tb) tb.textContent = "PDF"; }
       else slot.innerHTML = '<p class="bv-msg">This file can’t be previewed. Use Download.</p>';
     } catch (e) { if (BV) slot.innerHTML = '<p class="bv-msg">This file couldn’t be opened. It may have been uploaded by someone without access, or removed.</p>'; }
@@ -7466,7 +7467,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
   U.act("d-receiving", function (id) {
     var d = U.get("dispatches", id); if (!d) return;
     U.modal({ mod: "projects", title: "Receiving Copy", sub: "Dispatch " + esc(d.no) + " · Project " + esc(proj(d.project_id).no) + " · " + esc(cust(d)), v: {},
-      fields: [{ k: "copy", label: "Receiving Copy", type: "file", req: 1 }],
+      fields: [{ k: "copy", label: "Receiving Copy", type: "file", req: 1, accept: ".pdf,.jpg,.jpeg,.jfif,.png,.webp,.gif,.bmp,.tif,.tiff,.heic,.heif,.avif,.ppt,.pptx,.pps,.ppsx", hint: "PDF, any type of photo, or PPT, up to 20 MB." }], // owner, 02/01/2027: "Allow - all tupe of Image and pdf also"
       save: async function (v) { await U.upd("dispatches", id, { receiving_copy: v.copy, receiving_at: U.now(), receiving_by: U.meId() || "" }); return "Receiving copy saved for " + d.no + "."; } });
   });
   function dMode(d) { return (U.nm("delivery-modes", d.mode) || d.mode_type || "") + (d.party ? " · " + (d.mode_type === "Outsource" ? U.nm("vendors", d.party) : U.user(d.party)) : ""); }
