@@ -965,6 +965,7 @@ body.in-module .crumb-row .crumb { color: #e3eeff; } body.in-module .crumb-row .
 .pt-table input[name^="ji_pd_"] { min-width: 110px; width: 100%; }
 .pt-table .qc-out { white-space: nowrap; }
 .ps-pick { display: flex; flex-direction: column; gap: 6px; max-width: 520px; font-size: 13px; } .ps-facts { margin-top: 14px; }
+.ld-card.da-dates { flex-flow: row wrap; gap: 12px 20px; padding: 14px 18px; } .da-dates label { display: flex; align-items: center; gap: 10px; font-size: 14px; } .da-dates b { min-width: 36px; } .da-dates input { font: inherit; font-weight: 500; width: 180px; height: 42px; padding: 0 12px; border: 1px solid color-mix(in srgb, var(--c) 55%, white); border-radius: 8px; background: var(--surface); color: inherit; }
 .ps-tabs { display: grid; grid-template-columns: repeat(auto-fit, minmax(148px, 1fr)); gap: 8px; margin: 14px 0; }
 .ps-tabs button { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 52px; padding: 6px 11px; border-radius: 11px; border: 2px solid #cfe3d6; background: #fff; color: #10292c; font-size: 13px; font-weight: 600; }
 .ps-tabs button b { font-size: 16px; } .ps-tabs button[aria-pressed="true"] { background: #166d37; border-color: #fff; color: #fff; } .ps-tabs button:focus-visible { outline: 3px solid var(--focus); outline-offset: 1px; }
@@ -1387,6 +1388,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
       ["foc", "FOC Projects", "Sample, Warranty and Charity projects: free of cost, so billing is not required."],
       ["demo", "Demo Projects", "Projects given as a demo: free of cost, so billing is not required."],
       ["summary", "Project Summary", "One project with its job items, parts, Work Orders, material and quotation items."],
+      ["daily-activity", "Daily Activity", "Everything done in the projects on the chosen dates: what, how much and by whom."],
       ["group:job", "Job"],
       ["add-job", "Add Job", "Raise a job against a project: its items, and the steps each of them needs.", 1],
       ["job-dashboard", "Job Dashboard", "Jobs by stage and status at a glance.", 1],
@@ -8354,6 +8356,7 @@ document.addEventListener("keydown", function (e) {
 <script src="assets/design-lines.js?v=20261229a"></script>
 <script src="assets/quote-sheet.js?v=20261225a"></script>
 <script src="assets/project-summary.js?v=20261228a"></script>
+<script src="assets/daily-activity.js?v=20270102a"></script>
 <script src="assets/view-as.js?v=20261223a"></script>
 
 <link rel="stylesheet" href="assets/master-controls.css?v=20261028">
