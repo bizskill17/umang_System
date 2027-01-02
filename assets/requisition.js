@@ -81,7 +81,7 @@ U.page(FK,function(){U.watch('projects');U.watch(U.m('customers'));U.watch(U.m('
    {k:'date',label:'Date',type:'date'},
    {k:'ims_firm',label:'Firm',type:'select',live:1,opts:function(){return opts(M.firms);}},
    {k:'ims_cust',label:'Customer',type:'select',live:1,hint:mine&&!v.ims_cust&&custName(mine)?custName(mine)+' is not in the Inventory system yet. The name goes with the requisition in the remarks.':'',opts:function(){return opts(M.customers);}},
-   {k:'ims_proj',label:'Project',type:'select',live:1,opts:function(){return projectOpts(v,cust);}},
+   {k:'ims_proj',label:'Project',type:'select',live:1,req:1,opts:function(){return projectOpts(v,cust);}},
    {k:'request_type',label:'Request By Type',type:'select',live:1,opts:function(){return TYPES;}},
    {k:'requested_by',label:v.request_type==='Vendor'?'Requested By (Vendor)':'Requested By',type:'select',req:1,opts:function(){return v.request_type==='Vendor'?opts((M.suppliers||[]).filter(function(s){return s.isVendor===undefined||s.isVendor===null||!!+s.isVendor||s.isVendor===true;})):people();}},
    {k:'entered_by',label:'Entered By',type:'select',req:1,opts:people}];},
