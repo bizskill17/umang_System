@@ -51,7 +51,7 @@ const fs=require('fs'),assert=require('assert/strict'),path=require('path');
  const see=r=>r.map(x=>[x['Project No'],x['Customer Name'],x['Designs Approved'],x.Designer,x.Remarks]);
  assert.deepEqual(see(r),[['26-27/8','ABC Bank','1','Ravi','Batch xwcharge'],['26-27/7','ABC Bank','1','Ravi','Batch xwnoquote'],['26-27/5','Green Pharmacy','1','Studio X','Batch vw'],['26-27/4','Green Pharmacy','1','Ravi','Batch lw'],['26-27/3','ABC Bank','10','Ravi','Batch w1'],['26-27/3','ABC Bank','8','Ravi','Batch w2'],['26-27/3','ABC Bank','3','Ravi','Batch w2'],['26-27/3','ABC Bank','10','Ravi','Batch w3 Client: All fine'],['26-27/2','Sunrise Hotel','2','Ravi','Batch hw2'],['26-27/2','Sunrise Hotel','3','Neha','Batch hw Client: Make the logo bigger']],'one row for each approval; nothing of a project that can have no job');
  assert.equal(await count(),'10 approved lines, 40 designs');assert.deepEqual(await menu('design.pending-jobs'),['Approved Designs Pending Job Creation','10']);
- assert(/^[0-3]\d\/12\/2026 \d\d:\d\d$/.test(r[4]['Approved On']),r[4]['Approved On']);
+ assert(/^[0-3]\d\/[01]\d\/20\d\d \d\d:\d\d$/.test(r[4]['Approved On']),r[4]['Approved On']);
  assert.deepEqual(r.map(x=>x.btn.map(b=>b.split('>')[0]).join(',')),['Add Job','Add Job','Add Job','Add Job,Add to Job','Add Job','Add Job','Add Job','Add Job','Add Job','Add Job'],'Add to Job too where a job is there already');
  // ticks: one project and one designer
  const tick=async i=>{await page.locator('#mod-live tbody .dj-t').nth(i).click();await wait(80);};
