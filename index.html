@@ -1726,6 +1726,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     if (page && page !== pageKey && !document.querySelector('.nav-item[href="#' + key + '"]') && handlers.some(function (p) { return p.has(slug, page); })) pageKey = page;
     handlers.forEach(function (p) { if (!hit && p.has(slug, pageKey)) hit = p; });
     handlers.forEach(function (p) { if (p !== hit) p.close(); });
+    // The sign-in check can answer before all files of the app are here (refresh on a slow line): then the screen is still missing, so it waits and is opened again below, when everything is loaded.
+    if (document.readyState === "loading" && (!hit || (page && page !== pageKey))) { early = true; if (!hit) document.getElementById("page-next").textContent = "Loading\u2026"; }
     if (hit) hit.open(slug, pageKey); else document.getElementById("page-ph").hidden = false;
     window.UmangHere = slug + "." + (page || pageKey);
     home.hidden = true; view.hidden = false;
@@ -1849,6 +1851,7 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
     home.classList.add("hm-intro"); document.addEventListener("pointerdown", introEnd, true); document.addEventListener("keydown", introEnd, true); setTimeout(introEnd, 2900);
   }
   window.addEventListener("hashchange", show);
+  var early = false; document.addEventListener("DOMContentLoaded", function () { if (early) { early = false; show(); } });
   function setNames() {
     var r = AUTH.row, nm = r ? r.name : (AUTH.full ? "Owner" : "");
     var role = r ? (AUTH.desig[r.designation_id] || "") : (AUTH.full ? "Admin" : "");
