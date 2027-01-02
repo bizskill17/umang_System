@@ -54,6 +54,7 @@ function imsProjectsRun(): void {
     if (!imsProjectsOn()) return; $f = dirname(__DIR__, 2) . '/config/umang-ims-projects.tick'; $h = @fopen($f, 'c'); if (!$h || !flock($h, LOCK_EX | LOCK_NB)) return;
     @touch($f); @set_time_limit(180); if (function_exists('fastcgi_finish_request')) @fastcgi_finish_request(); elseif (function_exists('litespeed_finish_request')) @litespeed_finish_request();
     try { imsProjectsSync(); } catch (Throwable $e) { error_log('Umang IMS projects: ' . mb_substr($e->getMessage(), 0, 160)); }
+    if (($GLOBALS['config']['ims_users'] ?? true) !== false) try { imsUsersSync(); } catch (Throwable $e) { error_log('Umang IMS users: ' . mb_substr($e->getMessage(), 0, 160)); }
     flock($h, LOCK_UN);
 }
 $IMSP_ASKED = false;
