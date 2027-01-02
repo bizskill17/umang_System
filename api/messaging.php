@@ -140,7 +140,7 @@ function msgSend(array $acc, string $type, string $to, string $text, string $fil
     // MessageAutoSender takes a plain 10-digit mobile number, without the country code.
     if ($type === 'mobile') { $mobile = preg_replace('/\D/', '', $to); if (strlen($mobile) > 10) $mobile = substr($mobile, -10); }
     $payload = $type === 'group' ? ['recipientIds' => [$to], 'message' => [$text]] : ['receiverMobileNo' => $mobile, 'message' => [$text]];
-    if ($fileUrl !== '') $payload['filePathUrl'] = [$fileUrl];
+    if ($fileUrl !== '') $payload['filePathUrl'] = [$fileUrl]; if ($text === '' && $fileUrl !== '') unset($payload['message']); // only the file, no line of text
     $ch = curl_init((string)($acc['api_url'] ?? MSG_API)); // api_url only for tests, set in the private file
     curl_setopt_array($ch, [CURLOPT_RETURNTRANSFER => true, CURLOPT_POST => true, CURLOPT_TIMEOUT => 25, CURLOPT_CONNECTTIMEOUT => 10,
         CURLOPT_HTTPHEADER => ['Accept: application/json', 'Content-Type: application/json', 'Authorization: Basic ' . base64_encode((string)($acc['username'] ?? '') . ':' . (string)($acc['password'] ?? ''))],
@@ -164,6 +164,8 @@ function msgProcess(int $limit = 25): void {
         $st = query("DELETE FROM umang_documents WHERE collection_path='message_queue' AND id=?", [$id]); if ($st->rowCount() < 1) continue;
         $own = (string)($doc['acc'] ?? ''); $with = $own === '' ? $acc : (isset($more[$own]) ? $more[$own] + ['api_url' => $acc['api_url'] ?? MSG_API] : null);
         [$ok, $resp] = !$with ? [false, 'The WhatsApp account of this message is not there any more.'] : msgSend($with, (string)$doc['to_type'], (string)$doc['to'], (string)$doc['text'], (string)($doc['file_url'] ?? ''));
+        // If the service does not take a file without text, it goes with one line, so that the image still comes.
+        if (!$ok && !empty($doc['or_text']) && preg_match('/^HTTP (400|422|5\d\d):/', $resp)) { $doc['text'] = (string)$doc['or_text']; unset($doc['or_text']); [$ok, $resp] = msgSend($with, (string)$doc['to_type'], (string)$doc['to'], $doc['text'], (string)($doc['file_url'] ?? '')); }
         $doc['attempts'] = (int)($doc['attempts'] ?? 0) + 1; $doc['response'] = $resp; $doc['tried_at'] = gmdate('Y-m-d\TH:i:s\Z');
         if ($ok) { $doc['status'] = 'sent'; $doc['sent_at'] = $doc['tried_at']; }
         elseif ($doc['attempts'] < 3) { $doc['status'] = 'queued'; query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, $own === '' ? '{}' : json_encode(['acc' => $own])]); }
@@ -367,7 +369,7 @@ function msgStatusSend(array $more, DateTime $now): array {
     } catch (Throwable $e) { $why = $e instanceof RuntimeException && !($e instanceof PDOException) ? $e->getMessage() : 'The image could not be made on the server.'; error_log('Umang hourly image: ' . get_class($e)); }
     foreach ($more as $acc => $x) {
         $ids[] = $id = gmdate('YmdHis') . '-' . bin2hex(random_bytes(5));
-        $doc = ['event' => 'hourly_status', 'title' => MSG_EVENTS['hourly_status'][1], 'ref' => 'hourly', 'acc' => (string)$acc, 'to_type' => 'group', 'to' => (string)($x['gid'] ?? ''), 'to_name' => (string)($x['username'] ?? ''), 'text' => '*Project Status* ' . $now->format('d/m/Y h:i A'),
+        $doc = ['event' => 'hourly_status', 'title' => MSG_EVENTS['hourly_status'][1], 'ref' => 'hourly', 'acc' => (string)$acc, 'to_type' => 'group', 'to' => (string)($x['gid'] ?? ''), 'to_name' => (string)($x['username'] ?? ''), 'text' => '', 'or_text' => '*Project Status* ' . $now->format('d/m/Y h:i A'), // owner, 02/01/2027: "remove below line send only image"
             'file_url' => $file[0] ?? '', 'file_name' => $file[1] ?? '', 'status' => $file ? 'queued' : 'failed', 'attempts' => 0, 'created_at' => $at] + ($file ? [] : ['response' => $why, 'tried_at' => $at]);
         query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_log', $id, json_encode($doc, JSON_UNESCAPED_UNICODE)]);
         if ($file) query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, json_encode(['acc' => (string)$acc])]);
@@ -472,7 +474,7 @@ if ($cmd === 'account_more') {
 }
 if ($cmd === 'hourly_preview') {
     require_once __DIR__ . '/project_status.php'; $now = msgNow();
-    try { reply(['image' => 'data:image/png;base64,' . base64_encode(psImage(psCounts(), $now)), 'text' => '*Project Status* ' . $now->format('d/m/Y h:i A'), 'time' => $now->format('h:i A')]); } catch (RuntimeException $e) { if ($e instanceof PDOException) throw $e; reject($e->getMessage(), 500); }
+    try { reply(['image' => 'data:image/png;base64,' . base64_encode(psImage(psCounts(), $now)), 'time' => $now->format('h:i A')]); } catch (RuntimeException $e) { if ($e instanceof PDOException) throw $e; reject($e->getMessage(), 500); }
 }
 if ($cmd === 'hourly_run') {
     $more = msgMore(); if (!$more) reject('Add the WhatsApp account for Project Status first: Account, + Add Account.'); $ids = msgStatusSend($more, msgNow()); msgProcess(40); $n = ['sent' => 0, 'queued' => 0, 'failed' => 0]; $why = '';
