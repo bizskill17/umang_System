@@ -59,6 +59,8 @@ function imsMasters(bool $fresh, bool $old = false): array {
     $got = imsLists(array_map(fn($m) => $m[0], IMS_MASTERS)); $out = [];
     $got['users'] = array_values(array_filter($got['users'], fn($u) => !isset($u['isActive']) || $u['isActive']));
     foreach (IMS_MASTERS as $m) $out[$m[0]] = pickFields($got[$m[0]], array_slice($m, 1));
+    // Who stands there for a person the Inventory system does not know: its stock incharge, else an Admin of it.
+    $out['stand'] = ''; foreach (['/stock|store/i', '/^admin$/i'] as $re) foreach ($got['users'] as $u) if ($out['stand'] === '' && preg_match($re, trim((string)($u['role'] ?? '')))) $out['stand'] = (string)$u['id'];
     $out['at'] = gmdate('c'); $tmp = $cacheFile . '.' . bin2hex(random_bytes(4));
     if (@file_put_contents($tmp, json_encode($out, JSON_UNESCAPED_UNICODE)) !== false && !@rename($tmp, $cacheFile)) @unlink($tmp);
     return $out;
@@ -115,9 +117,20 @@ if ($cmd === 'send') {
         foreach ((array)($p['items'] ?? []) as $it) { $iid = trim((string)($it['itemId'] ?? '')); $q = (float)($it['quantity'] ?? 0); if ($iid !== '' && is_finite($q) && $q > 0) $items[] = ['itemId' => $iid, 'quantity' => $q, 'specification' => mb_substr(trim((string)($it['specification'] ?? '')), 0, 1000)]; }
         $type = ($p['requestByType'] ?? '') === 'Vendor' ? 'Vendor' : 'Inhouse';
         $s = fn($k) => ($v = trim((string)($p[$k] ?? ''))) === '' ? null : mb_substr($v, 0, 255);
-        $remarks = trim((string)($p['remarks'] ?? '')); $remarks = ($remarks !== '' ? $remarks . "\n" : '') . '[' . $ref . ']';
+        $remarks = trim((string)($p['remarks'] ?? '')); $who = ['requestByUserId' => $type === 'Inhouse' ? $s('requestByUserId') : null, 'enteredByUserId' => $s('enteredByUserId')];
+        /* The Inventory system takes only its own users. A user of this app who has no account there (owner, 02/01/2027) is looked for by the name once more; if it does not know the name, its stock incharge stands there and the real name comes first in the remarks. */
+        $miss = array_filter(['requestByUserId' => $type === 'Inhouse' && $who['requestByUserId'] === null ? $s('requestByName') : null, 'enteredByUserId' => $who['enteredByUserId'] === null ? $s('enteredByName') : null]);
+        if ($miss) {
+            $IMS_SOFT = true;
+            try { $M = imsMasters(false); if (!isset($M['stand'])) $M = imsMasters(true); }
+            catch (Throwable $e) { $d = document('material_requisitions', $id); if ($d) { unset($d['sending_at']); $d['send_error'] = $e->getMessage(); mrSave($id, $d); } reject($e->getMessage() . ' It is saved here; press Send again later. It will not be duplicated.', 502, 'ims_error'); }
+            $IMS_SOFT = false; $ids = []; foreach ((array)$M['users'] as $u) $ids[mb_strtolower(trim((string)$u['name']))] = (string)$u['id']; $real = [];
+            foreach ($miss as $k => $name) { $who[$k] = $ids[mb_strtolower($name)] ?? null; if ($who[$k] === null) { $who[$k] = $M['stand'] !== '' ? $M['stand'] : null; $real[] = ($k === 'requestByUserId' ? 'Requested by: ' : 'Entered by: ') . $name; } }
+            if ($real) $remarks = implode("\n", $real) . ($remarks !== '' ? "\n" . $remarks : '');
+        }
+        $remarks = ($remarks !== '' ? $remarks . "\n" : '') . '[' . $ref . ']';
         $body = ['date' => $s('date'), 'firmId' => $s('firmId'), 'storeId' => $s('storeId'), 'department' => $s('department'), 'customerId' => $s('customerId'), 'projectId' => $s('projectId'), 'requestByType' => $type,
-            'requestByUserId' => $type === 'Inhouse' ? $s('requestByUserId') : null, 'requestBySupplierId' => $type === 'Vendor' ? $s('requestBySupplierId') : null, 'enteredByUserId' => $s('enteredByUserId'), 'remarks' => $remarks, 'items' => $items];
+            'requestByUserId' => $who['requestByUserId'], 'requestBySupplierId' => $type === 'Vendor' ? $s('requestBySupplierId') : null, 'enteredByUserId' => $who['enteredByUserId'], 'remarks' => $remarks, 'items' => $items];
         $IMS_SOFT = true;
         try { $r = imsCall('POST', '/api/material-requests', $body); }
         catch (Throwable $e) { $d = document('material_requisitions', $id); if ($d) { unset($d['sending_at']); $d['send_error'] = $e->getMessage(); mrSave($id, $d); } reject($e->getMessage() . ' It is saved here; press Send again later. It will not be duplicated.', 502, 'ims_error'); }
