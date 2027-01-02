@@ -85,7 +85,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_mysql, pdo_sqlite, fileinfo
+          extensions: pdo_mysql, pdo_sqlite, fileinfo, gd
           coverage: none
       - name: Check PHP and JavaScript
         run: |
@@ -93,6 +93,7 @@ jobs:
           php -l api/index.php
           php -l api/vendor-finance.php
           php -l api/messaging.php
+          php -l api/project_status.php
           php -l api/proforma.php
           php -l api/receipts.php
           php -l api/credits.php
@@ -165,7 +166,7 @@ jobs:
           - lead_subs returns receipts list_tools requisition requisition_people requisition_fast pending_quotation employee
           - project_summary daily_activity project_status_buttons missing_project_live assign_quotation_live action_icons job_edit_open_live invoice_edit_live details_view_live quotation_charges_live refresh_live home_logo
           - operations proforma date_time project_tiles tile_tasks quote_numbers_live quote_sheet pdf_preview delivery_mode_live delivery_certificate dispatch_pdf proforma_pdf description_lines_live fab_change_live installation_ppt_live job_bulk_steps
-          - quotation_revise mobile migration_ui pager spinner design_jobs design_rights design_group design_edit_approved recce_documents delivery_edit search_visible connection job_size_live
+          - quotation_revise mobile migration_ui pager spinner design_jobs design_rights design_group design_edit_approved recce_documents delivery_edit search_visible connection job_size_live project_status hourly_status
     steps:
       - uses: actions/checkout@v4
         with:
@@ -173,7 +174,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: '8.3'
-          extensions: pdo_mysql, pdo_sqlite, fileinfo
+          extensions: pdo_mysql, pdo_sqlite, fileinfo, gd
           coverage: none
       - name: Test the screens
         env:

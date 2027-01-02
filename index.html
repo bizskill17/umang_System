@@ -1240,7 +1240,7 @@ body.in-module .side .nav-sec.grp > ul > li > .nav-group { color: var(--sa); fon
 </main>
 
 <script src="assets/hostinger.js?v=20261221d"></script>
-<script src="assets/action-icons.js?v=20261230a"></script>
+<script src="assets/action-icons.js?v=20270102a"></script>
 <script>
 /* A date with the time it was saved, like 24/12/2026 10:20 (India time). Give the date and the moment(s) it may have been saved.
    The time shows only when it belongs to that same day: for another day picked by hand, only the date shows. */
@@ -3865,8 +3865,8 @@ window.UmangBlobURL = function (id) { return window.UmangServer ? window.UmangSe
         var picked = v["__f_" + f.k] ? '<p class="mf-hint picked">Selected: ' + U.esc(v["__f_" + f.k].name) + "</p>" : "";
         h += '<div class="' + cls + '">' + lab + '<input type="file" id="' + id + '" name="' + f.k + '" accept="' + U.esc(f.accept || ".pdf,.jpg,.jpeg,.png,.webp") + '"' + dis + ">" + cur + picked + hint + err + "</div>"; return;
       }
-      var t = f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "time" ? "time" : "text";
-      var ex = (f.min != null ? ' min="' + f.min + '"' : "") + (f.max != null ? ' max="' + f.max + '"' : "") + (f.type === "number" ? ' inputmode="decimal" step="' + (f.step || "any") + '"' : "") + (f.type === "mobile" ? ' data-m10 inputmode="numeric" placeholder="10 digits"' : "") + (f.live ? ' data-live="1"' : "") + (f.oninput ? ' data-oninput="' + f.oninput + '"' : "") + (f.ph ? ' placeholder="' + U.esc(f.ph) + '"' : "");
+      var t = f.type === "number" ? "number" : f.type === "date" ? "date" : f.type === "time" ? "time" : f.type === "password" ? "password" : "text";
+      var ex = (t === "password" ? ' autocomplete="new-password"' : "") + (f.min != null ? ' min="' + f.min + '"' : "") + (f.max != null ? ' max="' + f.max + '"' : "") + (f.type === "number" ? ' inputmode="decimal" step="' + (f.step || "any") + '"' : "") + (f.type === "mobile" ? ' data-m10 inputmode="numeric" placeholder="10 digits"' : "") + (f.live ? ' data-live="1"' : "") + (f.oninput ? ' data-oninput="' + f.oninput + '"' : "") + (f.ph ? ' placeholder="' + U.esc(f.ph) + '"' : "");
       h += '<div class="' + cls + '">' + lab + '<input type="' + t + '" id="' + id + '" name="' + f.k + '" value="' + U.esc(val == null ? "" : val) + '"' + ex + dis + (f.spell ? ' data-spell="1"' : "") + ">" + hint + err + "</div>";
     });
     return h + "</div>";
@@ -8310,14 +8310,14 @@ document.addEventListener("keydown", function (e) {
 
 
 <link rel="stylesheet" href="assets/operations.css?v=20261230a">
-<link rel="stylesheet" href="assets/lead-dashboard.css?v=20261113b1">
+<link rel="stylesheet" href="assets/lead-dashboard.css?v=20270102a">
 <script src="assets/operations.js?v=20261231a"></script>
 <script src="assets/lead-dashboard.js?v=20261230a"></script>
 <script src="assets/lead-dash-more.js?v=20261121a"></script>
 <script src="assets/dash-kit.js?v=20261230a"></script>
 <script src="assets/dashboards.js?v=20261226a"></script>
 <script src="assets/dashboards2.js?v=20261230a"></script>
-<script src="assets/messaging.js?v=20261226s"></script>
+<script src="assets/messaging.js?v=20270102a"></script>
 <script src="assets/migration.js?v=20261113m4"></script>
 <script src="assets/speed.js?v=20261114s1"></script>
 <script src="assets/pager.js?v=20261114p3"></script>

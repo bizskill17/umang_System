@@ -51,7 +51,7 @@
     view: 'q-view j-view p-view c-view wo-view',
     history: 'st-history d-history design-history recce-history',
     pdf: 'q-pdf wo-pdf ops:job-pdf ops:project-sheet dpdf pfpdf rcpdf qpdf',
-    edit: 'edit q-edit q-revise j-edit p-edit recce-edit design-edit recce-worked-edit d-edit w-edit tpl-edit pf-edit rc-edit cn-edit i-edit wo-edit fr-revise',
+    edit: 'edit q-edit q-revise j-edit p-edit recce-edit design-edit recce-worked-edit d-edit w-edit tpl-edit pf-edit rc-edit cn-edit i-edit wo-edit fr-revise msx-acc msx-more',
     cancel: 'q-cancel j-cancel p-cancel p-cancel-order pf-cancel sr-cancel mr-cancel cn-cancel wo-cancel vm-cancel',
     del: 'delete-master recce-delete recce-worked-delete w-del tpl-del',
     undo: 'q-restore ta-back rf-undo rc-reverse rc-undo rc-uncert rc-open-cancel vf-reverse vf-refund-reverse vf-unallocate vo-cancel vt-undo',

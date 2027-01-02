@@ -2,7 +2,8 @@
 /* WhatsApp messages through MessageAutoSender.
    - Instant messages are queued when a record is saved, then sent after the reply has gone to the browser.
    - Daily summaries run from "tick": called by the scheduled GitHub workflow and, at most every few minutes, by normal use.
-   - Account details live only in config/umang-whatsapp.json outside public_html. Groups and message choices are in
+   - Every hour the boxes of Projects In Progress go out as an image (api/project_status.php), only with the accounts added for it, each to its own group (owner, 02/01/2027: "secound User Id is only for Project status").
+   - Account details live only in config/umang-whatsapp.json outside public_html: the first account, which sends everything else, and "more", those for the hourly image. Groups and message choices are in
      app_settings (key "messaging"). Every send is written to the message_log collection. */
 if (!defined('UMANG_VENDOR_FINANCE')) exit;
 
@@ -27,10 +28,13 @@ const MSG_EVENTS = [
     'design_progress' => ['summary', 'Design in Progress', false], 'q_prepare' => ['summary', 'Quotations to Prepare', false],
     'q_check' => ['summary', 'Quotations to Check', false], 'q_send' => ['summary', 'Quotations to Send', false],
     'q_client' => ['summary', 'Pending Client Approval', false], 'pending_project' => ['summary', 'Approved, Project Not Created', false],
+    'hourly_status' => ['hourly', 'Project Status', false],
 ];
 
 function msgConfigFile(): string { return dirname(__DIR__, 2) . '/config/umang-whatsapp.json'; }
 function msgAccount(): array { $f = msgConfigFile(); $d = is_file($f) ? json_decode((string)file_get_contents($f), true) : null; return is_array($d) ? $d : []; }
+/* The accounts for the hourly image: id => [id, username, password, gid]. */
+function msgMore(): array { $o = []; foreach ((array)(msgAccount()['more'] ?? []) as $x) if (is_array($x) && !empty($x['id'])) $o[(string)$x['id']] = $x; return $o; }
 function msgSettings(): array {
     foreach (query("SELECT body FROM umang_documents WHERE collection_path='app_settings'")->fetchAll(PDO::FETCH_ASSOC) as $r) {
         $b = json_decode($r['body'], true); if (is_array($b) && ($b['key'] ?? '') === 'messaging') return $b;
@@ -47,7 +51,7 @@ function msgEventCfg(array $s, string $ev): array {
         'days' => is_array($c['days'] ?? null) ? array_map('intval', $c['days']) : [1, 2, 3, 4, 5, 6],
         'attach' => in_array($c['attach'] ?? '', ['none', 'person', 'all'], true) ? $c['attach'] : (MSG_EVENTS[$ev][3] ?? 'none')];
 }
-function msgNow(): DateTime { return new DateTime('now', new DateTimeZone(MSG_TZ)); }
+function msgNow(): DateTime { return new DateTime((string)(msgAccount()['now'] ?? 'now'), new DateTimeZone(MSG_TZ)); } // now only for tests, set in the private file
 function msgToday(): string { return msgNow()->format('Y-m-d'); }
 function msgDmy(?string $d): string { $d = (string)$d; if ($d === '') return ''; if (str_contains($d, 'T')) { try { $x = new DateTime($d); $x->setTimezone(new DateTimeZone(MSG_TZ)); return $x->format('d/m/Y'); } catch (Throwable $e) { return ''; } } return preg_match('/^(\d{4})-(\d\d)-(\d\d)/', $d, $m) ? "$m[3]/$m[2]/$m[1]" : $d; }
 function msgDay(?string $d): string { $d = (string)$d; if (str_contains($d, 'T')) { try { $x = new DateTime($d); $x->setTimezone(new DateTimeZone(MSG_TZ)); return $x->format('Y-m-d'); } catch (Throwable $e) { return ''; } } return substr($d, 0, 10); }
@@ -149,19 +153,20 @@ function msgSend(array $acc, string $type, string $to, string $text, string $fil
     return [!$fail, ($fail ? 'HTTP ' . $code . ': ' : '') . $body];
 }
 function msgProcess(int $limit = 25): void {
-    $acc = msgAccount(); $s = msgSettings();
-    if (empty($acc['username']) || empty($acc['password'])) return;
+    $acc = msgAccount(); $s = msgSettings(); $main = !empty($acc['username']) && !empty($acc['password']); $more = msgMore();
+    if (!$main && !$more) return;
     if (msgQuiet($s)) return;
-    $ids = []; foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='message_queue' ORDER BY id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $q) if ((int)(json_decode($q['body'], true)['after'] ?? 0) <= time()) { $ids[] = $q['id']; if (count($ids) >= $limit) break; }
+    $ids = []; foreach (query("SELECT id,body FROM umang_documents WHERE collection_path='message_queue' ORDER BY id LIMIT 500")->fetchAll(PDO::FETCH_ASSOC) as $q) { $b = json_decode($q['body'], true); if ((int)($b['after'] ?? 0) <= time() && ($main || !empty($b['acc']))) { $ids[] = $q['id']; if (count($ids) >= $limit) break; } }
     foreach ($ids as $id) {
         $doc = document('message_log', (string)$id);
         if (!$doc || ($doc['status'] ?? '') !== 'queued') { query("DELETE FROM umang_documents WHERE collection_path='message_queue' AND id=?", [$id]); continue; }
         // Claim it first so two runs never send the same message.
         $st = query("DELETE FROM umang_documents WHERE collection_path='message_queue' AND id=?", [$id]); if ($st->rowCount() < 1) continue;
-        [$ok, $resp] = msgSend($acc, (string)$doc['to_type'], (string)$doc['to'], (string)$doc['text'], (string)($doc['file_url'] ?? ''));
+        $own = (string)($doc['acc'] ?? ''); $with = $own === '' ? $acc : (isset($more[$own]) ? $more[$own] + ['api_url' => $acc['api_url'] ?? MSG_API] : null);
+        [$ok, $resp] = !$with ? [false, 'The WhatsApp account of this message is not there any more.'] : msgSend($with, (string)$doc['to_type'], (string)$doc['to'], (string)$doc['text'], (string)($doc['file_url'] ?? ''));
         $doc['attempts'] = (int)($doc['attempts'] ?? 0) + 1; $doc['response'] = $resp; $doc['tried_at'] = gmdate('Y-m-d\TH:i:s\Z');
         if ($ok) { $doc['status'] = 'sent'; $doc['sent_at'] = $doc['tried_at']; }
-        elseif ($doc['attempts'] < 3) { $doc['status'] = 'queued'; query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, '{}']); }
+        elseif ($doc['attempts'] < 3) { $doc['status'] = 'queued'; query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, $own === '' ? '{}' : json_encode(['acc' => $own])]); }
         else $doc['status'] = 'failed';
         query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($doc, JSON_UNESCAPED_UNICODE), 'message_log', $id]);
     }
@@ -340,9 +345,46 @@ function msgSummary(string $ev): string {
     }
     return '';
 }
+/* ---------- the hourly image ---------- */
+function msgHourlyCfg(array $s): array {
+    $h = (array)($s['hourly'] ?? []); $t = fn($v, string $d): string => is_string($v) && preg_match('/^([01]\d|2[0-3]):[0-5]\d$/D', $v) ? $v : $d;
+    return ['on' => !array_key_exists('on', $h) || !empty($h['on']), 'from' => $t($h['from'] ?? '', '10:00'), 'to' => $t($h['to'] ?? '', '20:00'), 'days' => is_array($h['days'] ?? null) ? array_map('intval', $h['days']) : [1, 2, 3, 4, 5, 6]];
+}
+/* The hour that is due now, as "20270102-1600"; empty outside the times and days. With 10:00 to 20:00 the last one is 20:00. */
+function msgHourlySlot(array $c, DateTime $now): string {
+    if (!$c['on'] || !in_array((int)$now->format('N'), $c['days'], true)) return ''; $m = fn(string $t): int => (int)substr($t, 0, 2) * 60 + (int)substr($t, 3, 2);
+    $n = $m($now->format('H:i')); $a = $m($c['from']); if ($n < $a) return ''; $k = $a + intdiv($n - $a, 60) * 60; return $k > $m($c['to']) ? '' : $now->format('Ymd') . sprintf('-%02d%02d', intdiv($k, 60), $k % 60);
+}
+/* Makes the image now and puts it in the queue for each account. Returns the ids of the messages. What goes wrong stands in the Message Log as failed. */
+function msgStatusSend(array $more, DateTime $now): array {
+    $file = null; $why = ''; $at = gmdate('Y-m-d\TH:i:s\Z'); $ids = [];
+    try {
+        require_once __DIR__ . '/project_status.php'; $png = psImage(psCounts(), $now); $dir = dirname(__DIR__, 2) . '/config/umang-uploads'; if (!is_dir($dir)) @mkdir($dir, 0700, true);
+        $fid = bin2hex(random_bytes(16)); $name = 'Project-Status-' . $now->format('d-m-Y-Hi') . '.png'; if ($png === '' || @file_put_contents($dir . '/' . $fid, $png) !== strlen($png)) throw new RuntimeException('The image could not be saved on the server.'); @chmod($dir . '/' . $fid, 0600);
+        query('INSERT INTO umang_files(id,name,mime,size,owner_id) VALUES(?,?,?,?,?)', [$fid, $name, 'image/png', strlen($png), 'hourly-status']); $file = [msgFileUrl(['id' => $fid]) . '&name=' . $name, $name];
+        // The links work for 7 days; older images are not needed any more.
+        foreach (query("SELECT id FROM umang_files WHERE owner_id='hourly-status' AND created_at<?", [gmdate('Y-m-d H:i:s', time() - 8 * 86400)])->fetchAll(PDO::FETCH_COLUMN) as $o) { @unlink($dir . '/' . $o); query('DELETE FROM umang_files WHERE id=?', [$o]); }
+    } catch (Throwable $e) { $why = $e instanceof RuntimeException && !($e instanceof PDOException) ? $e->getMessage() : 'The image could not be made on the server.'; error_log('Umang hourly image: ' . get_class($e)); }
+    foreach ($more as $acc => $x) {
+        $ids[] = $id = gmdate('YmdHis') . '-' . bin2hex(random_bytes(5));
+        $doc = ['event' => 'hourly_status', 'title' => MSG_EVENTS['hourly_status'][1], 'ref' => 'hourly', 'acc' => (string)$acc, 'to_type' => 'group', 'to' => (string)($x['gid'] ?? ''), 'to_name' => (string)($x['username'] ?? ''), 'text' => '*Project Status* ' . $now->format('d/m/Y h:i A'),
+            'file_url' => $file[0] ?? '', 'file_name' => $file[1] ?? '', 'status' => $file ? 'queued' : 'failed', 'attempts' => 0, 'created_at' => $at] + ($file ? [] : ['response' => $why, 'tried_at' => $at]);
+        query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_log', $id, json_encode($doc, JSON_UNESCAPED_UNICODE)]);
+        if ($file) query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_queue', $id, json_encode(['acc' => (string)$acc])]);
+    }
+    return $ids;
+}
+/* Once in each hour. An hour that was missed (nobody here, no timer) is not sent later. */
+function msgHourly(array $s, DateTime $now): bool {
+    $more = msgMore(); if (!$more || msgQuiet($s)) return false; $slot = msgHourlySlot(msgHourlyCfg($s), $now); if ($slot === '' || document('message_runs', 'hourly-' . $slot)) return false;
+    if (query('INSERT IGNORE INTO umang_documents(collection_path,id,body) VALUES(?,?,?)', ['message_runs', 'hourly-' . $slot, json_encode(['at' => gmdate('c')])])->rowCount() < 1) return false; // another call was faster
+    foreach (query("SELECT id FROM umang_documents WHERE collection_path='message_runs' AND id LIKE 'hourly-%'")->fetchAll(PDO::FETCH_COLUMN) as $o) if (substr((string)$o, 7, 8) < $now->format('Ymd')) query("DELETE FROM umang_documents WHERE collection_path='message_runs' AND id=?", [$o]);
+    msgStatusSend($more, $now); return true;
+}
 // Runs summaries that are due today and not yet sent, then sends the queue.
 function msgTick(bool $force = false): array {
     $s = msgSettings(); $now = msgNow(); $today = $now->format('Y-m-d'); $hm = $now->format('H:i'); $dow = (int)$now->format('N'); $ran = [];
+    try { if (msgHourly($s, $now)) $ran[] = 'hourly_status'; } catch (Throwable $e) { error_log('Umang hourly image: ' . get_class($e)); } // it never holds up the other messages
     foreach (MSG_EVENTS as $ev => $meta) {
         if ($meta[0] !== 'summary') continue;
         $c = msgEventCfg($s, $ev); if (!$c['on'] || !$c['groups'] || !in_array($dow, $c['days'], true) || $hm < $c['time']) continue;
@@ -404,7 +446,8 @@ if (!$canSettings) reject('You do not have permission for message settings. Ask 
 if (!$isAdmin && !in_array($cmd, ['status', 'log'], true) && !in_array('masters.message-settings', (array)writeRights(), true)) reject('You may only view here. Ask the administrator for the right to add or change.', 403);
 if ($cmd === 'status') {
     $a = msgAccount();
-    reply(['connected' => !empty($a['username']) && !empty($a['password']), 'username' => (string)($a['username'] ?? ''), 'country_code' => (string)($a['country_code'] ?? '91'), 'events' => array_map(fn($m) => ['kind' => $m[0], 'title' => $m[1], 'person' => $m[2]], MSG_EVENTS), 'can_account' => $isAdmin]);
+    reply(['connected' => !empty($a['username']) && !empty($a['password']), 'username' => (string)($a['username'] ?? ''), 'country_code' => (string)($a['country_code'] ?? '91'), 'events' => array_map(fn($m) => ['kind' => $m[0], 'title' => $m[1], 'person' => $m[2]], MSG_EVENTS), 'can_account' => $isAdmin,
+        'more' => array_values(array_map(fn($x) => ['id' => (string)$x['id'], 'username' => (string)($x['username'] ?? ''), 'gid' => (string)($x['gid'] ?? '')], msgMore()))]); // never a password
 }
 if ($cmd === 'account') {
     if (!$isAdmin) reject('Only the administrator can change the WhatsApp account.', 403);
@@ -415,6 +458,26 @@ if ($cmd === 'account') {
     if (@file_put_contents(msgConfigFile(), json_encode($a), LOCK_EX) === false) reject('Could not save the account on the server. Check that the config folder is writable.', 500);
     @chmod(msgConfigFile(), 0600);
     reply(['ok' => true]);
+}
+/* + Add Account: an account that sends only the hourly image, to its own group. With an id it is changed; an empty password keeps the saved one. */
+if ($cmd === 'account_more') {
+    if (!$isAdmin) reject('Only the administrator can change the WhatsApp account.', 403);
+    $id = (string)($input['id'] ?? ''); $u = trim((string)($input['username'] ?? '')); $p = (string)($input['password'] ?? ''); $g = trim((string)($input['gid'] ?? '')); $a = msgAccount(); $more = msgMore(); $was = $more[$id] ?? null;
+    if ($id !== '' && !$was) reject('This account is not there any more.', 404); if ($u === '' || mb_strlen($u) > 150) reject('Enter the User ID.'); if ($g === '' || mb_strlen($g) > 200 || preg_match('/\s/u', $g)) reject('Enter the WhatsApp Group ID, without spaces.');
+    if ($p === '' && (!$was || $was['username'] !== $u)) reject('Enter the password of this User ID.'); if (mb_strlen($p) > 300) reject('The password is too long.');
+    foreach ($more as $k => $x) if ($k !== $id && $x['username'] === $u && $x['gid'] === $g) reject('This User ID with this group is already in the list.'); if (!$was && count($more) >= 10) reject('There can be 10 accounts.');
+    $id = $id !== '' ? $id : bin2hex(random_bytes(8)); $more[$id] = ['id' => $id, 'username' => $u, 'password' => $p !== '' ? $p : $was['password'], 'gid' => $g, 'updated_at' => gmdate('c')]; $a['more'] = array_values($more);
+    if (@file_put_contents(msgConfigFile(), json_encode($a), LOCK_EX) === false) reject('Could not save the account on the server. Check that the config folder is writable.', 500);
+    @chmod(msgConfigFile(), 0600); reply(['ok' => true, 'id' => $id]);
+}
+if ($cmd === 'hourly_preview') {
+    require_once __DIR__ . '/project_status.php'; $now = msgNow();
+    try { reply(['image' => 'data:image/png;base64,' . base64_encode(psImage(psCounts(), $now)), 'text' => '*Project Status* ' . $now->format('d/m/Y h:i A'), 'time' => $now->format('h:i A')]); } catch (RuntimeException $e) { if ($e instanceof PDOException) throw $e; reject($e->getMessage(), 500); }
+}
+if ($cmd === 'hourly_run') {
+    $more = msgMore(); if (!$more) reject('Add the WhatsApp account for Project Status first: Account, + Add Account.'); $ids = msgStatusSend($more, msgNow()); msgProcess(40); $n = ['sent' => 0, 'queued' => 0, 'failed' => 0]; $why = '';
+    foreach ($ids as $id) { $d = document('message_log', $id) ?? []; $n[$d['status'] ?? 'failed']++; if (($d['status'] ?? '') !== 'sent') $why = (string)($d['response'] ?? '') ?: $why; }
+    reply(['ok' => true, 'why' => mb_substr($why, 0, 200)] + $n);
 }
 if ($cmd === 'test') {
     $a = msgAccount(); if (empty($a['username']) || empty($a['password'])) reject('Save the MessageAutoSender account first.');
@@ -457,7 +520,7 @@ if ($cmd === 'resend') {
     $id = (string)($input['id'] ?? ''); $doc = document('message_log', $id); if (!$doc || ($doc['event'] ?? '') === 'test') reject('Message not found.', 404);
     $doc['status'] = 'queued'; $doc['attempts'] = 0; $doc['resent_by'] = $user['id'];
     query('UPDATE umang_documents SET body=? WHERE collection_path=? AND id=?', [json_encode($doc, JSON_UNESCAPED_UNICODE), 'message_log', $id]);
-    query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['message_queue', $id, '{}']);
+    query('INSERT INTO umang_documents(collection_path,id,body) VALUES(?,?,?) ON DUPLICATE KEY UPDATE body=VALUES(body)', ['message_queue', $id, empty($doc['acc']) ? '{}' : json_encode(['acc' => (string)$doc['acc']])]);
     msgProcess(5); reply(['ok' => true, 'doc' => document('message_log', $id)]);
 }
 reject('Unknown message command.');

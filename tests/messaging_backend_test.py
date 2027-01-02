@@ -36,7 +36,7 @@ def main():
                 put = lambda p, i, d, s=200: c.call('set', {'path': p, 'id': i, 'data': d}, expected=s)
                 upd = lambda p, i, d, s=200: c.call('update', {'path': p, 'id': i, 'data': d}, expected=s)
                 msg = lambda cmd, s=200, **kw: c.call('msg', dict(cmd=cmd, **kw), expected=s)
-                st = msg('status'); assert st['connected'] is False and len(st['events']) == 34
+                st = msg('status'); assert st['connected'] is False and len(st['events']) == 35
                 msg('account', 400, username='')
                 msg('account', username='umang', password='secret-pass', country_code='91')
                 assert msg('status')['connected'] is True and 'password' not in json.dumps(msg('status'))
