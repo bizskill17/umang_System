@@ -706,7 +706,7 @@ body.fp-open { overflow: hidden; }
 .grp-n { background: var(--c); color: var(--on-mod); border-radius: 999px; padding: 2px 9px; font-size: 12px; font-weight: 600; white-space: nowrap; }
 .grp-v { margin-left: 12px; color: var(--muted); white-space: nowrap; } .grp-v b { color: var(--text); }
 .grp-more td { padding: 6px 14px !important; }
-/* ---------- Home: glow signs (owner, 31/12/2026: "Can you make more beautiful", then "Build design 1"): a dark shutter wall, the logo hangs on top, every tile is a lit sign board ---------- */
+/* ---------- Home: glow signs (owner, 31/12/2026: "Can you make more beautiful", then "Build design 1"): a dark shutter wall, the logo hangs on top, every tile is a lit sign board. Since 02/01/2027 low and filled with its own colour ("make compact and SHow different bg color of all") ---------- */
 html:has(body.on-home) { background: #041a2b; }
 body.on-home { min-height: 100vh; color: #fff; background: repeating-linear-gradient(180deg, rgba(255,255,255,.028) 0 1px, rgba(0,0,0,0) 1px 9px, rgba(0,0,0,.13) 9px 10px), radial-gradient(900px 420px at 50% -8%, #1a6a97 0%, rgba(26,106,151,0) 70%), linear-gradient(180deg, #08304a, #041a2b); }
 #home-view.wrap { max-width: 1228px; padding: 0 max(24px, env(safe-area-inset-right, 0px)) calc(28px + env(safe-area-inset-bottom, 0px)) max(24px, env(safe-area-inset-left, 0px)); font-family: "Overpass", "IBM Plex Sans", system-ui, sans-serif; }
@@ -719,21 +719,21 @@ body.on-home { min-height: 100vh; color: #fff; background: repeating-linear-grad
 #va-pick .ss-btn { background: rgba(255,255,255,.08); border-color: rgba(255,255,255,.28); border-radius: 8px; color: #fff; } #va-pick .ss-btn svg, #va-pick .ss-val.ph { color: #c4d8e5; }
 #home-view .home-user { order: 3; display: flex; align-items: center; gap: 10px; min-height: 42px; max-width: 260px; } #home-view .home-user .avatar { flex: none; background: #ffc400; color: #0b2c44; border: 0; }
 #home-view .home-user .side-user-role { color: #a9c6d8; } #home-view .home-user .icon-btn { color: #dbe9f2; } #home-view .home-user .icon-btn:hover { background: rgba(255,255,255,.12); color: #fff; }
-#home-view .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: clamp(96px, calc((100vh - 194px) / 3), 168px); gap: 16px; }
-#home-view .tile { --n: #2ff0cc; flex-direction: row; align-items: center; gap: 20px; min-height: 0; padding: 0 24px; border: 2px solid var(--n); border-radius: 12px; color: #fff; background: linear-gradient(180deg, rgba(3,20,34,.86), rgba(3,20,34,.7)); box-shadow: inset 0 0 26px -6px var(--n), 0 0 22px -5px var(--n), 0 18px 34px -20px var(--n); transition: box-shadow .2s, background .2s; }
-#home-view .tile:hover { transform: none; filter: none; border-color: var(--n); background: color-mix(in srgb, var(--n) 22%, #031422); box-shadow: inset 0 0 40px -4px var(--n), 0 0 40px -2px var(--n); }
+#home-view .grid { grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 84px; gap: 14px; }
+#home-view .tile { --n: #0a9f8a; flex-direction: row; align-items: center; min-height: 0; border-radius: 12px; transition: box-shadow .2s, background .2s; gap: 14px; padding: 0 18px; border: 1px solid color-mix(in srgb, var(--n) 45%, #fff); color: #fff; background: radial-gradient(120% 170% at 50% 0%, color-mix(in srgb, var(--n) 84%, #fff), var(--n) 52%, color-mix(in srgb, var(--n) 76%, #041a2b)); box-shadow: inset 0 1px 0 rgba(255,255,255,.45), 0 0 22px -4px var(--n), 0 12px 22px -14px rgba(0,0,0,.8); }
+#home-view .tile:hover { transform: none; filter: none; background: radial-gradient(120% 170% at 50% 0%, color-mix(in srgb, var(--n) 66%, #fff), color-mix(in srgb, var(--n) 90%, #fff) 60%, var(--n)); box-shadow: inset 0 1px 0 rgba(255,255,255,.6), 0 0 34px 0 var(--n); border-color: #fff; }
 #home-view .tile:focus-visible, #home-view .icon-btn:focus-visible, #va-pick .ss-btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; }
-#home-view .tile .icon { width: 46px; height: 46px; border-radius: 0; background: none; color: var(--n); filter: drop-shadow(0 0 7px var(--n)); } #home-view .tile .icon svg { display: block; width: 100%; height: 100%; stroke-width: 1.7; }
-#home-view .tile .name { padding-top: 4px; font-size: 21px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; text-shadow: 0 0 16px color-mix(in srgb, var(--n) 75%, transparent); }
-#home-view .m-recce { --n: #ff9d42; } #home-view .m-installation { --n: #3ccfff; } #home-view .m-design { --n: #b993ff; } #home-view .m-quotations { --n: #7aa9ff; } #home-view .m-projects { --n: #5cf08f; } #home-view .m-invoices { --n: #ff80da; } #home-view .m-complaints { --n: #ff7380; } #home-view .m-masters { --n: #ffd34a; } #home-view .m-outsource { --n: #25d9d9; } #home-view .m-requisition { --n: #c5ec4f; }
-@media (max-width: 1023px) { #home-view .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); grid-auto-rows: 112px; } #va-pick > :last-child { width: 140px; } #home-view .head:has(#va-pick) .side-user-text { display: none; } #home-view .tile { gap: 14px; padding: 0 16px; } #home-view .tile .name { font-size: 18px; } }
+#home-view .tile .icon { width: 34px; height: 34px; border-radius: 0; background: none; color: #fff; } #home-view .tile .icon svg { display: block; width: 100%; height: 100%; stroke-width: 1.9; }
+#home-view .tile .name { padding-top: 4px; font-size: 19px; font-weight: 700; line-height: 1.15; overflow-wrap: anywhere; text-shadow: 0 1px 3px rgba(0,0,0,.35); }
+#home-view .m-recce { --n: #e06c10; } #home-view .m-installation { --n: #0b90d2; } #home-view .m-design { --n: #7d42e0; } #home-view .m-quotations { --n: #2b5be3; } #home-view .m-projects { --n: #1f9640; } #home-view .m-invoices { --n: #d0358f; } #home-view .m-complaints { --n: #d92f3f; } #home-view .m-masters { --n: #bf8300; } #home-view .m-outsource { --n: #95552f; } #home-view .m-requisition { --n: #6b9410; }
+@media (max-width: 1023px) { #home-view .grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } #va-pick > :last-child { width: 140px; } #home-view .head:has(#va-pick) .side-user-text { display: none; } #home-view .tile { gap: 14px; padding: 0 16px; } #home-view .tile .name { font-size: 18px; } }
 @media (max-width: 719px) {
   #home-view.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
-  #home-view .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 104px; gap: 12px; } #home-view .head { column-gap: 16px; } #home-view .head h1 { flex-basis: 130px; font-size: 24px; }
+  #home-view .grid { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-auto-rows: 72px; gap: 10px; } #home-view .head { column-gap: 16px; } #home-view .head h1 { flex-basis: 130px; font-size: 24px; }
   #home-view .home-user { order: 2; flex: 1; } #va-pick { order: 3; flex: 1 1 200px; } #home-view .head:has(#va-pick) .home-user { flex: none; }
-  #home-view .tile { gap: 12px; padding: 0 14px; } #home-view .tile .icon { width: 34px; height: 34px; } #home-view .tile .name { font-size: 16px; }
+  #home-view .tile { gap: 10px; padding: 0 12px; } #home-view .tile .icon { width: 28px; height: 28px; } #home-view .tile .name { font-size: 15.5px; }
 }
-@media (max-width: 379px) { #home-view .tile { gap: 9px; padding: 0 10px; } #home-view .tile .icon { width: 28px; height: 28px; } #home-view .tile .name { font-size: 14.5px; } }
+@media (max-width: 379px) { #home-view .tile { gap: 8px; padding: 0 9px; } #home-view .tile .icon { width: 26px; height: 26px; } #home-view .tile .name { font-size: 14.5px; } }
 /* A light over the logo every 4 seconds, and the opening: the logo big in the middle, then to its place, then the signs switch on one by one ("Build animation 2 and 5") */
 @keyframes hm-shine { 0%, 8% { transform: translateX(-130%) skewX(-18deg); } 38%, 100% { transform: translateX(330%) skewX(-18deg); } }
 @keyframes hm-open { 0% { opacity: 0; transform: translate(var(--dx), var(--dy)) scale(1.5); } 22%, 52% { opacity: 1; transform: translate(var(--dx), var(--dy)) scale(var(--big)); } 100% { transform: none; } }
